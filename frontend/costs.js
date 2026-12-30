@@ -1,5 +1,5 @@
 // Chi phí và ngân sách. Tiền thật chỉ có ở Cloud API; Wan và Demo luôn là 0.
-import { api, attempt, count, clock, el, empty, field, head, KIND, provider, providerName, select, state, usd, vnd } from "./ui.js";
+import { adopt, api, attempt, count, clock, el, empty, field, head, KIND, provider, providerName, select, state, usd, vnd } from "./ui.js";
 
 let box;
 export async function open(main) {
@@ -53,7 +53,7 @@ function budget() {
   return el("form", { className: "panel form section", onsubmit: async (e) => {
     e.preventDefault();
     const saved = await attempt(() => api("/api/settings", { method: "PUT", json: { per_job_limit_usd: job.valueAsNumber, daily_limit_usd: day.valueAsNumber, monthly_limit_usd: month.valueAsNumber, usd_vnd: fx.valueAsNumber, reference_provider: ref.value } }), "Đã lưu ngân sách.");
-    if (saved) { state.settings = saved; draw(); }
+    if (saved) { adopt(saved); draw(); }
   } }, el("h2", {}, "Ngân sách Cloud API"), el("p", { className: "hint" }, "Studio từ chối tạo video trả tiền nếu vượt một trong các mức này."),
   el("div", { className: "fields" }, field("Mỗi video (USD)", job), field("Mỗi ngày (USD)", day), field("Mỗi tháng (USD)", month), field("Tỷ giá USD sang VND", fx), field("Giá tham chiếu", ref)),
   el("div", {}, el("button", { type: "submit", className: "primary" }, "Lưu")));

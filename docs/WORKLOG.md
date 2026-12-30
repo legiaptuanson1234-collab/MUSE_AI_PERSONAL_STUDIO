@@ -13,7 +13,8 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 
 **Kỹ thuật**
 - Bản Docker: chủ cần nhập lại API Key trong Cài đặt rồi bật lại Muse Video 2.
-- `test_unclear_result_waits_for_the_owner` thỉnh thoảng trượt trên Windows khi chạy cả bộ, chạy riêng thì đạt. Chưa tìm nguyên nhân.
+- `test_unclear_result_waits_for_the_owner` thỉnh thoảng trượt. Có từ trước ngày 31/12: chạy `tests/test_accounts.py` 6 lần, mã gốc `ad97387` trượt 2, mã mới trượt 1. Số dư vẫn đúng (3000), chỉ mã lý do ra `KHAC` thay vì `RO`. Chưa tìm nguyên nhân.
+- Bản Docker: mục "GPU và model" trong Cài đặt vẫn báo đỏ thiếu GPU và file Wan. Không ảnh hưởng Muse Video 2.
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
@@ -27,6 +28,8 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
   - Linux, mỗi bài tối đa 30 giây: SQLite 328 đạt 37 trượt; PostgreSQL 321 đạt 44 trượt. 7 bài chênh lệch đều tự tạo hoặc đọc thẳng file SQLite.
 - Bản sao trước khi sửa: `backups/before_docker`, `backups/before_postgres` (có cả dữ liệu Docker trước khi đổi database).
 - Chưa thử thật: tạo video trả tiền từ bản Docker.
+- Sửa trang trắng ở Cài đặt trong Docker: giao diện tự chuyển Demo sang Wan, máy chủ từ chối vì Docker không có Wan. Giờ trang hiện Muse Video 2 thay thế (`adopt` trong `frontend/ui.js`), không lưu và không tự gọi gì. Đã chụp trang Cài đặt và Tạo video trên bản thử dữ liệu trống; kiểm thử Windows 364 đạt, 1 trượt (bài nêu trên).
+- Lưu ý: `frontend/ui.js` khách cũng tải, không được viết tên nhà cung cấp vào đó.
 - Thêm hook tự nhắc ghi nhật ký, tự commit và push (quét file riêng tư và khoá trước khi đẩy).
 
 ## Trước 31/12/2026

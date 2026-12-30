@@ -1,5 +1,5 @@
 // Cài đặt: chung, GPU, lưu trữ, nhà cung cấp.
-import { api, attempt, button, bytes, el, field, gb, head, KIND, provider, providerTag, select, selectable, state, usable } from "./ui.js";
+import { adopt, api, attempt, button, bytes, el, field, gb, head, KIND, provider, providerTag, select, selectable, state, usable } from "./ui.js";
 import { meter } from "./dashboard.js";
 import { leave as leaveArgo, panel as argolink } from "./argolink.js";
 export { leaveArgo as leave };
@@ -8,7 +8,7 @@ const WORKER = { busy: "Đang tạo video", idle: "Đã nạp, đang chờ việ
 let gpuBox, storageBox;
 const put = async (json, done = "Đã lưu.") => {
   const saved = await attempt(() => api("/api/settings", { method: "PUT", json }), done);
-  if (saved) { state.settings = saved; document.dispatchEvent(new Event("settings-changed")); }
+  if (saved) { adopt(saved); document.dispatchEvent(new Event("settings-changed")); }
   return saved;
 };
 
@@ -39,7 +39,7 @@ function general() {
   fill();
   return el("form", { className: "panel form", onsubmit: (e) => {
     e.preventDefault();
-    put({ studio_name: name.value, theme: theme.value, provider: engine.value, default_ratio: ratio.value, default_duration: Number(duration.value), default_quality: quality.value });
+    put({ studio_name: name.value, theme: theme.value, ...(engine.value === s.provider ? {} : { provider: engine.value }), default_ratio: ratio.value, default_duration: Number(duration.value), default_quality: quality.value });
   } }, el("h2", {}, "Chung"), el("div", { className: "fields" }, field("Tên Studio", name), field("Giao diện", theme), field("Ngôn ngữ", select([["vi", "Tiếng Việt"]], "vi", null, { disabled: true }), "Hiện chỉ có tiếng Việt."),
     field("Nhà cung cấp mặc định", engine), field("Tỷ lệ mặc định", ratio), field("Thời lượng mặc định", duration), field("Chất lượng Wan mặc định", quality)),
   el("div", {}, el("button", { type: "submit", className: "primary" }, "Lưu")));

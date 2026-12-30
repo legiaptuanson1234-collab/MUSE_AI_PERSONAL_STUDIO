@@ -136,9 +136,14 @@ export const provider = (id) => state.config.providers.find((p) => p.id === id);
 export const providerName = (id) => provider(id)?.name || id;
 /** Demo chỉ còn trong backend để kiểm thử, không hiện để chọn. */
 export const selectable = () => state.config.providers.filter((p) => !p.is_demo && (p.kind !== "cloud" || !p.locked));
+/** Nhận cài đặt từ máy chủ. Nơi không chạy được Wan (Docker) thì trang hiện máy trả tiền thay cho Demo:
+ * chỉ để hiển thị, không lưu, và muốn tạo video vẫn phải bật và xác nhận giá như thường. */
+export const adopt = (saved) => state.settings = provider(saved.provider)?.is_demo && provider("wan")?.unavailable ? { ...saved, provider: selectable().find((p) => p.kind === "cloud")?.id || saved.provider } : saved;
 /** Cấu hình cũ còn chọn Demo thì chuyển sang Wan (0₫), không tự chuyển sang máy trả tiền. */
 export async function leaveDemo() {
-  if (provider(state.settings.provider)?.is_demo) state.settings = await api("/api/settings", { method: "PUT", json: { provider: "wan" } });
+  if (!provider(state.settings.provider)?.is_demo) return;
+  if (provider("wan")?.unavailable) adopt(state.settings);
+  else state.settings = await api("/api/settings", { method: "PUT", json: { provider: "wan" } });
 }
 /** Dùng được ngay. API trả tiền chỉ được khi đã xác minh key và bạn đã bật. */
 export const usable = (p) => p.kind === "cloud" ? p.status === "connected" : !p.unavailable;
