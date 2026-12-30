@@ -7,6 +7,7 @@ luồng đang gọi, tới đúng một máy, trong đúng lúc đang nối.
 from __future__ import annotations
 
 import ipaddress
+import os
 import socket
 import sys
 import threading
@@ -28,7 +29,8 @@ def _is_local(host) -> bool:
         return True
     if isinstance(host, bytes):
         host = host.decode("ascii", "replace")
-    if host.lower() == "localhost":
+    # Máy database của bản Docker, nằm trong mạng nội bộ của Docker.
+    if host.lower() == "localhost" or host == os.environ.get("STUDIO_DB_HOST"):
         return True
     try:
         ip = ipaddress.ip_address(host.split("%")[0])

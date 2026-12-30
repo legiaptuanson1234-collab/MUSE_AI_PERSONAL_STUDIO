@@ -151,7 +151,7 @@ function keyForm(a) {
     toast("Đã lưu key. Đang kiểm tra kết nối…");
     await attempt(() => refresh(true));
     draw();
-  } }, field("API Key", input, a.has_key ? "Đã lưu một key trong Windows Credential Manager. Studio không hiện lại key." : "Dùng Standard Key, không phải key chỉ đọc. Key được Windows mã hoá, không nằm trong file hay database của Studio."),
+  } }, field("API Key", input, a.has_key ? `Đã lưu một key trong ${a.key_store}. Studio không hiện lại key.` : `Dùng Standard Key, không phải key chỉ đọc. Key được mã hoá và cất trong ${a.key_store}, không nằm trong database của Studio.`),
   el("div", { className: "actions" }, el("button", { type: "submit", className: "primary" }, a.has_key ? "Thay key" : "Lưu key"),
     a.has_key ? button("Xoá key", async () => {
       if (!await confirmBox("Xoá API Key khỏi máy?", a.active.length ? "Đang có video chưa xong. Không có key, Studio không tải được video đó về." : "Video đã tải về không bị ảnh hưởng. Key trên trang ArgoLink vẫn còn cho tới khi bạn xoá ở đó.", "Xoá key", true)) return;

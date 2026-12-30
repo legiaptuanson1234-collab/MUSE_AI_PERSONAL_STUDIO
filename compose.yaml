@@ -1,0 +1,42 @@
+name: muse-studio
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: studio
+      POSTGRES_DB: studio
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Thiếu POSTGRES_PASSWORD trong file .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U studio -d studio"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # Không mở cổng ra máy: chỉ Studio trong mạng Docker vào được.
+
+  studio:
+    depends_on:
+      db:
+        condition: service_healthy
+    build:
+      context: .
+      target: app
+    image: muse-studio
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8765:8765"   # chỉ máy này vào được
+    environment:
+      # Mọi kết nối đều từ máy này đi qua cổng nội bộ của Docker. Bỏ dòng này nếu mở Studio ra ngoài.
+      STUDIO_LOCAL_ONLY: "1"
+      STUDIO_DATABASE_URL: postgresql://studio@db:5432/studio
+      STUDIO_DB_HOST: db
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - data:/app/storage
+      - secret:/app/secret
+volumes:
+  data:
+  secret:
+  pgdata:

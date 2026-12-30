@@ -23,7 +23,7 @@ def read(max_age: float = 2.0) -> dict:
         try:
             text = subprocess.run(
                 ["nvidia-smi", f"--query-gpu={FIELDS}", "--format=csv,noheader,nounits"], capture_output=True,
-                text=True, timeout=5, check=True, creationflags=subprocess.CREATE_NO_WINDOW).stdout
+                text=True, timeout=5, check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
             name, total, used, util, temp = [v.strip() for v in text.splitlines()[0].split(",")]
             value = {"available": True, "name": name, "total_gb": round(int(total) / 1024, 2),
                      "used_gb": round(int(used) / 1024, 2), "utilization": int(util), "temperature": int(temp)}

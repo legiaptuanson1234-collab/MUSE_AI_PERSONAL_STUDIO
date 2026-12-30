@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import ctypes
 import hashlib
+import os
 import re
+import sys
 from ctypes import wintypes
 from pathlib import Path
 
@@ -31,15 +33,18 @@ class _Credential(ctypes.Structure):
                 ("UserName", wintypes.LPWSTR)]
 
 
-_api = ctypes.WinDLL("advapi32", use_last_error=True)
-_api.CredReadW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(ctypes.POINTER(_Credential))]
-_api.CredWriteW.argtypes = [ctypes.POINTER(_Credential), wintypes.DWORD]
-_api.CredDeleteW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD]
-_api.CredFree.argtypes = [ctypes.c_void_p]
-_api.CredFree.restype = None
+if sys.platform == "win32":
+    _api = ctypes.WinDLL("advapi32", use_last_error=True)
+    _api.CredReadW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(ctypes.POINTER(_Credential))]
+    _api.CredWriteW.argtypes = [ctypes.POINTER(_Credential), wintypes.DWORD]
+    _api.CredDeleteW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD]
+    _api.CredFree.argtypes = [ctypes.c_void_p]
+    _api.CredFree.restype = None
 
 
 class WindowsCredentials:
+    label = "Windows Credential Manager"
+
     def __init__(self, storage: Path):
         # Bộ kiểm thử và Studio phụ dùng thư mục lưu trữ khác nên không đụng tới key thật.
         same = storage.resolve() == (config.ROOT / "storage").resolve()
@@ -79,6 +84,14 @@ class WindowsCredentials:
         if code == NOT_FOUND:
             return False
         raise CredentialError(f"Windows Credential Manager không xoá được (mã {code}).")
+
+
+def default_store(storage: Path):
+    """Kho của Windows; nơi khác (Docker) thì file mã hoá."""
+    if sys.platform == "win32":
+        return WindowsCredentials(storage)
+    from .credentials_file import FileCredentials  # cần gói cryptography, chỉ có trong ảnh Docker
+    return FileCredentials(storage, Path(os.environ.get("STUDIO_SECRET_FILE") or storage.parent / "secret" / "master.key"))
 
 
 def valid(key: str) -> bool:

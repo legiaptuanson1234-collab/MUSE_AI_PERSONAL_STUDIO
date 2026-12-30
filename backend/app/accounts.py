@@ -66,7 +66,8 @@ def ip_key(ip: str) -> str | None:
     except ValueError:
         return None
     address = getattr(address, "ipv4_mapped", None) or address
-    if address.is_loopback:
+    # Docker chỉ mở cổng cho máy này: mọi kết nối hiện ra là địa chỉ nội bộ của Docker.
+    if address.is_loopback or (address.is_private and os.environ.get("STUDIO_LOCAL_ONLY") == "1"):
         return None
     return str(address) if address.version == 4 else str(ipaddress.ip_network(f"{address}/64", strict=False))
 
@@ -478,8 +479,7 @@ class Accounts:
             partial = target.with_suffix(".part")
             copy = sqlite3.connect(partial)
             try:
-                with self.db.connect() as con:
-                    con.backup(copy)
+                self.db.backup_to(copy)
             finally:
                 copy.close()
             os.replace(partial, target)

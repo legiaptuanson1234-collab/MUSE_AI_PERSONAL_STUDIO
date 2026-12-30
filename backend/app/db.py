@@ -1,7 +1,8 @@
-"""Lưu trữ SQLite."""
+"""Lưu trữ: SQLite, hoặc PostgreSQL khi có STUDIO_DATABASE_URL (xem db_postgres.py)."""
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 import time
@@ -166,6 +167,40 @@ class Database:
     def __init__(self, path: Path):
         self.path = path
         self.accounts_on = False  # Accounts bật lên khi đã có tài khoản chủ
+        self.pg = None
+        if url := os.environ.get("STUDIO_DATABASE_URL"):
+            self._open_postgres(url)
+        else:
+            self._open_sqlite()
+
+    def _open_postgres(self, url: str) -> None:
+        from .db_postgres import Postgres  # cần gói psycopg, chỉ có trong ảnh Docker
+
+        store = Postgres(url, self.path.parent)
+        source = None
+        if self.path.is_file():  # dữ liệu SQLite cũ: nâng lên bản mới nhất rồi chép sang một lần
+            self._open_sqlite()
+            source = sqlite3.connect(self.path)
+        script = SCHEMA + ADD_6 + "ALTER TABLE jobs ADD COLUMN user_id TEXT;CREATE INDEX jobs_user ON jobs (user_id, created_at DESC);"
+        try:
+            store.create(script, source, samples.seed)
+        finally:
+            if source is not None:
+                source.close()
+        self.pg = store
+
+    def backup_to(self, target: sqlite3.Connection) -> None:
+        """Chép toàn bộ dữ liệu vào một file SQLite, dù đang dùng loại database nào."""
+        if self.pg is None:
+            with self.connect() as con:
+                con.backup(target)
+            return
+        target.row_factory = sqlite3.Row
+        target.executescript(SCHEMA)
+        self._add_accounts(target)
+        self.pg.export(target)
+
+    def _open_sqlite(self) -> None:
         with self.connect() as con:
             con.execute("PRAGMA journal_mode=WAL")
             version = con.execute("PRAGMA user_version").fetchone()[0]
@@ -221,6 +256,10 @@ class Database:
 
     @contextmanager
     def connect(self):
+        if self.pg is not None:
+            with self.pg.connect() as con:
+                yield con
+            return
         con = sqlite3.connect(self.path, timeout=10)
         con.row_factory = sqlite3.Row
         con.create_function("fold", 1, fold, deterministic=True)
@@ -398,8 +437,8 @@ class Database:
                 """SELECT provider, COUNT(*) AS total, SUM(status = 'completed') AS completed,
                           SUM(status = 'failed') AS failed,
                           COALESCE(SUM(CASE WHEN status = 'completed'
-                              THEN COALESCE(json_extract(metadata, '$.video_seconds'), duration) END), 0) AS output_seconds,
-                          AVG(CASE WHEN status = 'completed' THEN json_extract(metadata, '$.render_seconds') END) AS avg_render_seconds,
+                              THEN COALESCE(CAST(json_extract(metadata, '$.video_seconds') AS REAL), duration) END), 0) AS output_seconds,
+                          AVG(CASE WHEN status = 'completed' THEN CAST(json_extract(metadata, '$.render_seconds') AS REAL) END) AS avg_render_seconds,
                           SUM(est_cost_usd) AS estimated_usd, SUM(charged_cost_usd) AS charged_usd
                    FROM jobs GROUP BY provider ORDER BY provider""")]
 

@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .. import config, content_rules
-from ..credentials import CredentialError, WindowsCredentials, fingerprint, valid
+from ..credentials import CredentialError, default_store, fingerprint, valid
 from .argolink_client import MODEL, ApiError, ArgoLinkClient, NetworkProblem
 from .base import (Capabilities, ProviderError, ProviderInfo, ProviderLocked, ProviderStatus, Unsupported, VideoProvider,
                    VideoRequest)
@@ -107,7 +107,7 @@ class ArgoLinkProvider(VideoProvider):
 
     def __init__(self, paths: config.Paths, credentials=None, client: ArgoLinkClient | None = None):
         self.paths = paths
-        self.credentials = credentials or WindowsCredentials(paths.storage)
+        self.credentials = credentials or default_store(paths.storage)
         self.client = client or ArgoLinkClient()
         self._lock = threading.Lock()  # không gọi hai lần cùng lúc
         self.price: Price | None = None

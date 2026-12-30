@@ -8,17 +8,20 @@ storage/wan_jobs/<mã>/ nên đọc lại được sau khi Studio khởi động
 from __future__ import annotations
 
 import json
-import msvcrt
 import os
 import random
 import re
 import shutil
 import signal
 import subprocess
+import sys
 import time
 import uuid
 from dataclasses import replace
 from pathlib import Path
+
+if sys.platform == "win32":
+    import msvcrt
 
 from .. import config
 from .base import Capabilities, EnvironmentProblem, ProviderError, ProviderInfo, ProviderStatus, VideoProvider, VideoRequest
@@ -95,6 +98,8 @@ class WanLocalProvider(VideoProvider):
         self.log = jobs_dir / "worker.log"
 
     def unavailable_reason(self) -> str | None:
+        if sys.platform != "win32":
+            return "Wan Local chỉ chạy được khi mở Studio trực tiếp trên Windows, không chạy trong Docker."
         if not self.python.is_file():
             return f"Không tìm thấy Python của ComfyUI tại {self.python}."
         for relative, min_gb in MODEL_FILES.values():
@@ -218,6 +223,8 @@ class WanLocalProvider(VideoProvider):
         process = self.processes.get(job_id)
         if process is not None:
             return process.poll() is None
+        if sys.platform != "win32":
+            return False  # không có tiến trình Wan nào ở đây
         try:
             with open(folder / "alive.lock", "r+b") as f:
                 msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)

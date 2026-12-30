@@ -1,0 +1,10 @@
+# Dữ liệu và ghi chú riêng không bao giờ vào ảnh Docker
+storage/
+backups/
+benchmarks/
+BAN_GIAO_CLAUDE.md
+.git/
+.venv/
+**/__pycache__/
+.pytest_cache/
+.env

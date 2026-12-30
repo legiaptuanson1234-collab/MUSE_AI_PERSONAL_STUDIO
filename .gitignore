@@ -9,3 +9,6 @@ __pycache__/
 # Ghi chú riêng và dữ liệu đo thử
 BAN_GIAO_CLAUDE.md
 benchmarks/
+
+# Mật khẩu database của Docker
+.env

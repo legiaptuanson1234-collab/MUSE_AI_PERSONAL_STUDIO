@@ -24,7 +24,7 @@ def inspect(path: Path, thumbnail: Path | None = None, python: Path = config.WAN
     try:
         run = subprocess.run([str(python), "-I", str(SCRIPT), str(path), *([str(thumbnail)] if thumbnail else [])],
                              capture_output=True, timeout=300, stdin=subprocess.DEVNULL,
-                             creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS | subprocess.CREATE_NO_WINDOW)
+                             creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {"decoded": False, "note": f"Chưa giải mã được ({type(exc).__name__}), chỉ kiểm tra cấu trúc file.", **boxes}
     if run.returncode:

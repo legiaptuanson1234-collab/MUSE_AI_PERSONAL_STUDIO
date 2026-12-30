@@ -12,10 +12,21 @@ class _Memory(ctypes.Structure):
 
 
 def memory() -> dict:
+    if not hasattr(ctypes, "windll"):
+        return _linux_memory()
     state = _Memory(length=ctypes.sizeof(_Memory))
     if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(state)):
         return {"available": False}
     return {"available": True, "total_gb": round(state.total / 1024 ** 3, 1), "free_gb": round(state.available / 1024 ** 3, 1)}
+
+
+def _linux_memory() -> dict:
+    try:
+        rows = dict(line.split(":", 1) for line in Path("/proc/meminfo").read_text().splitlines())
+        total, free = (int(rows[k].split()[0]) * 1024 for k in ("MemTotal", "MemAvailable"))
+    except (OSError, KeyError, ValueError):
+        return {"available": False}
+    return {"available": True, "total_gb": round(total / 1024 ** 3, 1), "free_gb": round(free / 1024 ** 3, 1)}
 
 
 def folder(path: Path) -> dict:

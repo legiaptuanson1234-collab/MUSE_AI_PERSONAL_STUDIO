@@ -457,12 +457,17 @@ def create_app(paths: config.Paths | None = None, providers: dict | None = None)
     @app.get("/api/system")
     def system_state():
         wan = studio.providers.get("wan")
-        return {"gpu": gpu.read(), "memory": system.memory(), "storage": system.storage(studio.paths),
+        used = system.storage(studio.paths)
+        if studio.db.pg is not None:
+            used["database_bytes"] = studio.db.pg.size()
+        return {"gpu": gpu.read(), "memory": system.memory(), "storage": used,
                 "wan": {"unavailable": wan.unavailable_reason(), "files": wan.model_files(), "worker": wan.worker_state()}
                 if hasattr(wan, "model_files") else None}
 
     @app.post("/api/storage/open")
     def open_videos():
+        if not hasattr(os, "startfile"):
+            raise ProviderError("Studio đang chạy trong Docker nên không mở được thư mục. Hãy tải video từ Thư viện.")
         os.startfile(studio.paths.videos)  # chỉ mở đúng thư mục này, không nhận đường dẫn từ trang
         return {"opened": str(studio.paths.videos)}
 
@@ -519,7 +524,7 @@ def create_app(paths: config.Paths | None = None, providers: dict | None = None)
         enabled = "argolink" in settings["enabled_cloud"]
         price = argolink.price
         return {
-            "has_key": argolink.has_key(), "enabled": enabled, "state": argolink.state(enabled), "connection": argolink.connection,
+            "has_key": argolink.has_key(), "key_store": getattr(argolink.credentials, "label", "Windows Credential Manager"), "enabled": enabled, "state": argolink.state(enabled), "connection": argolink.connection,
             "balance": argolink.balance, "model_url": MODEL_URL, "test": studio.cloud.test_state(),
             "price": {"usd_per_second": price.usd_per_second if price else None, "revision": price.revision if price else None,
                       "checked_at": price.checked_at if price else None, "expected_usd_per_second": EXPECTED_PRICE,
