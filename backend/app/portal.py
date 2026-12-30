@@ -25,7 +25,7 @@ from .providers.manager import BudgetExceeded
 from .service import NotEnoughMoney
 
 COOKIE = "studio_session"
-PUBLIC_FILES = {"/login.html", "/auth.js", "/ui.js", "/styles.css", "/icon.svg", "/theme.js"}
+PUBLIC_FILES = {"/login.html", "/auth.js", "/ui.js", "/styles.css", "/icon.svg", "/theme.js", "/lang.js"}
 CUSTOMER_FILES = {"/app.html", "/khach.js", "/hangloat.js", "/demo.js"}
 JOB_MEDIA = re.compile(r"/media/(?:videos|thumbs)/([0-9a-f]{32})")
 UPLOAD_MEDIA = re.compile(r"/media/uploads/[0-9a-f]{32}\.[a-z0-9]{3,4}")

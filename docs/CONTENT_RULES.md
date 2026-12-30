@@ -36,7 +36,7 @@ Có trẻ em trong câu thì các từ về quần áo và "không che" vẫn x�
 2. Khi backend nhận tác vụ, kể cả gọi thẳng không qua giao diện.
 3. Ngay trước khi gửi đi, trước cả bước tải file tham chiếu.
 
-Bộ lọc đọc tiếng Việt có dấu và không dấu, tiếng Anh, chữ viết rời, số thay chữ và ký tự ẩn. Không có công tắc tắt. Wan và Demo chạy trên máy này nên không bị lọc.
+Bộ lọc đọc tiếng Việt có dấu và không dấu, tiếng Anh, tiếng Trung giản thể và phồn thể (chưa đọc ngôn ngữ khác), chữ viết rời, số thay chữ và ký tự ẩn. Không có công tắc tắt. Wan và Demo chạy trên máy này nên không bị lọc.
 
 ## Giới hạn, cần biết
 

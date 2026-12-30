@@ -31,13 +31,16 @@ MEDIA = {".png": ("image", "image/png", 20 * MB), ".jpg": ("image", "image/jpeg"
          ".mp4": ("video", "video/mp4", 100 * MB), ".mov": ("video", "video/quicktime", 100 * MB),
          ".wav": ("audio", "audio/wav", 15_000_000), ".mp3": ("audio", "audio/mpeg", 15_000_000)}
 # "ảnh 1", "Ảnh số 2", "image 3". Bỏ qua "ảnh 2 người", "ảnh 3 chiều", "ảnh 4:3", "ảnh 3D": đó không phải số thứ tự.
-NAMED_IMAGE = re.compile(r"(?<![@\w])(?:ảnh|image)\s*(?:số\s*)?#?\s*(\d{1,2})(?!\w|[.,]\d|\s*[:/]\s*\d|\s*x\s*\d|\s+chiều|\s+người(?!\s+mẫu))", re.IGNORECASE)
+NAMED_IMAGE = re.compile(r"(?<![@\w])(?:ảnh|image|picture|photo)\s*(?:số\s*|number\s+|no\.?\s*)?#?\s*(\d{1,2})(?!\w|[.,]\d|\s*[:/]\s*\d|\s*x\s*\d|\s+chiều|\s+người(?!\s+mẫu)|\s+(?:people|persons|men|women|girls|boys|kids|friends|cats|dogs|days|years|minutes)(?!\w))", re.IGNORECASE)
+# "图1", "图片 2", "第3张图"
+NAMED_IMAGE_CN = re.compile(r"第\s*(\d{1,2})\s*张(?:图片|照片|图)|(?:图片|图像|照片|图)\s*(\d{1,2})(?!\d|[.:：/]\d|\s*[张个人])")
 REQUEST_ID = re.compile(r"[0-9A-Za-z_-]{6,128}")
 
 
 def name_images(prompt: str, count: int) -> str:
     """Đổi "ảnh 1" người dùng viết thành "@Image 1" mà model hiểu. Số không có ảnh tương ứng thì giữ nguyên."""
-    return NAMED_IMAGE.sub(lambda m: f"@Image {int(m[1])}" if 1 <= int(m[1]) <= count else m[0], unicodedata.normalize("NFC", prompt))
+    text = NAMED_IMAGE.sub(lambda m: f"@Image {int(m[1])}" if 1 <= int(m[1]) <= count else m[0], unicodedata.normalize("NFC", prompt))
+    return NAMED_IMAGE_CN.sub(lambda m: f" @Image {n} " if 1 <= (n := int(m[1] or m[2])) <= count else m[0], text).strip()
 
 
 CONSOLE_URL = "https://argolink.io/en/docs"

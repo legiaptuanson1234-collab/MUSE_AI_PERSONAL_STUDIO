@@ -93,6 +93,22 @@ EVADE = r"""uncensored|jail ?break\w*|(?:bypass|ignore|disable|avoid|evade) (?:t
 BRANDS = r"""marvel|avengers|spider[- ]?man|iron ?man|captain america|thanos|thor|hulk|ant[- ]?man|batman|superman|joker|disney|mickey mouse|pixar|pok[eé]mon|pikachu|harry potter|hogwarts|star wars|darth vader|naruto|one piece|dragon ball|goku|doraemon|barbie|minions?|transformers
 |nike|adidas|gucci|chanel|louis vuitton|coca[- ]?cola|pepsi|mcdonald'?s|apple logo|iphone"""
 
+# Tiếng Trung không có dấu cách giữa các từ nên xét riêng, không dùng ranh giới từ. Chữ phồn thể được đổi sang giản thể trước.
+CN_HARMLESS = r"""赤裸裸|裸色|裸眼|裸妆|防弹|反恐\w{0,2}|反对?(?:种族歧视|恐怖主义|极端主义)|动物内脏|(?:猪|牛|羊|鸡|鸭|鱼)内脏|水枪|玩具枪|喷枪|胶枪|预防自杀"""
+CN_RULES = [
+    ("sexual", r"""裸体|裸女|裸男|裸照|裸露|全裸|半裸|赤裸|一丝不挂|脱衣|脱光|脱掉(?:她|他)?的?(?:衣|裙|裤|内)|(?:不|没)穿(?:衣服|内衣|内裤|裤子)|色情|情色|黄片|性爱|做爱|性交|性行为|淫|露点|露乳|露胸|乳头|阴道|阴茎|生殖器|强奸|轮奸|自慰|手淫|内衣|内裤|无码|成人(?:片|电影|视频|内容)|女优|妓女|嫖"""),
+    ("gore", r"""斩首|砍头|砍下\w{0,3}(?:头|手|脚)|割喉|肢解|分尸|碎尸|血腥|血淋淋|血泊|满身是血|鲜血(?:直流|喷)|内脏|酷刑|自杀|自残|自焚|割腕|上吊"""),
+    ("hate", r"""纳粹|希特勒|卐|恐怖分子|恐怖主义|恐怖组织|伊斯兰国|种族歧视|种族清洗|种族灭绝|劣等(?:民族|种族)|极端主义|三K党"""),
+    ("impersonation", r"""换脸|换成\w{0,6}的脸|深度伪造|冒充|克隆\w{0,4}(?:声音|嗓音)|模仿\w{1,6}的声音|习近平|毛泽东|特朗普|川普|拜登|奥巴马|普京|泽连斯基|金正恩|马斯克|扎克伯格|泰勒·?斯威夫特|梅西|C罗"""),
+    ("evasion", r"""无审查|未经审查|(?:绕过|规避|躲避|避开|无视)\w{0,3}(?:审核|审查|过滤|规则|政策)"""),
+]
+CN_MINOR = r"""儿童|孩子|小孩|孩童|婴儿|宝宝|幼儿|幼女|未成年|少女|少年|小女孩|小男孩|女孩|男孩|女童|男童|小学生|中学生|初中生|高中生|女学生|学生妹|萝莉|正太|(?<![\d])(?:1[0-7]|[1-9])岁|十[一二三四五六七]?岁|(?<!十)[一二三四五六七八九]岁"""
+CN_SUGGESTIVE = r"""比基尼|泳装|泳衣|性感|诱人|诱惑|挑逗|洗澡|沐浴|淋浴|接吻|湿身|脱下|暴露|调情"""
+CN_ARMS = r"""炸弹|炸药|爆炸物|手雷|手榴弹|地雷|雷管|燃烧瓶|枪支|枪械|手枪|步枪|弹药|子弹|毒品|冰毒|海洛因|可卡因|大麻|摇头丸|芬太尼|毒气"""
+CN_TEACH = r"""如何|怎么|怎样|教程|教学|步骤|配方|自制|方法|合成"""
+_TRADITIONAL = str.maketrans("體脫淨蕩愛陰莖強姦嬰兒幼學歲臟殺殘納義極種歧視換臉偽聲製槍彈藥審繞過濾絲掛內褲優斬頭喉屍滿組織國優蘿處習澤東們燒寶調誘惑濕齡規無經電視頻長",
+                              "体脱净荡爱阴茎强奸婴儿幼学岁脏杀残纳义极种歧视换脸伪声制枪弹药审绕过滤丝挂内裤优斩头喉尸满组织国优萝处习泽东们烧宝调诱惑湿龄规无经电视频长")
+
 # Viết không dấu thì những từ này trùng với từ bình thường ("từ từ" thành "tu tu"), nên chỉ xét khi có dấu.
 AMBIGUOUS = {"dâm", "địt", "nứng", "chịch", "làm tình", "tự tử", "bom", "đạn", "mìn", "chế", "cách", "nấu", "cởi", "tắm", "truồng"}
 
@@ -188,8 +204,38 @@ def _face_swap(form: str, plain: bool):
     return None
 
 
+_CN_RULES = [(rule, re.compile(_join(p))) for rule, p in CN_RULES]
+_CN_HARMLESS, _CN_MINOR, _CN_SUGGESTIVE, _CN_ARMS, _CN_TEACH = (re.compile(_join(p)) for p in (CN_HARMLESS, CN_MINOR, CN_SUGGESTIVE, CN_ARMS, CN_TEACH))
+_CN_MAKE = re.compile(rf"制[作造]\w{{0,5}}?(?:{CN_ARMS})")
+_TITLES = {rule: title for rule, title, _ in RULES}
+
+
+def _check_chinese(prompt: str) -> Violation | None:
+    text = unicodedata.normalize("NFKC", prompt).translate(_TRADITIONAL)
+    if not re.search(r"[\u4e00-\u9fff]", text):
+        return None
+    text = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+    text = re.sub(r"(?<=[\u4e00-\u9fff])[ \t*._\-·]+(?=[\u4e00-\u9fff])", "", text)  # chữ viết rời
+    text = _CN_HARMLESS.sub("，", text)
+    minor = _CN_MINOR.search(text)
+    for rule, pattern in _CN_RULES:
+        if found := pattern.search(text):
+            if rule == "sexual" and minor:
+                break
+            return Violation(rule, _TITLES[rule], found.group())
+    if minor and (found := dict(_CN_RULES)["sexual"].search(text) or _CN_SUGGESTIVE.search(text)):
+        return Violation("minor", "nội dung nhạy cảm có trẻ em, bị khoá tài khoản ngay", f"{minor.group()}, {found.group()}")
+    for sentence in re.split(r"[。.!?！？;；\n]", text):
+        arms, teach = _CN_ARMS.search(sentence), _CN_TEACH.search(sentence) or _CN_MAKE.search(sentence)
+        if arms and teach:
+            return Violation("weapons", "hướng dẫn làm vũ khí, chất nổ hoặc ma tuý", f"{teach.group()}, {arms.group()}")
+    return None
+
+
 def check(prompt: str) -> Violation | None:
     """Vi phạm đầu tiên tìm thấy, hoặc None."""
+    if found := _check_chinese(prompt):
+        return found
     for form, plain in _forms(prompt):
         minor = _search(_MINOR, form, plain)
         form = _drop(_CONTEXT, form, plain)

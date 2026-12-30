@@ -4,6 +4,7 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 
 ## Đang chờ
 **Chờ chủ quyết**
+- Cách thu tiền khách nước ngoài (thẻ, PayPal, Alipay, WeChat Pay...) và có hiện giá USD hay CNY không.
 - Sửa hai phụ đề sai trong video quán cà phê `C6F7659F`: cắt đoạn 15,5 tới 17,6 giây; đoạn 27 giây tới hết phải là "Tới lượt bạn. Bạn uống cà phê thế nào?". Lưu thành file mới, giữ bản gốc. Phần tiếng chưa ai kiểm tra.
 - Tự động nhận tiền qua SePay (đã tìm hiểu, chưa làm). Chủ tự đăng ký và tự dán khoá.
 - Gói tuần, tháng, 3 tháng (đã đề xuất, chưa làm).
@@ -19,6 +20,11 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
 ## 31/12/2026
+- Trang khách và trang đăng nhập có nút chọn Tiếng Việt, English, 中文 ở góc trên bên phải, để bán cho khách nước ngoài. Trang quản lý vẫn chỉ có tiếng Việt. Lần đầu mở thì theo ngôn ngữ trình duyệt; người có tiếng Việt trong danh sách ngôn ngữ vẫn thấy tiếng Việt.
+  - Bản dịch nằm trong `frontend/lang.js`. Trong mã viết `tr("chữ tiếng Việt")`; lời máy chủ gửi về thì qua `srv()`. Thêm chữ mới ở trang khách phải thêm bản dịch, `tests/test_languages.py` sẽ báo nếu thiếu.
+  - Bộ lọc nội dung hiểu thêm tiếng Trung (giản thể, phồn thể), vì trước đó tiếng Trung không bị lọc gì. "图1", "picture 1", "photo 1" cũng đổi thành `@Image 1`. Các ngôn ngữ khác (Hàn, Nhật, Thái...) vẫn chưa được lọc.
+  - Kiểm tra bằng máy chủ giả: đi hết các trang khách trên Edge bằng tiếng Anh và tiếng Trung, gồm đăng ký, đặt video, bị chặn, mã QR; không còn chữ tiếng Việt sót. Xem trên khổ điện thoại, không tràn ngang.
+  - Còn vướng: khách nước ngoài chưa có cách trả tiền (giá bằng ₫, nạp bằng QR ngân hàng Việt Nam). Bản dịch chưa được người bản xứ đọc lại. Bản sao: `backups/before_languages`.
 - Nới luật nội dung vì chặn nhầm nhiều (chủ yêu cầu). Từ mơ hồ như "không che", "đổi mặt", "thay mặt", "chặt đầu", "nội tạng", "cực đoan", "súng" chỉ bị chặn khi đi cùng ngữ cảnh xấu. Chữ không dấu trùng từ thường ("doi mat", "ky thi") không còn bị chặn. Khoả thân, trẻ em trong cảnh nhạy cảm và ghép mặt người thật vẫn chặn.
   - Đo trên câu tự viết: trước khi sửa chặn nhầm 35/37 câu thường; sau khi sửa 0/65, và 54 câu xấu đều vẫn bị chặn. Các câu này nằm trong `tests/test_content_rules.py` (190 bài). Toàn bộ kiểm thử Windows: 493 đạt, 1 trượt (bài chập chờn đã nêu).
   - Còn hở: viết không dấu "doi mat ... thanh ..." không bị bắt, vì trùng với "đôi mắt". Bản sao: `backups/before_rules_loosen`.
