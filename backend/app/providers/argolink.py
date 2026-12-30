@@ -9,6 +9,7 @@ import math
 import re
 import threading
 import time
+import unicodedata
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -29,7 +30,15 @@ MB = 1024 * 1024
 MEDIA = {".png": ("image", "image/png", 20 * MB), ".jpg": ("image", "image/jpeg", 20 * MB),
          ".mp4": ("video", "video/mp4", 100 * MB), ".mov": ("video", "video/quicktime", 100 * MB),
          ".wav": ("audio", "audio/wav", 15_000_000), ".mp3": ("audio", "audio/mpeg", 15_000_000)}
+# "ảnh 1", "Ảnh số 2", "image 3". Bỏ qua "ảnh 2 người", "ảnh 3 chiều", "ảnh 4:3", "ảnh 3D": đó không phải số thứ tự.
+NAMED_IMAGE = re.compile(r"(?<![@\w])(?:ảnh|image)\s*(?:số\s*)?#?\s*(\d{1,2})(?!\w|[.,]\d|\s*[:/]\s*\d|\s*x\s*\d|\s+chiều|\s+người(?!\s+mẫu))", re.IGNORECASE)
 REQUEST_ID = re.compile(r"[0-9A-Za-z_-]{6,128}")
+
+
+def name_images(prompt: str, count: int) -> str:
+    """Đổi "ảnh 1" người dùng viết thành "@Image 1" mà model hiểu. Số không có ảnh tương ứng thì giữ nguyên."""
+    return NAMED_IMAGE.sub(lambda m: f"@Image {int(m[1])}" if 1 <= int(m[1]) <= count else m[0], unicodedata.normalize("NFC", prompt))
+
 
 CONSOLE_URL = "https://argolink.io/en/docs"
 MODEL_URL = "https://argolink.io/en/models/muse-video-2"
@@ -259,6 +268,8 @@ class ArgoLinkProvider(VideoProvider):
             for kind, limit in MAX_REFS.items():
                 if len(refs[kind]) > limit:
                     raise Unsupported(f"ArgoLink nhận tối đa {MAX_REFS['images']} ảnh, {MAX_REFS['videos']} video và {MAX_REFS['audios']} âm thanh tham chiếu.")
+            if len(name_images(request.prompt, len(refs["images"]))) > config.MAX_PROMPT_CHARS:
+                raise Unsupported("Mô tả dài quá sau khi gắn số ảnh. Hãy viết ngắn bớt.")
             if count > MAX_ASSETS:
                 raise Unsupported(f"ArgoLink nhận tối đa {MAX_ASSETS} file tham chiếu.")
         for kind, files in refs.items():
@@ -277,6 +288,7 @@ class ArgoLinkProvider(VideoProvider):
         if request.mode == "image_to_video":
             body["start_image"] = {"url": urls["images"][0]}
         elif request.mode == "reference_to_video":
+            body["prompt"] = name_images(request.prompt, len(urls["images"]))
             for kind, links in urls.items():
                 if links:
                     body[f"reference_{kind}"] = [{"url": u} for u in links]

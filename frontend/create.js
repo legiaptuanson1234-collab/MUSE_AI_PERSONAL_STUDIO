@@ -18,7 +18,9 @@ const image = () => form.mode === "image_to_video";
 const cloud = () => engine().kind === "cloud";
 const reference = () => form.mode === "reference_to_video";
 const REF_LIMIT = { image: 20, video: 5, audio: 5 };
-const maxImages = () => form.batch ? state.config.max_batch : cloud() ? 1 : engine().max_images;
+const maxImages = () => form.batch ? state.config.max_batch : engine().max_images;
+/** Model chỉ nhận một ảnh làm khung hình đầu. Từ hai ảnh trở lên thì gửi làm ảnh mẫu. */
+const manyImages = () => image() && cloud() && form.images.length > 1;
 /** Lần thử ArgoLink đầu tiên chỉ có một cấu hình; backend cũng từ chối mọi cấu hình khác. */
 const trial = () => cloud() && argo?.test.on;
 
@@ -83,7 +85,7 @@ export async function open(main) {
   const file = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true });
   ui = {
     file, providers: el("div", { className: "engines" }), engineNote: el("p", { className: "hint" }), mode: el("div"), images: el("div", { className: "field" }),
-    prompt: el("textarea", { id: "prompt", rows: 7, value: form.prompt, placeholder: "Mô tả chủ thể, hành động, bối cảnh, ánh sáng và chuyển động máy quay…" }),
+    prompt: el("textarea", { id: "prompt", rows: 7, value: form.prompt }),
     count: el("span", { className: "hint num" }), batch: el("div"), options: el("div", { className: "stack" }), submit: el("div", { className: "submit" }), error: el("p", { className: "error", role: "alert", hidden: true }),
     stage: el("div", { className: "stack" }), recent: el("ul", { className: "rows" }),
   };
@@ -159,6 +161,7 @@ function render() {
   ui.mode.hidden = trial();
   ui.mode.firstChild.classList.toggle("three", can.modes.length > 2);
   if (reference()) renderRefs(); else renderImages();
+  ui.prompt.placeholder = example();
 
   ui.batch.replaceChildren();
   if (!form.editing && !cloud()) {
@@ -246,6 +249,9 @@ function renderLive() {
   save();
 }
 
+/** Chữ mờ trong ô prompt, đổi theo cách tạo và số ảnh. */
+const example = () => reference() || manyImages() ? "Ví dụ: Ảnh 1 là người mẫu, ảnh 2 là sản phẩm. Người mẫu ở ảnh 1 cầm sản phẩm ở ảnh 2, mỉm cười nhìn vào máy quay. Bối cảnh quán cà phê sáng, máy quay tiến chậm lại gần."
+  : image() ? "Tả điều sẽ chuyển động trong ảnh. Ví dụ: cô gái quay đầu lại mỉm cười, tóc bay nhẹ trong gió, máy quay tiến chậm lại gần." : "Mô tả chủ thể, hành động, bối cảnh, ánh sáng và chuyển động máy quay…";
 function renderImages() {
   ui.images.hidden = !image();
   if (!image()) return;
@@ -254,7 +260,7 @@ function renderImages() {
   drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
   drop.ondragleave = () => drop.classList.remove("over");
   drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); addFiles([...e.dataTransfer.files], form.images.length >= maxImages() && maxImages() === 1 ? 0 : undefined); };
-  const extra = form.images.length > maxImages();
+  const extra = form.images.length > maxImages(), many = manyImages();
   ui.images.replaceChildren(el("div", { className: "between" }, el("span", { className: "label" }, "Ảnh đầu vào"), el("span", { className: `hint num ${extra ? "over" : ""}` }, `${form.images.length} / ${maxImages()}`)),
     form.images.length ? el("ul", { className: "files" }, form.images.map((item, i) => {
       const info = el("p", { className: "hint" });
@@ -263,10 +269,18 @@ function renderImages() {
       img.onload = () => { item.width = img.naturalWidth; item.height = img.naturalHeight; describe(); save(); };
       img.onerror = () => { form.images = form.images.filter((x) => x !== item); toast("Một ảnh không còn trên máy nên đã được bỏ ra.", true); if (ui) render(); };
       describe();
-      return el("li", {}, img, el("div", {}, el("b", { className: "clip" }, item.label || (form.batch ? `Ảnh ${i + 1}` : "Khung hình đầu")), info),
+      return el("li", {}, img, el("div", {}, el("b", { className: "clip" }, many ? `Ảnh ${i + 1}` : item.label || (form.batch || form.images.length > 1 ? `Ảnh ${i + 1}` : "Khung hình đầu")), info, many ? button(`Chèn "ảnh ${i + 1}"`, () => insertTag(`ảnh ${i + 1}`), "text") : null),
         button("Thay", () => choose(i), "text"), button(icon("close"), () => { form.images.splice(i, 1); showError(); render(); }, "icon-button", { "aria-label": `Bỏ ảnh ${i + 1}` }));
     })) : "",
-    form.images.length < maxImages() ? drop : "");
+    form.images.length < maxImages() ? drop : "",
+    cloud() ? el("p", { className: "hint" }, many ? "Hãy nói rõ từng ảnh trong mô tả, ví dụ: ảnh 1 là người mẫu, ảnh 2 là sản phẩm. Model dùng các ảnh làm mẫu, không chắc mở đầu đúng bằng ảnh nào. Giá không đổi."
+      : `Một ảnh: video mở đầu đúng bằng ảnh đó. Thêm được tới ${maxImages()} ảnh để làm mẫu.`) : "");
+}
+function insertTag(tag) {
+  form.prompt = `${form.prompt} ${tag}`.trim();
+  ui.prompt.value = form.prompt;
+  renderLive();
+  ui.prompt.focus();
 }
 /** File tham chiếu cho ArgoLink, đánh số đúng như cách gọi trong prompt. */
 function renderRefs() {
@@ -280,15 +294,15 @@ function renderRefs() {
   const NAME = { image: "Image", video: "Video", audio: "Audio" };
   ui.images.replaceChildren(el("div", { className: "between" }, el("span", { className: "label" }, "File tham chiếu"), el("span", { className: "hint num" }, `${form.refs.length} / 30`)),
     form.refs.length ? el("ul", { className: "files" }, form.refs.map((r) => {
-      const tag = `@${NAME[r.type]} ${++seen[r.type]}`;
+      const at = ++seen[r.type], tag = r.type === "image" ? `ảnh ${at}` : `@${NAME[r.type]} ${at}`;
       return el("li", {}, r.type === "image" ? el("img", { src: `/media/uploads/${r.name}`, alt: tag }) : el("span", { className: "file-kind" }, r.name.split(".")[1].toUpperCase()),
-        el("div", {}, el("b", {}, tag), el("p", { className: "hint clip" }, r.label || "")), button("Chèn vào prompt", () => { form.prompt = `${form.prompt} ${tag}`.trim(); ui.prompt.value = form.prompt; renderLive(); ui.prompt.focus(); }, "text"),
+        el("div", {}, el("b", {}, r.type === "image" ? `Ảnh ${at}` : tag), el("p", { className: "hint clip" }, r.label || "")), button("Chèn vào prompt", () => insertTag(tag), "text"),
         button(icon("close"), () => { form.refs = form.refs.filter((x) => x !== r); showError(); render(); }, "icon-button", { "aria-label": `Bỏ ${tag}` }));
-    })) : "", drop, el("p", { className: "hint" }, "Tối đa 20 ảnh, 5 video, 5 âm thanh. Cần ít nhất một ảnh hoặc video. Không tính thêm tiền."));
+    })) : "", drop, el("p", { className: "hint" }, "Nói rõ từng file trong prompt, ví dụ: ảnh 1 là người mẫu, ảnh 2 là sản phẩm. Tối đa 20 ảnh, 5 video, 5 âm thanh. Cần ít nhất một ảnh hoặc video. Không tính thêm tiền."));
 }
 function choose(at) {
   if (at === undefined) delete ui.file.dataset.at; else ui.file.dataset.at = at;
-  ui.file.multiple = at === undefined && (form.batch || reference());
+  ui.file.multiple = at === undefined && (reference() || maxImages() > 1);
   ui.file.accept = reference() ? "image/png,image/jpeg,video/mp4,video/quicktime,audio/wav,audio/mpeg" : cloud() ? "image/png,image/jpeg" : "image/png,image/jpeg,image/webp";
   ui.file.click();
 }
@@ -309,7 +323,7 @@ async function addFiles(files, at) {
   for (const file of files) {
     const replace = at !== undefined && at !== null;
     if (!replace && form.images.length >= maxImages()) {
-      showError(form.batch ? `Mỗi lần thêm tối đa ${maxImages()} ảnh.` : `${engine().name} dùng tối đa ${maxImages()} ảnh. Muốn tạo nhiều video, hãy chọn "Mỗi ảnh là một video".`);
+      showError(form.batch ? `Mỗi lần thêm tối đa ${maxImages()} ảnh.` : `${engine().name} dùng tối đa ${maxImages()} ảnh.${cloud() ? "" : ' Muốn tạo nhiều video, hãy chọn "Mỗi ảnh là một video".'}`);
       break;
     }
     if (!["image/png", "image/jpeg", ...(cloud() ? [] : ["image/webp"])].includes(file.type)) { showError(`${file.name}: chỉ nhận ảnh PNG${cloud() ? " hoặc JPG" : ", JPG hoặc WebP"}.`); continue; }
@@ -332,7 +346,7 @@ async function addFiles(files, at) {
 function planned() {
   const names = form.images.map((i) => i.name);
   if (reference()) return [{ prompt: form.prompt.trim(), ...Object.fromEntries([["images", "image"], ["ref_videos", "video"], ["ref_audios", "audio"]].map(([k, type]) => [k, form.refs.filter((r) => r.type === type).map((r) => r.name)])) }];
-  if (!form.batch) return [{ prompt: form.prompt.trim(), images: image() ? names : [] }];
+  if (!form.batch) return [{ prompt: form.prompt.trim(), images: image() ? names : [], ...(manyImages() ? { mode: "reference_to_video" } : {}) }];
   const lines = form.prompt.split("\n").map((l) => l.trim()).filter(Boolean);
   if (!image()) return lines.map((prompt) => ({ prompt, images: [] }));
   if (names.length && lines.length > 1 && lines.length !== names.length) throw new Error(`Có ${lines.length} dòng prompt nhưng ${names.length} ảnh. Hãy dùng một prompt chung, hoặc mỗi ảnh một dòng.`);
@@ -346,7 +360,7 @@ function check() {
   if (e.unavailable) throw new Error(`${e.name}: ${e.unavailable}`);
   if (!form.prompt.trim()) throw new Error("Hãy nhập prompt trước.");
   if (image() && !form.images.length) throw new Error("Tạo từ ảnh cần ít nhất một ảnh.");
-  if (image() && form.images.length > maxImages()) throw new Error(`${e.name} chỉ dùng được ${maxImages()} ảnh. Hãy bỏ bớt ảnh, hoặc chọn "Mỗi ảnh là một video".`);
+  if (image() && form.images.length > maxImages()) throw new Error(`${e.name} chỉ dùng được ${maxImages()} ảnh. Hãy bỏ bớt ảnh${cloud() ? "" : ', hoặc chọn "Mỗi ảnh là một video"'}.`);
   if (e.capabilities.seed && form.seed && !(/^\d{1,10}$/.test(form.seed) && Number(form.seed) <= 4294967295)) throw new Error("Seed phải là số nguyên từ 0 tới 4294967295, hoặc để trống.");
   const items = planned().map((i) => ({ ...i, prompt: e.capabilities.audio && !trial() ? withSubtitles(i.prompt, form) : i.prompt }));  // Wan không có tiếng nên không có phụ đề
   if (items.length > state.config.max_batch) throw new Error(`Mỗi lần thêm tối đa ${state.config.max_batch} video, bạn đang có ${items.length}.`);
@@ -367,7 +381,7 @@ async function submit(event) {
     try {
       const { warnings } = await api("/api/content-check", { json: { prompt: items[0].prompt } });
       if (image() || reference()) warnings.push("Máy không kiểm tra được ảnh và file bạn tải lên. Chỉ tiếp tục nếu không có nội dung bị cấm và bạn có quyền dùng chúng.");
-      each = await confirmPaid(form.duration, `${MODE[form.mode]}, ${form.duration} giây, ${ratioName(form.ratio)}, 720p, ${form.audio ? "có tiếng" : "không tiếng"}, ${form.subs ? "có phụ đề" : "không phụ đề"}`, warnings);
+      each = await confirmPaid(form.duration, `${MODE[form.mode]}${manyImages() ? ` (${form.images.length} ảnh làm mẫu)` : ""}, ${form.duration} giây, ${ratioName(form.ratio)}, 720p, ${form.audio ? "có tiếng" : "không tiếng"}, ${form.subs ? "có phụ đề" : "không phụ đề"}`, warnings);
     }
     catch (err) { if (ui) showError(err.message); }
     main.disabled = false;

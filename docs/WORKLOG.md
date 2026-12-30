@@ -19,6 +19,11 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
 ## 31/12/2026
+- Tạo video từ ảnh nhận tới 20 ảnh (trang chủ và trang khách; Wan vẫn 1 ảnh). Một ảnh gửi làm khung hình đầu như cũ. Từ 2 ảnh, trang gửi bằng chế độ "Theo mẫu" vì nhà cung cấp chỉ nhận một ảnh làm khung đầu; những video này hiện là "Theo mẫu" trong Thư viện.
+- Ảnh có số "Ảnh 1", "Ảnh 2". Viết "ảnh 1 là người mẫu" thì lúc gửi đổi thành `@Image 1` (`name_images` trong `backend/app/providers/argolink.py`), mô tả đã lưu giữ nguyên. Áp dụng cả trang Hàng loạt. Không nhận dạng "hình 1" và "ảnh 1 và 2" (phải viết "ảnh 1 và ảnh 2").
+- Chữ mờ trong ô mô tả đổi theo cách tạo và số ảnh.
+- Kiểm tra bằng máy chủ giả: bấm thử hai trang trên Edge (1, 3, 20 ảnh, gửi thật tới máy chủ giả); kiểm thử Windows 374 đạt, 1 trượt (bài chập chờn đã nêu). Thêm `tests/test_many_images.py`. Chưa thử tạo video thật với nhiều ảnh, nên chưa biết model bám từng ảnh tốt tới đâu.
+- Bản sao trước khi sửa: `backups/before_multi_image`.
 - Nối thư mục với GitHub và đẩy bản đầu (commit `ad97387`). Không đưa lên: `storage/`, `backups/`, `.venv/`, `benchmarks/`, ghi chú riêng.
 - Đóng gói Docker: kho API Key mã hoá, tắt Wan trong container, sửa các chỗ chỉ chạy được trên Windows.
 - Chuyển bản Docker sang PostgreSQL 17 (`backend/app/db_postgres.py`), tự chép dữ liệu từ SQLite; số dòng và nội dung 9 bảng khớp (riêng `users`, `sessions` chỉ đối chiếu số dòng).
