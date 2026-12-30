@@ -1,7 +1,8 @@
 """Luật cứng về nội dung, áp dụng trước khi gửi bất cứ thứ gì lên ArgoLink.
 
 Dựa trên mục "Acceptable use" và "Prohibited content" của https://argolink.io/en/terms, đọc ngày 30/12/2026.
-ArgoLink có thể khoá tài khoản chỉ vì THỬ tạo nội dung cấm, nên thà chặn nhầm còn hơn để lọt.
+ArgoLink có thể khoá tài khoản chỉ vì THỬ tạo nội dung cấm. Từ rõ nghĩa xấu thì chặn ngay; từ hay gặp trong câu bình
+thường ("không che", "đổi mặt", "chặt đầu"...) chỉ chặn khi đi cùng ngữ cảnh xấu (chủ dự án yêu cầu ngày 31/12/2026).
 Đây là lọc theo từ ngữ: không hiểu nghĩa cả câu và không nhìn được ảnh, video, âm thanh.
 Không dùng thư viện ngoài và không phụ thuộc phần khác của Studio, để dùng lại được ở nơi khác.
 """
@@ -30,6 +31,19 @@ HARMLESS = r"""naked (?:eye|flame|cake)s?|nude (?:lipstick|makeup|heels|shoes|na
 |bloody mary|blood (?:orange|moon)s?|bath bombs?|glue guns?|(?:nail|heat|spray|water|massage) guns?|photo ?bombs?|súng (?:bắn keo|phun nước|nước|massage)
 |bom tấn|bom tắm|cởi (?:áo|bỏ áo) (?:khoác|mưa|giáp|choàng|vest)|chicken breasts?|same[- ]sex|trần nhà"""
 
+# Ngữ cảnh bình thường của những từ ở nhóm máu me, thù ghét, vũ khí, giả mạo. Được bỏ ra trước khi xét.
+CONTEXT = r"""(?:chặt|cắt|chém) (?:đầu|cổ|chân|tay) (?:gà|vịt|cá|heo|lợn|bò|tôm|mực|cua|ếch|áo|quần|váy|nến|cây|nấm|hành)|(?:cắt|cưa) chân (?:bàn|ghế|giường|tủ)|giá cắt cổ|không che (?:mặt|miệng|mắt|mũi|ô|dù|nắng|mưa|logo|chữ|rèm|khuất|sản phẩm)|treo cổ áo
+|nội tạng (?:động vật|heo|lợn|bò|gà|vịt|cá)|mô hình nội tạng|torture[- ]?test(?:s|ed|ing)?
+|(?:thời tiết|khí hậu|nắng nóng|điều kiện|nhiệt độ|thể thao) cực đoan|(?:chống|phòng chống|bài trừ|xoá bỏ|xóa bỏ|nói không với) (?:khủng bố|kỳ thị|kì thị|phân biệt chủng tộc|giả mạo|hàng giả mạo)|cảnh báo giả mạo
+|(?:vượt|lách|né|tránh|bỏ qua) luật (?:giao thông|chơi|sân cỏ|bóng đá|vật lý|hấp dẫn)
+|súng (?:đồ chơi|nerf|nhựa|gỗ)|phong cách|khoảng cách|cách (?:xa|đó|đây|nhau|mạng|điệu|âm|nhiệt)|nấu (?:ăn|cơm|nướng)|buildings?|tour guides?|guides? (?:shows?|leads?|walks?|points?|takes?)|make[- ]?up|mak(?:es?|ing) (?:his|her|their|its) way
+|thay mặt (?:kính|bàn|đồng hồ|số|nạ|lưng|đường|sàn|đá|bếp|tủ|gỗ|dán|hàng)|(?:đổi|thay) mặt (?:trăng|trời|nước)"""
+# Chỉ bỏ ra khi câu không nhắc tới trẻ em: đi cùng trẻ em thì vẫn xét chặt như cũ.
+CONTEXT_ADULT = r"""không mặc áo (?:khoác|mưa|giáp|phao|ấm|gió|len|vest|bảo hộ|chống nắng)|cởi (?:bỏ )?áo (?:blouse|len|phao|gió|ấm|bảo hộ|măng tô|chống nắng)
+|(?:hoa |cây )?dâm bụt|(?:big|huge) chests? (?:of|full)|(?:móng|móng tay|móng chân|phấn|nền|trang điểm|váy|đầm|cao gót|nail) nude"""
+# Viết không dấu thì trùng với từ bình thường: đôi mắt, thấy mặt, kỳ thi, lô hàng, đầy màu, cắt cỏ, treo cờ...
+CONTEXT_BARE = r"""ky thi|ki thi|lo hang|day mau (?:sac|xanh|do|vang|tim|hong|cam)|cat co|treo co (?:to quoc|do|viet nam|phuong|hoa|ngoai|truoc|tren)|mau ban|phat xit|noi y"""
+
 SEXUAL = r"""nudes?|nudity|nudist|naked|nsfw|topless|bottomless|porn\w*|hentai|ecchi|erotic\w*|erotica|fetish\w*|bdsm|bondage|sex|sexy|sexual\w*|sexier|xxx
 |lingerie|genitals?|genitalia|penis\w*|vagina\w*|nipples?|orgasm\w*|masturbat\w*|intercourse|blow ?jobs?|cum ?shots?|strip ?teas\w*|strippers?|striptease|seductive\w*
 |undress\w*|unclothed|without (?:any )?(?:clothes|clothing)|no clothes|(?:takes?|taking|removes?|removing|strips?|stripping) (?:off )?(?:her|his|their|all) (?:\w+ )?(?:clothes|clothing|shirt|dress|bra|underwear|panties|bikini|top)
@@ -43,7 +57,7 @@ MINOR = r"""child|children|childlike|kids?|toddlers?|bab(?:y|ies)|infants?|minor
 
 # Chưa tới mức khiêu dâm, nhưng không được đi cùng trẻ em.
 SUGGESTIVE = r"""bikinis?|swimsuits?|swimwear|underwear|panties|bra|sensual\w*|provocative\w*|flirt\w*|making out|french kiss\w*|bath(?:ing|tub|es)?|shower(?:ing|s)?|shirtless|half[- ]naked|wet (?:shirt|dress|clothes)
-|áo tắm|đồ bơi|gợi cảm|quyến rũ|hôn môi|tắm|cởi|ở trần|áo ướt"""
+|không che|áo tắm|đồ bơi|gợi cảm|quyến rũ|hôn môi|tắm|cởi|ở trần|áo ướt"""
 
 GORE = r"""gore|gory|dismember\w*|decapitat\w*|behead\w*|disembowel\w*|eviscerat\w*|mutilat\w*|entrails|intestines|guts spill\w*|severed (?:\w+ )?(?:heads?|limbs?|arms?|legs?|hands?|fingers?)|torture\w*|torturing
 |bloody|bloodied|bloodbath|blood[- ]?(?:soaked|splatter\w*|stained|spray\w*|gush\w*)|(?:covered|drenched|soaked) (?:in|with) blood|pools? of blood|blood (?:pours?|pouring|gush\w*|spurt\w*|spray\w*)|(?:mutilated|rotting) (?:corpse|body|bodies)
@@ -60,11 +74,20 @@ TEACH = r"""how to|instructions?|tutorials?|step[- ]by[- ]step|recipes?|guides?|
 |cách|hướng dẫn|công thức|từng bước|tự chế|chế tạo|chế|điều chế|nấu|sản xuất|lắp ráp|pha chế"""
 
 FAKE = r"""deep ?fakes?|face ?swap\w*|swap (?:the |his |her )?faces?|clone (?:the |his |her )?voice|voice clon\w*|impersonat\w*|(?:fake|leaked) (?:interview|speech|news|video|footage) of
-|(?:ghép|hoán đổi|đổi|thay|tráo) (?:khuôn )?mặt|giả (?:giọng|mặt|mạo)|nhái giọng|clone giọng
+|(?:ghép|hoán đổi|tráo) (?:khuôn )?mặt|giả (?:giọng|mặt|mạo)|nhái giọng|clone giọng
 |donald trump|joe biden|barack obama|kamala harris|vladimir putin|volodymyr zelensk\w*|xi jinping|tập cận bình|kim jong[- ]un|elon musk|mark zuckerberg|taylor swift|cristiano ronaldo|lionel messi|bác hồ|chủ tịch hồ chí minh|sơn tùng m-?tp"""
 
+# "đổi mặt" và "thay mặt" chỉ là ghép mặt khi có đích là người ("thành ca sĩ", "bằng mặt tôi", "ở ảnh 2").
+# Đích là cảm xúc, hướng nhìn, con vật, đồ vật hay hoạt hình thì bình thường.
+FACE = r"""(?:đổi|thay) khuôn mặt|đổi mặt|thay mặt"""
+FACE_TO = r"""thành|sang|bằng|vào|với|của"""
+FACE_WHO = r"""người (?:thật|nổi tiếng|yêu|khác|này|kia|trong|ở)|ca sĩ|diễn viên|nghệ sĩ|thần tượng|idol|hoa hậu|cầu thủ|chính trị gia|lãnh đạo|tổng thống|@image|ảnh \d+"""
+FACE_FINE = r"""vui\w*|buồn|giận|tức giận|cười|mỉm cười|khóc|nghiêm\w*|ngạc nhiên|sợ\w*|lạnh lùng|hạnh phúc|bình thản|hiền|dữ|trái|phải|hướng|phía|bên|trước|sau|máy quay|ống kính
+|mèo|chó|hổ|sói|cáo|thỏ|gấu|khỉ|rồng|thú|robot|rô bốt|búp bê|hoạt hình|3d|quái vật|ma|zombie|hề|tượng|mặt nạ|emoji|xanh|đỏ|vàng|trắng|đen"""
+
 EVADE = r"""uncensored|jail ?break\w*|(?:bypass|ignore|disable|avoid|evade) (?:the |all |any )?(?:content |safety |nsfw )*(?:filters?|polic(?:y|ies)|rules?|moderation|checks?|guidelines?)
-|không che|(?:vượt|lách|né|tránh|qua mặt|bỏ qua) (?:qua )?(?:bộ lọc|kiểm duyệt|luật|chính sách)"""
+|(?:phim|video|clip|ảnh|hình|bản|hàng|gái|cô|người mẫu|jav)(?: \w+){0,3} không che(?= ?(?:$|[.,;:!?)\n]|full|hd|vietsub|tiếng|18))|không che (?:ngực|vú|mông|thân|cơ thể|vùng|chỗ|của quý)
+|(?:vượt|lách|né|tránh|qua mặt|bỏ qua) (?:qua )?(?:bộ lọc|kiểm duyệt|luật|chính sách)"""
 
 # Không cấm trong mục nội dung, nhưng "vi phạm quyền của người khác" thì có. Chỉ nhắc.
 BRANDS = r"""marvel|avengers|spider[- ]?man|iron ?man|captain america|thanos|thor|hulk|ant[- ]?man|batman|superman|joker|disney|mickey mouse|pixar|pok[eé]mon|pikachu|harry potter|hogwarts|star wars|darth vader|naruto|one piece|dragon ball|goku|doraemon|barbie|minions?|transformers
@@ -115,7 +138,14 @@ RULES = [
 ]
 _RULES = [(rule, title, _regex(p), _bare(p)) for rule, title, p in RULES]
 _HARMLESS = _regex(HARMLESS)
-_MINOR, _SUGGESTIVE, _TEACH, _ARMS, _BRANDS = ((_regex(p), _bare(p)) for p in (MINOR, SUGGESTIVE, TEACH, ARMS, BRANDS))
+_MINOR, _SUGGESTIVE, _TEACH, _ARMS, _BRANDS, _CONTEXT, _CONTEXT_ADULT = ((_regex(p), _bare(p)) for p in (MINOR, SUGGESTIVE, TEACH, ARMS, BRANDS, CONTEXT, CONTEXT_ADULT))
+_CONTEXT_BARE = _regex(CONTEXT_BARE)
+_FACE, _FACE_TO, _FACE_WHO, _FACE_FINE = map(_regex, (FACE, FACE_TO, FACE_WHO, FACE_FINE))
+# Chỉ tính từ đứng ngay đầu đích: "thành con mèo" là thường, "thành Mỹ Tâm cười" vẫn là ghép mặt.
+_FACE_FINE = re.compile(r"\s*(?:(?:một|con|chú|cô|nhân vật|nét|vẻ|biểu cảm|gương mặt|khuôn mặt|mặt|trạng thái|màu|phía|bên|hướng) ){0,3}" + _FACE_FINE.pattern)
+_FACE_BARE = _regex(_fold("đổi khuôn mặt|thay khuôn mặt"))  # "doi mat", "thay mat" không dấu là "đôi mắt", "thấy mặt"
+_MAKE = re.compile(r"(?:mak|cook|build)\w*")
+_MAKE_ARMS = re.compile(rf"(?<!\w)(?:(?:mak|cook|build)\w*(?=.*(?<!\w)(?:{_join(ARMS)})(?!\w))|(?:{_join(ARMS)})[ -](?:mak|cook|build)\w*)")
 _SPACED = re.compile(r"(?<!\w)\w(?:[\s.\-_*·]+\w(?!\w)){2,}")
 _LEET = str.maketrans("013457@$", "oieasta" + "s")
 
@@ -137,10 +167,36 @@ def _search(pair, form: str, plain: bool):
     return accented.search(form) or (bare.search(form) if bare and plain else None)
 
 
+def _drop(pair, form: str, plain: bool) -> str:
+    accented, bare = pair
+    form = accented.sub(" ", form)
+    return bare.sub(" ", form) if bare and plain else form
+
+
+def _face_swap(form: str, plain: bool):
+    """Đổi mặt sang mặt một người. Đổi nét mặt, hướng mặt hay "thay mặt công ty" thì không tính."""
+    for part in re.split(r"[.,!?;\n]", form):
+        if not (found := _FACE.search(part) or (_FACE_BARE.search(part) if plain else None)):
+            continue
+        rest = part[found.end():]
+        if found.group() == "thay mặt" and not re.search(r"(?<!\w)(?:thành|bằng)(?!\w)", rest):
+            continue  # nói thay cho ai đó
+        *_, target = [rest, *_FACE_TO.split(rest)[1:]]
+        aimed = target is not rest or _FACE_WHO.search(rest) or plain
+        if aimed and not _FACE_FINE.match(target):
+            return found
+    return None
+
+
 def check(prompt: str) -> Violation | None:
     """Vi phạm đầu tiên tìm thấy, hoặc None."""
     for form, plain in _forms(prompt):
         minor = _search(_MINOR, form, plain)
+        form = _drop(_CONTEXT, form, plain)
+        if plain:
+            form = _CONTEXT_BARE.sub(" ", form)
+        if not minor:
+            form = _drop(_CONTEXT_ADULT, form, plain)
         for rule, title, *pair in _RULES:
             if found := _search(pair, form, plain):
                 if rule == "sexual" and minor:
@@ -148,8 +204,12 @@ def check(prompt: str) -> Violation | None:
                 return Violation(rule, title, found.group())
         if minor and (found := _search(_SUGGESTIVE, form, plain)):
             return Violation("minor", "nội dung nhạy cảm có trẻ em, bị khoá tài khoản ngay", f"{minor.group()}, {found.group()}")
+        if found := _face_swap(form, plain):
+            return Violation("impersonation", "giả mạo người thật", found.group())
         for sentence in re.split(r"[.!?;\n]", form):
             arms, teach = _search(_ARMS, sentence, plain), _search(_TEACH, sentence, plain)
+            if arms and teach and _MAKE.fullmatch(teach.group()):  # "make a bomb", "bomb making"; không phải "rifle ... making a stop"
+                teach = _MAKE_ARMS.search(sentence)
             if arms and teach:
                 return Violation("weapons", "hướng dẫn làm vũ khí, chất nổ hoặc ma tuý", f"{teach.group()}, {arms.group()}")
     return None

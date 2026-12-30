@@ -19,6 +19,9 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
 ## 31/12/2026
+- Nới luật nội dung vì chặn nhầm nhiều (chủ yêu cầu). Từ mơ hồ như "không che", "đổi mặt", "thay mặt", "chặt đầu", "nội tạng", "cực đoan", "súng" chỉ bị chặn khi đi cùng ngữ cảnh xấu. Chữ không dấu trùng từ thường ("doi mat", "ky thi") không còn bị chặn. Khoả thân, trẻ em trong cảnh nhạy cảm và ghép mặt người thật vẫn chặn.
+  - Đo trên câu tự viết: trước khi sửa chặn nhầm 35/37 câu thường; sau khi sửa 0/65, và 54 câu xấu đều vẫn bị chặn. Các câu này nằm trong `tests/test_content_rules.py` (190 bài). Toàn bộ kiểm thử Windows: 493 đạt, 1 trượt (bài chập chờn đã nêu).
+  - Còn hở: viết không dấu "doi mat ... thanh ..." không bị bắt, vì trùng với "đôi mắt". Bản sao: `backups/before_rules_loosen`.
 - Tạo video từ ảnh nhận tới 20 ảnh (trang chủ và trang khách; Wan vẫn 1 ảnh). Một ảnh gửi làm khung hình đầu như cũ. Từ 2 ảnh, trang gửi bằng chế độ "Theo mẫu" vì nhà cung cấp chỉ nhận một ảnh làm khung đầu; những video này hiện là "Theo mẫu" trong Thư viện.
 - Ảnh có số "Ảnh 1", "Ảnh 2". Viết "ảnh 1 là người mẫu" thì lúc gửi đổi thành `@Image 1` (`name_images` trong `backend/app/providers/argolink.py`), mô tả đã lưu giữ nguyên. Áp dụng cả trang Hàng loạt. Không nhận dạng "hình 1" và "ảnh 1 và 2" (phải viết "ảnh 1 và ảnh 2").
 - Chữ mờ trong ô mô tả đổi theo cách tạo và số ảnh.
