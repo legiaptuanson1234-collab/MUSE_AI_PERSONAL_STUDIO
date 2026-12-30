@@ -1,0 +1,11 @@
+# Dữ liệu riêng và thứ có thể tạo lại
+storage/
+backups/
+.venv/
+__pycache__/
+.pytest_cache/
+
+
+# Ghi chú riêng và dữ liệu đo thử
+BAN_GIAO_CLAUDE.md
+benchmarks/

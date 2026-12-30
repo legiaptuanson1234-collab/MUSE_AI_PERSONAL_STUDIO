@@ -1,0 +1,6 @@
+# Bốn gói được duyệt cho Phase 02. httpx và pytest chỉ dùng khi kiểm thử;
+# backend không import httpx. ArgoLink (Phase 06) dùng http.client có sẵn trong Python.
+fastapi==0.170.3
+uvicorn==0.58.0
+httpx==0.29.0
+pytest==9.2.0

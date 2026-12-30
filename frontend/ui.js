@@ -1,0 +1,248 @@
+// Tiện ích dùng chung: dựng phần tử, gọi API, định dạng, hộp thoại.
+
+export const state = { config: null, settings: null, auth: null, jobs: [], queue: { paused: false, note: "", running: [], pending: [], jobs: [] } };
+
+export const BANNED = ["Nội dung tình dục, khoả thân, gợi dục", "Trẻ em trong cảnh nhạy cảm", "Máu me như thật, tự hại, tự tử", "Biểu tượng thù ghét, cực đoan, hạ thấp người khác", "Cách làm vũ khí, chất nổ, ma tuý", "Ghép mặt, giả giọng, giả mạo người thật"];
+export const STATUS = { waiting: "Đang chờ", processing: "Đang tạo", completed: "Xong", failed: "Lỗi", cancelled: "Đã huỷ" };
+export const MODE = { text_to_video: "Từ mô tả", image_to_video: "Từ ảnh", reference_to_video: "Theo mẫu" };
+export const KIND = { demo: "Demo, video mẫu", local: "Chạy trên máy này, 0₫", cloud: "Cloud API, trả tiền" };
+export const STAGE = {
+  loading: "Khởi động", preparing: "Chuẩn bị", loading_model: "Nạp model", generating: "Tạo hình",
+  decoding: "Giải mã", encoding: "Ghép video", saving: "Lưu",
+  submitting: "Gửi đi", pending: "Chờ máy chủ", downloading: "Tải về", validating: "Kiểm tra",
+};
+const PROVIDER_STATUS = { ready: "Sẵn sàng", unavailable: "Chưa sẵn sàng", not_configured: "Chưa cài",
+  connected: "Đã kết nối", disabled: "Đang tắt", not_checked: "Chưa kiểm tra", auth_failed: "Sai key", insufficient_balance: "Hết số dư",
+  model_unavailable: "Model không dùng được", config_error: "Cấu hình sai" };
+
+const ICONS = {
+  dashboard: "M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-4H4zM14 8h6V4h-6z", create: "M12 5v14M5 12h14", queue: "M4 6h16M4 12h16M4 18h10",
+  library: "M4 5h16v14H4zM10 9l5 3-5 3z", history: "M12 7v5l3 2M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4", prompts: "M5 4h14v16l-7-4-7 4z",
+  costs: "M4 19V5M4 19h16M8 15v-4M12 15V8M16 15v-6", settings: "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4",
+  play: "M8 5l11 7-11 7z", pause: "M8 5v14M16 5v14", star: "M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.5L4 9.7 9.6 9z",
+  guide: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.6v.1", swap: "M4 8h13l-3-3M20 16H7l3 3",
+  users: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 4.5a3.5 3.5 0 0 1 0 6M18 14.5c1.900 .8 3 2.800 3 5.500", inbox: "M4 13l3-8h10l3 8v6H4zM4 13h5l1.500 3h3L15 13h5", shop: "M4 9l1.500-5h13L20 9M5 9v11h14V9M4 9h16M10 20v-6h4v6",
+  exit: "M10 4H5v16h5M14 8l4 4-4 4M18 12H9",
+  close: "M6 6l12 12M18 6L6 18",
+};
+export function icon(name) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "icon");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", ICONS[name]);
+  svg.append(path);
+  return svg;
+}
+
+export function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === null || v === undefined) continue;
+    if (k in node) node[k] = v;
+    else node.setAttribute(k, v);
+  }
+  node.append(...children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false));
+  return node;
+}
+export const button = (label, onclick, className = "ghost", props = {}) => el("button", { type: "button", className, onclick, ...props }, label);
+export const field = (label, control, hint) => {
+  control.id ||= `f-${Math.random().toString(36).slice(2, 9)}`;
+  return el("div", { className: "field" }, el("label", { className: "label", htmlFor: control.id }, label), control, hint ? el("p", { className: "hint" }, hint) : null);
+};
+export const select = (options, value, onchange, props = {}) => {
+  const node = el("select", { ...props, onchange: () => onchange?.(node.value) }, options.map(([v, text]) => el("option", { value: v }, text)));
+  node.value = value;
+  return node;
+};
+/** Nhóm nút chọn một. */
+export const choices = (label, options, value, onpick) => el("div", { className: "choices", role: "group", "aria-label": label },
+  options.map(([v, content, extra = {}]) => button(content, () => onpick(v), "", { "aria-pressed": String(String(v) === String(value)), ...extra })));
+/** Phụ đề do chính model vẽ vào hình. Người dùng tự sửa phần này ở ô riêng, rồi nó được nối vào cuối mô tả thành một prompt.
+    Không tích thì luôn nối câu cấm phụ đề, vì model hay tự thêm khi trong mô tả có câu dịch. */
+const SUB_MARK = "\n\n[PHỤ ĐỀ]\n";
+const SUB_SAMPLE = "Có phụ đề hai dòng cho mọi câu thoại. Dòng trên: bản dịch tiếng Việt, chữ vàng. Dòng dưới: đúng câu tiếng Anh nhân vật nói, chữ trắng. Hiện đúng lúc nhân vật nói, ở phía dưới khung hình, chữ rõ có viền đen, viết đúng chính tả và đủ dấu. Không thêm chữ nào khác.";
+const NO_SUBS = "No subtitles, no captions, no overlaid text anywhere in the video. Translations or text in parentheses in this prompt are notes only, never show them on screen. Text printed on real objects may stay.";
+/** Tách phần phụ đề khỏi một prompt cũ. Prompt chưa từng có phần này thì không đụng tới lựa chọn hiện tại. */
+export const splitSubtitles = (full) => {
+  if (full.endsWith(NO_SUBS)) return { prompt: full.slice(0, -NO_SUBS.length).trimEnd(), subs: false };
+  const at = full.lastIndexOf(SUB_MARK);
+  if (at >= 0) return { prompt: full.slice(0, at), subs: true, subText: full.slice(at + SUB_MARK.length) };
+  const old = full.search(/\n\nBurned-in (bilingual )?subtitles: /);
+  return old >= 0 ? { prompt: full.slice(0, old), subs: true } : { prompt: full };
+};
+export const withSubtitles = (text, form) => {
+  const { prompt } = splitSubtitles(text);
+  if (!prompt) return prompt;
+  if (!form.subs) return `${prompt}\n\n${NO_SUBS}`;
+  if (/\b(no|without)\b[^.\n]{0,40}\bsubtitles?\b|không (có |chèn |hiện )?phụ đề/i.test(prompt)) throw new Error("Mô tả đang ghi là không có phụ đề. Hãy xoá câu đó, hoặc bỏ tích Phụ đề.");
+  const wish = (form.subText || "").trim() || SUB_SAMPLE;  // để trống thì dùng đúng mẫu đang hiện mờ trong ô
+  return `${prompt}${SUB_MARK}${wish}`;
+};
+/** Ô tích và khung nhập phụ đề. Ghi thẳng vào form.subs và form.subText. */
+export const subtitleField = (form, changed) => {
+  const text = el("textarea", { rows: 5, maxLength: 1000, value: form.subText === SUB_SAMPLE ? "" : form.subText || "", placeholder: SUB_SAMPLE, "aria-label": "Yêu cầu phụ đề" });
+  text.oninput = () => { form.subText = text.value; changed(); };
+  const more = el("div", { className: "subs", hidden: !form.subs }, text, el("p", { className: "hint" }, "Để trống thì dùng mẫu trên. Phần này tự gộp vào cuối mô tả khi gửi."));
+  const off = el("p", { className: "hint", hidden: !!form.subs }, "Đang khoá: video không có phụ đề.");
+  const tick = el("input", { type: "checkbox", checked: !!form.subs, onchange: () => { form.subs = tick.checked; more.hidden = !tick.checked; off.hidden = tick.checked; changed(); } });
+  return el("div", { className: "field" }, el("label", { className: "check" }, tick, el("span", {}, "Phụ đề")), off, more);
+};
+export const empty = (title, text, action) => el("div", { className: "empty" }, el("p", { className: "empty-title" }, title), text ? el("p", { className: "hint" }, text) : null, action);
+export const head = (title, sub, ...actions) => el("header", { className: "page-head" },
+  el("div", {}, el("h1", {}, title), sub ? el("p", { className: "hint" }, sub) : null), actions.length ? el("div", { className: "actions" }, actions) : null);
+export const statusTag = (s) => el("span", { className: `status ${s}` }, STATUS[s]);
+export const providerTag = (p) => el("span", { className: `state ${p.status}` }, PROVIDER_STATUS[p.status]);
+
+export async function api(path, options = {}) {
+  const init = { ...options };
+  if (options.json !== undefined) {
+    init.body = JSON.stringify(options.json);
+    init.headers = { "Content-Type": "application/json" };
+    init.method ||= "POST";
+  }
+  let response;
+  try {
+    response = await fetch(path, init);
+  } catch {
+    document.getElementById("offline").hidden = false;
+    throw new Error("Không kết nối được với Studio.");
+  }
+  document.getElementById("offline").hidden = true;
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401 && !path.startsWith("/api/auth")) location.replace("/login.html");
+  if (!response.ok) {
+    const detail = Array.isArray(data.detail) ? data.detail.map((d) => d.msg.replace(/^Value error, /, "")).join(" ") : data.detail;
+    throw new Error(detail || `Lỗi ${response.status}`);
+  }
+  return data;
+}
+
+const num = (v, digits = 2) => v.toLocaleString("vi-VN", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+export const gb = (v) => num(v);
+/** Tới 5 chữ số, nếu không 0,03024 sẽ thành 0,03. */
+export const usd = (v) => `${v.toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 5 })} USD`;
+/** Tỷ lệ để vẽ khung. "adaptive" chưa biết trước nên tạm vẽ 16:9. */
+export const shapeOf = (ratio) => (/^\d+:\d+$/.test(ratio) ? ratio : "16:9").split(":").map(Number);
+export const ratioName = (ratio) => ratio === "adaptive" ? "Theo ảnh" : ratio;
+export const vnd = (v) => `${Math.round(v * state.settings.usd_vnd).toLocaleString("vi-VN")}₫`;
+export const count = (v) => v.toLocaleString("vi-VN");
+export const bytes = (v) => v >= 1024 ** 3 ? `${num(v / 1024 ** 3)} GB` : v >= 1024 ** 2 ? `${num(v / 1024 ** 2, 1)} MB` : `${Math.ceil(v / 1024)} KB`;
+export const when = (t) => new Date(t * 1000).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
+export const clock = (s) => s < 60 ? `${num(s, s < 10 && s % 1 ? 1 : 0)} giây` : `${Math.floor(s / 60)} phút ${Math.floor(s % 60)} giây`;
+export const provider = (id) => state.config.providers.find((p) => p.id === id);
+export const providerName = (id) => provider(id)?.name || id;
+/** Demo chỉ còn trong backend để kiểm thử, không hiện để chọn. */
+export const selectable = () => state.config.providers.filter((p) => !p.is_demo && (p.kind !== "cloud" || !p.locked));
+/** Cấu hình cũ còn chọn Demo thì chuyển sang Wan (0₫), không tự chuyển sang máy trả tiền. */
+export async function leaveDemo() {
+  if (provider(state.settings.provider)?.is_demo) state.settings = await api("/api/settings", { method: "PUT", json: { provider: "wan" } });
+}
+/** Dùng được ngay. API trả tiền chỉ được khi đã xác minh key và bạn đã bật. */
+export const usable = (p) => p.kind === "cloud" ? p.status === "connected" : !p.unavailable;
+export const isActive = (j) => j.status === "waiting" || j.status === "processing";
+export const quality = (key) => provider("wan")?.capabilities.qualities[key];
+
+let toastTimer;
+export function toast(text, bad = false) {
+  const box = document.getElementById("toast");
+  box.textContent = text;
+  box.className = bad ? "show bad" : "show";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { box.className = ""; }, bad ? 6000 : 2600);
+}
+export async function copy(text) {
+  try { await navigator.clipboard.writeText(text); toast("Đã sao chép."); } catch { toast("Trình duyệt không cho sao chép.", true); }
+}
+/** Chạy một việc, báo lỗi bằng toast. Trả về undefined nếu lỗi. */
+export async function attempt(work, done) {
+  try {
+    const result = await work();
+    if (done) toast(done);
+    return result ?? true;
+  } catch (e) { toast(e.message, true); }
+}
+
+export function openDialog(title, ...body) {
+  const box = document.getElementById("dialog");
+  const close = button(icon("close"), () => box.close(), "icon-button", { "aria-label": "Đóng" });
+  box.replaceChildren(el("div", { className: "dialog-head" }, el("h2", {}, title), close), el("div", { className: "dialog-body" }, body));
+  box.onclick = (e) => { if (e.target === box) box.close(); };
+  if (!box.open) box.showModal();
+  return box;
+}
+export function confirmBox(title, text, yes, danger = false) {
+  return new Promise((resolve) => {
+    let answer = false;
+    const box = openDialog(title, el("p", {}, text), el("div", { className: "actions end" },
+      button("Không", () => box.close()), button(yes, () => { answer = true; box.close(); }, danger ? "danger" : "primary")));
+    box.addEventListener("close", () => resolve(answer), { once: true });
+  });
+}
+
+/** Video chỉ tải khi cuộn tới, để thư viện dài không tải hết một lúc. */
+const seen = new IntersectionObserver((entries) => {
+  for (const { isIntersecting, target } of entries) {
+    if (!isIntersecting) continue;
+    target.src = target.dataset.src;
+    seen.unobserve(target);
+  }
+}, { rootMargin: "200px" });
+export function lazyVideo(job, props = {}) {
+  const video = el("video", { preload: "metadata", muted: true, playsInline: true, loop: true, tabIndex: -1, poster: job.thumb_url || "", ...props });
+  video.dataset.src = `${job.video_url}#t=0.5`;
+  seen.observe(video);
+  return video;
+}
+
+/** Lỗi cho chủ Studio: tên lỗi, lời gốc, rồi việc nên làm. */
+export const reason = (j) => el("div", { className: "stack tight" }, el("p", { className: "error" }, j.reason ? el("b", {}, `${j.reason.title} (${j.reason.code}). `) : "", j.error), j.reason?.fix ? el("p", { className: "hint" }, `Nên làm: ${j.reason.fix}`) : null);
+export const jobLine = (j) => [providerName(j.provider), MODE[j.mode], j.metadata.width ? `${j.metadata.width}×${j.metadata.height}` : ratioName(j.ratio), `${j.duration} giây`].join(" · ");
+
+/** Tiến trình thật của một tác vụ: các bước provider báo được, và số bước tạo hình đã xong. */
+export function progress(job) {
+  const stages = provider(job.provider)?.capabilities.stages || [];
+  const [, step, steps] = job.stage?.match(/bước (\d+)\/(\d+)/) || [];
+  const box = el("div", { className: "progress" });
+  if (stages.length) {
+    const now = [...stages, "saving"].indexOf(job.stage_key);
+    box.append(el("ol", { className: "stages" }, [...stages, "saving"].map((s, i) => el("li", {
+      className: i < now ? "done" : i === now ? "now" : "", "aria-current": i === now ? "step" : null }, STAGE[s]))));
+  }
+  const value = steps ? (100 * step) / steps : stages.length && !job.cloud ? null : job.progress;
+  if (value !== null && value !== undefined) {
+    const fill = el("i");
+    fill.style.width = `${value}%`;
+    box.append(el("div", { className: "bar", role: "progressbar", "aria-label": "Tiến trình", "aria-valuenow": Math.round(value), "aria-valuemin": 0, "aria-valuemax": 100 }, fill));
+  }
+  box.append(el("p", { className: "hint" }, [job.stage || "Đang xử lý", job.submitted_at ? `đã chạy ${clock(Date.now() / 1000 - job.submitted_at)}` : null].filter(Boolean).join(" · ")));
+  return box;
+}
+
+export async function removeJobs(jobs, after) {
+  const videos = jobs.filter((j) => j.video_url).length;
+  const ok = await confirmBox(`Xoá ${jobs.length} mục?`, videos
+    ? `${videos} video sẽ chuyển vào thùng rác và khôi phục được ở Thư viện. Thống kê chi phí vẫn giữ nguyên.`
+    : "Các mục này sẽ biến mất khỏi lịch sử. Thống kê vẫn giữ nguyên.", "Xoá", true);
+  if (!ok) return;
+  // Thả các video đang mở, nếu không Windows không cho dời file.
+  for (const v of document.querySelectorAll("main video")) { v.pause(); v.removeAttribute("src"); v.load(); }
+  await new Promise((r) => setTimeout(r, 300));
+  const result = await attempt(() => api("/api/library/delete", { json: { ids: jobs.map((j) => j.id) } }));
+  if (!result) return;
+  toast(result.skipped.length ? `Đã xoá ${result.done.length}. Giữ lại ${result.skipped.length}: ${result.skipped[0].reason}` : `Đã xoá ${result.done.length} mục.`, result.skipped.length > 0);
+  after();
+}
+
+/** Tiền thưởng khi nạp. Máy chủ tính lại theo cùng cách lúc cộng tiền. */
+export function bonusOf(tiers, amount) {
+  const percent = Math.max(0, ...tiers.filter((t) => amount >= t.amount).map((t) => t.percent));
+  return { percent, extra: Math.floor(amount * percent / 100) };
+}
+
+/** Che tên đăng nhập, chỉ chừa vài ký tự cuối. */
+export const masked = (text) => `****${text.slice(text.length < 8 ? -2 : -4)}`;
+/** Người không đặt tên hiển thị thì tên chính là tên đăng nhập, nên cũng che. */
+export const shownName = (user) => user.name === user.username ? masked(user.username) : user.name;

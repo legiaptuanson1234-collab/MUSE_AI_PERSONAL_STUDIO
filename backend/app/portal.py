@@ -1,0 +1,771 @@
+"""Đường vào cho đăng nhập, khách hàng và phần quản lý khách.
+
+Phân quyền là chặn mặc định: khách chỉ tới được những đường ghi trong `allowed`. Lời trả cho khách không bao giờ có tên
+nhà cung cấp, giá gốc, số dư hay lỗi kỹ thuật; những thứ đó đi vào phiếu cho chủ Studio.
+"""
+from __future__ import annotations
+
+import os
+import re
+import threading
+import time
+import uuid
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
+
+from . import config, content_rules, reasons, samples, vietqr
+from .accounts import BONUS, AccountError, job_code
+from .db import ACTIVE
+from .providers.base import ProviderError, Unsupported
+from .providers.manager import BudgetExceeded
+from .service import NotEnoughMoney
+
+COOKIE = "studio_session"
+PUBLIC_FILES = {"/login.html", "/auth.js", "/ui.js", "/styles.css", "/icon.svg", "/theme.js"}
+CUSTOMER_FILES = {"/app.html", "/khach.js", "/hangloat.js", "/demo.js"}
+JOB_MEDIA = re.compile(r"/media/(?:videos|thumbs)/([0-9a-f]{32})")
+UPLOAD_MEDIA = re.compile(r"/media/uploads/[0-9a-f]{32}\.[a-z0-9]{3,4}")
+TYPES_IMAGE = re.compile(r"\.(?:png|jpg)$")
+SAMPLE_ID = re.compile(r"[a-z0-9-]{3,40}")
+MAX_SAMPLE_BYTES = 200 * 1024 * 1024
+BUSY = "Hệ thống tạm thời chưa tạo được video. Quản trị viên đã được báo, và bạn chưa bị trừ tiền."
+MIN_TOPUP, MAX_TOPUP = 10_000, 50_000_000
+
+Money = Annotated[int, Field(ge=1, le=MAX_TOPUP)]
+Name = Annotated[str, Field(max_length=60)]
+RefName = Annotated[str, Field(pattern=r"^[0-9a-f]{32}\.(png|jpg|mp4|mov|wav|mp3)$")]
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class LoginIn(Strict):
+    username: Annotated[str, Field(max_length=60)]
+    password: SecretStr
+
+
+class SignupIn(LoginIn):
+    name: Name = ""
+    contact: Annotated[str, Field(max_length=120)] = ""
+    accepted_rules: bool = False
+
+
+class PasswordIn(Strict):
+    old: SecretStr
+    new: SecretStr
+
+
+class VideoIn(Strict):
+    mode: Literal[config.JOB_MODES]
+    prompt: Annotated[str, Field(min_length=1, max_length=config.MAX_PROMPT_CHARS)]
+    ratio: Literal[config.JOB_RATIOS]
+    duration: Annotated[int, Field(ge=4, le=30)]
+    images: Annotated[list[RefName], Field(max_length=config.MAX_REF_IMAGES)] = []
+    ref_videos: Annotated[list[RefName], Field(max_length=5)] = []
+    ref_audios: Annotated[list[RefName], Field(max_length=5)] = []
+    audio: bool = True
+
+
+class OrderIn(VideoIn):
+    request_id: Annotated[str, Field(pattern=r"^[0-9A-Za-z-]{8,64}$")]
+    confirmed_vnd: Annotated[int, Field(ge=0)]  # giá khách đã thấy và đồng ý
+    free: bool = False  # dùng một lượt miễn phí
+
+
+class BulkItem(Strict):
+    prompt: Annotated[str, Field(min_length=1, max_length=config.MAX_PROMPT_CHARS)]
+    images: Annotated[list[RefName], Field(max_length=config.MAX_REF_IMAGES)] = []
+
+
+class BulkIn(Strict):
+    """Một loạt video cùng khung hình và độ dài. Có ảnh thì làm theo ảnh mẫu, không có thì làm từ mô tả."""
+    request_id: Annotated[str, Field(pattern=r"^[0-9A-Za-z-]{8,40}$")]
+    items: Annotated[list[BulkItem], Field(min_length=1, max_length=config.MAX_BULK)]
+    ratio: Literal["9:16", "16:9", "1:1"]
+    duration: Annotated[int, Field(ge=4, le=30)]
+    audio: bool = True
+    confirmed_vnd: Annotated[int, Field(ge=0)]  # tổng tiền cả loạt khách đã thấy và đồng ý
+    has_rights: bool = False  # có quyền dùng ảnh, và người trong ảnh đồng ý
+
+
+class TopupIn(Strict):
+    amount: Annotated[int, Field(ge=MIN_TOPUP, le=MAX_TOPUP)]
+
+
+class ReportIn(Strict):
+    message: Annotated[str, Field(min_length=3, max_length=1000)]
+    job_id: Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")] | None = None
+
+
+class DecideIn(Strict):
+    received: Money | None = None
+    note: Annotated[str, Field(max_length=200)] = ""
+
+
+class AdjustIn(Strict):
+    amount: Annotated[int, Field(ge=-MAX_TOPUP, le=MAX_TOPUP)]
+    note: Annotated[str, Field(min_length=1, max_length=200)]
+
+
+class StatusIn(Strict):
+    status: Literal["active", "paused", "locked"]
+    note: Annotated[str, Field(max_length=200)] = ""
+
+
+class AnswerIn(Strict):
+    reply: Annotated[str, Field(max_length=1000)] = ""
+    status: Literal["open", "closed"] = "closed"
+
+
+class Tier(Strict):
+    amount: Annotated[int, Field(ge=MIN_TOPUP, le=MAX_TOPUP)]
+    percent: Annotated[int, Field(ge=1, le=50)]
+
+
+class ShopIn(Strict):
+    price_vnd_per_second: Annotated[int, Field(ge=0, le=1_000_000)] | None = None
+    bonus_tiers: Annotated[list[Tier], Field(max_length=5)] | None = None
+    free_every_vnd: Annotated[int, Field(ge=0, le=MAX_TOPUP)] | None = None
+    free_min_topup: Annotated[int, Field(ge=MIN_TOPUP, le=MAX_TOPUP)] | None = None
+    one_per_ip: bool | None = None
+    free_seconds: Annotated[int, Field(ge=4, le=10)] | None = None
+    signup_open: bool | None = None
+    parallel_videos: Annotated[int, Field(ge=1, le=5)] | None = None
+    max_active_per_user: Annotated[int, Field(ge=1, le=10)] | None = None
+    strike_limit: Annotated[int, Field(ge=1, le=20)] | None = None
+    keep_days: Literal[0, 7, 30, 60, 90] | None = None
+    backup_dir: Annotated[str, Field(max_length=260)] | None = None
+    contact: Annotated[str, Field(max_length=200)] | None = None
+    bank_bin: Annotated[str, Field(pattern=r"^(\d{6})?$")] | None = None
+    topup_minutes: Literal[5, 10, 15, 30, 60] | None = None
+    bank_name: Annotated[str, Field(max_length=80)] | None = None
+    bank_account: Annotated[str, Field(max_length=40)] | None = None
+    bank_holder: Annotated[str, Field(max_length=80)] | None = None
+
+
+class SampleIn(Strict):
+    title: Annotated[str, Field(min_length=1, max_length=80)]
+    note: Annotated[str, Field(max_length=160)] = ""
+    prompt: Annotated[str, Field(max_length=config.MAX_PROMPT_CHARS)] = ""
+    ratio: Literal["16:9", "9:16", "1:1"] = "16:9"
+    duration: Annotated[int, Field(ge=4, le=30)] = 4
+    hidden: bool = False
+
+
+class FromJobIn(Strict):
+    job_id: Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
+
+
+def install(app: FastAPI, studio, upload_reference, argolink) -> None:
+    accounts, db = studio.accounts, studio.db
+    creating = threading.Lock()
+
+    # --- Ai được vào đâu -------------------------------------------------------------------------------
+
+    def owns(user: dict, job_id: str) -> bool:
+        job = db.get_job(job_id)
+        return bool(job and job["user_id"] == user["id"] and not job["deleted_at"])
+
+    def allowed(user: dict, method: str, path: str) -> bool:
+        if path in CUSTOMER_FILES or path.startswith("/api/my"):
+            return True
+        if method not in ("GET", "HEAD"):
+            return False
+        if path == "/api/samples" or path.startswith("/media/samples/") or UPLOAD_MEDIA.fullmatch(path):
+            return True  # tên file tải lên là 32 ký tự ngẫu nhiên, chỉ người tải lên biết
+        found = JOB_MEDIA.fullmatch(path)
+        return bool(found and owns(user, found.group(1)))
+
+    def gate(request: Request) -> JSONResponse | RedirectResponse | None:
+        path, method = request.url.path, request.method
+        request.state.user = None
+        if not accounts.on:
+            return None
+        user = request.state.user = accounts.session(request.cookies.get(COOKIE))
+        if path in PUBLIC_FILES or path == "/api/health" or path.startswith("/api/auth/"):
+            return None
+        data = path.startswith(("/api/", "/media/"))
+        if user is None:
+            return JSONResponse({"detail": "Hãy đăng nhập."}, 401) if data else RedirectResponse("/login.html", 303)
+        if user["must_change"]:
+            return JSONResponse({"detail": "Hãy đổi mật khẩu tạm trước."}, 403) if data else RedirectResponse("/login.html", 303)
+        if user["role"] == "owner" or allowed(user, method, path):
+            return None
+        if data:
+            return JSONResponse({"detail": "Bạn không có quyền vào phần này."}, 403)
+        return RedirectResponse("/app.html", 303) if path in ("/", "/index.html") else JSONResponse({"detail": "Không tìm thấy."}, 404)
+
+    async def check(request: Request):
+        return await run_in_threadpool(gate, request)
+
+    app.state.gate = check
+
+    @app.exception_handler(AccountError)
+    async def account_error(_, exc):
+        return JSONResponse({"detail": str(exc)}, exc.status)
+
+    def me(request: Request) -> dict:
+        if not accounts.on or request.state.user is None:
+            raise AccountError("Cần tạo tài khoản chủ trước.", 409)
+        return request.state.user
+
+    # --- Đăng nhập ------------------------------------------------------------------------------------------
+
+    auth = APIRouter(prefix="/api/auth")
+
+    def ip(request: Request) -> str:
+        return request.client.host if request.client else ""
+
+    def signed_in(request: Request, user: dict, token: str, status: int = 200) -> JSONResponse:
+        response = JSONResponse({"user": user}, status)
+        response.set_cookie(COOKIE, token, max_age=14 * 86400, httponly=True, samesite="strict", secure=request.url.scheme == "https", path="/")
+        return response
+
+    @auth.get("/state")
+    def auth_state(request: Request):
+        settings = db.settings()
+        return {"accounts_on": accounts.on, "signup_open": accounts.on and settings["signup_open"], "studio_name": settings["studio_name"],
+                "contact": settings["contact"], "user": request.state.user}
+
+    @auth.post("/setup", status_code=201)
+    def setup(request: Request, body: SignupIn):
+        user = accounts.create(body.username, body.password.get_secret_value(), body.name, body.contact, "owner")
+        return signed_in(request, user, accounts.open_session(user["id"]), 201)
+
+    @auth.post("/signup", status_code=201)
+    def signup(request: Request, body: SignupIn):
+        if not accounts.on or not db.settings()["signup_open"]:
+            raise AccountError("Hiện chưa mở đăng ký. Hãy liên hệ quản trị viên.", 403)
+        if not body.accepted_rules:
+            raise AccountError("Bạn cần đồng ý với quy định sử dụng.", 422)
+        accounts.throttle(("signup", ip(request)), 10, 3600)
+        user = accounts.create(body.username, body.password.get_secret_value(), body.name, body.contact, ip=ip(request))
+        return signed_in(request, user, accounts.open_session(user["id"]), 201)
+
+    @auth.post("/login")
+    def login(request: Request, body: LoginIn):
+        if not accounts.on:
+            raise AccountError("Studio chưa có tài khoản nào.", 409)
+        return signed_in(request, *accounts.login(body.username, body.password.get_secret_value()[:200], ip(request)))
+
+    @auth.post("/logout")
+    def logout(request: Request):
+        accounts.logout(request.cookies.get(COOKIE))
+        response = JSONResponse({"done": True})
+        response.delete_cookie(COOKIE, path="/")
+        return response
+
+    @auth.post("/password")
+    def password(request: Request, body: PasswordIn):
+        user = me(request)
+        token = accounts.change_password(user["id"], body.old.get_secret_value()[:200], body.new.get_secret_value(), ip(request))
+        return signed_in(request, accounts.get(user["id"]), token)
+
+    # --- Khách -------------------------------------------------------------------------------------------------
+
+    my = APIRouter(prefix="/api/my")
+
+    def not_ready() -> str | None:
+        """Lý do khách chưa tạo được, viết cho khách đọc. None là sẵn sàng."""
+        settings = db.settings()
+        if not settings["price_vnd_per_second"]:
+            return "Quản trị viên chưa đặt giá, nên chưa tạo được video."
+        if studio.manager.blockers(argolink) or settings["argolink_test_mode"]:
+            return "Hệ thống đang bảo trì, chưa tạo được video. Bạn quay lại sau nhé."
+        return None
+
+    def view(job: dict, line: list[str] | None = None) -> dict:
+        money, why = accounts.job_money(job["id"]), reasons.of(job)
+        waiting = job["status"] == "waiting" or (job["status"] == "processing" and not job["submitted_at"])
+        ahead = line.index(job["id"]) if waiting and line and job["id"] in line else None
+        stage = None
+        if job["status"] in ACTIVE:
+            stage = ("Hệ thống đang tạm nghỉ, video của bạn vẫn giữ chỗ" if waiting and db.settings()["queue_paused"] else
+                     f"Đang chờ, trước bạn còn {ahead} video" if waiting and ahead else "Sắp tới lượt bạn" if waiting else
+                     {"generating": "Đang tạo video", "downloading": "Đang lấy video về", "validating": "Đang kiểm tra", "saving": "Đang lưu"}.get(job["stage_key"], "Đã gửi, đang chờ máy chủ"))
+        done = job["status"] == "completed"
+        options, meta, keep = job["options"], job["metadata"], db.settings()["keep_days"]
+        return {
+            "id": job["id"], "code": job_code(job["id"]), "status": job["status"], "stage": stage, "progress": job["progress"] if job["submitted_at"] else None,
+            "can_cancel": waiting, "mode": job["mode"], "prompt": job["prompt"], "ratio": job["ratio"], "duration": job["duration"], "audio": options.get("audio", True),
+            "images": job["images"], "ref_videos": options.get("ref_videos") or [], "ref_audios": options.get("ref_audios") or [],
+            "created_at": job["created_at"], "submitted_at": job["submitted_at"], "finished_at": job["finished_at"], **money,
+            "reason": {k: why[k] for k in ("code", "title", "customer")} if why else None,
+            "keep_until": job["finished_at"] + keep * 86400 if done and keep else None,
+            "width": meta.get("width"), "height": meta.get("height"), "has_audio": meta.get("audio"),
+            "video_url": f"/media/videos/{job['id']}" if done else None, "thumb_url": f"/media/thumbs/{job['id']}" if done and job["cloud"].get("decoded") else None}
+
+    def line() -> list[str]:
+        return [j["id"] for j in studio.cloud.queue()]
+
+    def mine(request: Request, job_id: str) -> dict:
+        user, job = me(request), db.get_job(job_id)
+        if job is None or job["user_id"] != user["id"] or job["deleted_at"]:
+            raise AccountError("Không tìm thấy video này.", 404)
+        return job
+
+    def price(duration: int) -> int:
+        return db.settings()["price_vnd_per_second"] * duration
+
+    def blocked(user: dict, prompt: str) -> None:
+        if user["status"] != "active":
+            raise AccountError("Tài khoản đang bị tạm dừng tạo video. " + (user["status_note"] or "") + " Hãy liên hệ quản trị viên.", 403)
+        if broken := content_rules.check(prompt):
+            left = accounts.strike(user, prompt, broken.title, db.settings()["strike_limit"])
+            raise AccountError(broken.message + (f" Còn {left} lần nữa là tài khoản bị tạm dừng." if left and user["role"] != "owner" else
+                                                "" if user["role"] == "owner" else " Tài khoản đã bị tạm dừng, hãy liên hệ quản trị viên."), 422)
+
+    @my.get("")
+    def home(request: Request):
+        user, settings = me(request), db.settings()
+        active = [j for j in db.active_jobs() if j["user_id"] == user["id"]]
+        problem = not_ready()
+        return {"user": user, "balance": accounts.balance(user["id"]), "price_per_second": settings["price_vnd_per_second"], "problem": problem,
+                "active": len(active), "max_active": settings["max_active_per_user"], "max_bulk": config.MAX_BULK, "parallel": settings["parallel_videos"], "studio_name": settings["studio_name"], "contact": settings["contact"],
+                "max_prompt_chars": config.MAX_PROMPT_CHARS, "min_topup": MIN_TOPUP, "bonus_tiers": settings["bonus_tiers"], "free": accounts.free(user["id"]),
+                "bank": {k: settings[f"bank_{k}"] for k in ("name", "account", "holder")} | {"qr_url": "/api/my/qr" if settings["has_qr"] else None}}
+
+    @my.get("/qr")
+    def qr(request: Request):
+        me(request)
+        path = next(iter(studio.paths.samples.glob("qr.*")), None)
+        if path is None:
+            raise HTTPException(404, "Chưa có mã QR.")
+        return FileResponse(path)
+
+    @my.post("/uploads", status_code=201)
+    async def upload(request: Request):
+        user = me(request)
+        accounts.throttle(("upload", user["id"]), 60, 600)
+        return await upload_reference(request)
+
+    @my.post("/check")
+    def check_video(request: Request, body: VideoIn):
+        """Xét nội dung và báo giá. Không tạo gì, không trừ tiền."""
+        user = me(request)
+        blocked(user, body.prompt)
+        warnings = content_rules.warnings(body.prompt)
+        if body.images or body.ref_videos or body.ref_audios:
+            warnings.append("Máy không kiểm tra được ảnh và file bạn tải lên. Chỉ tiếp tục nếu chúng không có nội dung bị cấm và bạn có quyền dùng.")
+        return {"price": price(body.duration), "balance": accounts.balance(user["id"]), "warnings": warnings, "problem": not_ready(), "free": accounts.free(user["id"])}
+
+    @my.post("/jobs", status_code=201)
+    def order(request: Request, body: OrderIn):
+        user, cost_vnd = me(request), 0 if body.free else price(body.duration)
+        old = db.get_by_request(body.request_id)  # bấm hai lần thì vẫn là một video
+        if old:
+            return view(mine(request, old["id"]), line())
+        if problem := not_ready():
+            raise AccountError(problem, 503)
+        blocked(user, body.prompt)
+        if cost_vnd > body.confirmed_vnd:
+            raise AccountError(f"Giá vừa đổi thành {cost_vnd:,}₫. Hãy xem lại rồi tạo.".replace(",", "."), 409)
+        files = [*body.images, *body.ref_videos, *body.ref_audios]
+        if any(not (studio.paths.uploads / n).is_file() for n in files):
+            raise AccountError("Không tìm thấy file đã tải lên. Hãy chọn lại.", 422)
+        if body.mode == "text_to_video" and files or body.mode == "image_to_video" and (len(body.images) != 1 or len(files) != 1):
+            raise AccountError("Số file không khớp với cách tạo đã chọn.", 422)
+        with creating:
+            limit = db.settings()["max_active_per_user"]
+            if sum(j["user_id"] == user["id"] for j in db.active_jobs()) >= limit:
+                raise AccountError(f"Bạn đang có {limit} video chưa xong. Chờ một video xong rồi tạo tiếp nhé.", 409)
+            if body.free:
+                free = accounts.free(user["id"])
+                if body.duration > free["seconds"]:
+                    raise AccountError(f"Lượt miễn phí dùng cho video tới {free['seconds']} giây.", 422)
+                if not free["left"]:
+                    raise AccountError("Bạn đã dùng hết lượt miễn phí.", 409)
+            if accounts.balance(user["id"]) < cost_vnd:
+                raise AccountError("Ví không đủ tiền cho video này. Hãy nạp thêm.", 402)
+            try:
+                base = studio.cloud.preflight(body.duration)["cost_usd"]
+                job = studio.create_jobs([{
+                    "request_id": body.request_id, "mode": body.mode, "prompt": body.prompt, "ratio": body.ratio, "duration": body.duration, "images": body.images,
+                    "provider_id": "argolink", "confirmed_cost_usd": base,
+                    "options": {"audio": body.audio, "ref_videos": body.ref_videos, "ref_audios": body.ref_audios}}], user["id"], cost_vnd)[0]
+            except NotEnoughMoney as exc:
+                raise AccountError(f"{exc} Hãy nạp thêm.", 402) from None
+            except Unsupported as exc:
+                raise AccountError(app.state.neutral(str(exc)), 422) from None
+            except (ProviderError, BudgetExceeded) as exc:  # chi tiết chỉ dành cho chủ
+                ref = accounts.ticket("system", None, str(exc))
+                raise AccountError(f"{BUSY} Mã {ref}.", 503) from None
+        return view(job, line())
+
+    @my.post("/bulk", status_code=201)
+    def bulk(request: Request, body: BulkIn):
+        """Cả loạt được nhận hoặc không video nào. Tiền giữ một lần, video nào hỏng thì hoàn riêng video đó."""
+        user, each = me(request), price(body.duration)
+        ids = [f"{body.request_id}-{n}" for n in range(len(body.items))]
+        if db.get_by_request(ids[0]):  # bấm hai lần thì vẫn là một loạt
+            return [view(mine(request, old["id"]), line()) for i in ids if (old := db.get_by_request(i))]
+        if problem := not_ready():
+            raise AccountError(problem, 503)
+        for n, item in enumerate(body.items, 1):
+            if content_rules.check(item.prompt):
+                try:
+                    blocked(user, item.prompt)
+                except AccountError as exc:
+                    raise AccountError(f"Video số {n}: {exc}", exc.status) from None
+        blocked(user, body.items[0].prompt)  # tài khoản đang bị dừng thì chặn ở đây
+        files = {name for item in body.items for name in item.images}
+        if files and not body.has_rights:
+            raise AccountError("Hãy xác nhận bạn có quyền dùng các ảnh này.", 422)
+        if any(TYPES_IMAGE.search(name) is None or not (studio.paths.uploads / name).is_file() for name in files):
+            raise AccountError("Không tìm thấy ảnh đã tải lên. Hãy chọn lại.", 422)
+        total = each * len(ids)
+        if total > body.confirmed_vnd:
+            raise AccountError(f"Giá vừa đổi thành {total:,}₫. Hãy xem lại rồi tạo.".replace(",", "."), 409)
+        with creating:
+            room = config.MAX_BULK - sum(j["user_id"] == user["id"] for j in db.active_jobs())
+            if len(ids) > room:
+                raise AccountError(f"Bạn chỉ thêm được {max(0, room)} video nữa lúc này. Chờ bớt video đang chạy rồi thêm tiếp nhé.", 409)
+            if accounts.balance(user["id"]) < total:
+                raise AccountError("Ví không đủ tiền cho cả loạt. Hãy nạp thêm hoặc bớt video.", 402)
+            try:
+                studio.cloud.preflight(body.duration * len(ids))
+                base = argolink.estimate_cost(body.duration)
+                jobs = studio.create_jobs([{
+                    "request_id": i, "mode": "reference_to_video" if item.images else "text_to_video", "prompt": item.prompt, "ratio": body.ratio,
+                    "duration": body.duration, "images": item.images, "provider_id": "argolink", "confirmed_cost_usd": base,
+                    "options": {"audio": body.audio, "ref_videos": [], "ref_audios": []}} for i, item in zip(ids, body.items)], user["id"], each, bulk=True)
+            except NotEnoughMoney:
+                raise AccountError("Ví không đủ tiền cho cả loạt. Hãy nạp thêm hoặc bớt video.", 402) from None
+            except Unsupported as exc:
+                raise AccountError(app.state.neutral(str(exc)), 422) from None
+            except (ProviderError, BudgetExceeded) as exc:
+                if user["role"] == "owner":  # chủ được biết lý do thật
+                    raise AccountError(str(exc), 503) from None
+                ref = accounts.ticket("system", None, f"Khách đặt {len(ids)} video cùng lúc. {exc}")
+                raise AccountError(f"{BUSY} Mã {ref}.", 503) from None
+        now = line()
+        return [view(j, now) for j in jobs]
+
+    @my.get("/jobs")
+    def jobs(request: Request, q: Annotated[str, Query(max_length=200)] = "", status: Literal["active", "completed", "failed"] | None = None,
+             limit: Annotated[int, Query(ge=1, le=60)] = 24, offset: Annotated[int, Query(ge=0)] = 0):
+        statuses = {"active": ACTIVE, "completed": ("completed",), "failed": ("failed", "cancelled")}.get(status, ())
+        items, total = db.search(q=q, statuses=statuses, user_id=me(request)["id"], limit=limit, offset=offset)
+        now = line()
+        return {"items": [view(j, now) for j in items], "total": total}
+
+    @my.get("/jobs/{job_id}")
+    def one_job(request: Request, job_id: str):
+        return view(mine(request, job_id), line())
+
+    @my.post("/jobs/{job_id}/cancel")
+    def cancel(request: Request, job_id: str):
+        job = mine(request, job_id)
+        if job["submitted_at"]:
+            raise AccountError("Video đã gửi đi tạo nên không huỷ được nữa.", 409)
+        try:
+            return view(studio.cancel_job(job_id), line())
+        except ProviderError:  # vừa kịp gửi đi
+            raise AccountError("Video đã gửi đi tạo nên không huỷ được nữa.", 409) from None
+
+    @my.delete("/jobs/{job_id}")
+    def remove(request: Request, job_id: str):
+        mine(request, job_id)
+        result = studio.delete_jobs([job_id])
+        if result["skipped"]:
+            raise AccountError(result["skipped"][0]["reason"], 409)
+        return {"done": True}
+
+    def bank_ready(settings: dict) -> bool:
+        return settings["bank_bin"] in vietqr.BANKS and bool(vietqr.ACCOUNT.fullmatch(vietqr.clean_account(settings["bank_account"])))
+
+    def draw_qr(amount: int, content: str) -> Response:
+        settings = db.settings()
+        if not bank_ready(settings):
+            raise AccountError("Chưa có tài khoản nhận tiền để tạo mã QR.", 404)
+        return Response(vietqr.svg(vietqr.payload(settings["bank_bin"], settings["bank_account"], amount, content)), media_type="image/svg+xml",
+                        headers={"Cache-Control": "no-store"})
+
+    @my.get("/wallet")
+    def wallet(request: Request):
+        user = me(request)
+        accounts.sweep()
+        qr = bank_ready(db.settings())
+        return {"balance": accounts.balance(user["id"]), "entries": accounts.entries(user["id"]), "now": time.time(),
+                "topups": [{k: t[k] for k in ("id", "code", "amount", "received", "status", "phase", "note", "created_at", "expires_at")}
+                           | {"qr_url": f"/api/my/topups/{t['id']}/qr" if qr and t["phase"] == "open" else None} for t in accounts.topups(user["id"])]}
+
+    @my.post("/topups", status_code=201)
+    def topup(request: Request, body: TopupIn):
+        row = accounts.request_topup(me(request)["id"], body.amount, db.settings()["topup_minutes"])
+        return {k: row[k] for k in ("id", "code", "amount", "status")}
+
+    @my.get("/topups/{topup_id}/qr")
+    def topup_qr(request: Request, topup_id: str):
+        row = accounts.topup(topup_id, me(request)["id"])
+        if row["phase"] != "open":
+            raise AccountError("Mã QR này đã hết hạn.", 410)
+        return draw_qr(row["amount"], row["code"])
+
+    @my.post("/topups/{topup_id}/renew")
+    def renew(request: Request, topup_id: str):
+        accounts.renew_topup(topup_id, me(request)["id"], db.settings()["topup_minutes"])
+        return {"done": True}
+
+    @my.post("/topups/{topup_id}/sent")
+    def sent(request: Request, topup_id: str):
+        accounts.topup_sent(topup_id, me(request)["id"])
+        return {"done": True}
+
+    @my.delete("/topups/{topup_id}")
+    def drop_topup(request: Request, topup_id: str):
+        accounts.cancel_topup(topup_id, me(request)["id"])
+        return {"done": True}
+
+    @my.get("/tickets")
+    def my_tickets(request: Request):
+        rows = accounts.tickets(me(request)["id"], kinds=("report",))
+        return [{**{k: r[k] for k in ("code", "message", "reply", "status", "created_at")}, "job_code": job_code(r["job_id"]) if r["job_id"] else None} for r in rows]
+
+    @my.post("/tickets", status_code=201)
+    def report(request: Request, body: ReportIn):
+        user = me(request)
+        accounts.throttle(("report", user["id"]), 20, 3600)
+        if body.job_id:
+            mine(request, body.job_id)
+        return {"code": accounts.ticket("report", user["id"], body.message, body.job_id)}
+
+    # --- Video mẫu -------------------------------------------------------------------------------------------------
+
+    def sample_rows() -> list:
+        with db.connect() as con:
+            return con.execute("SELECT * FROM samples ORDER BY position, title").fetchall()
+
+    def sample(sample_id: str) -> dict:
+        row = next((r for r in sample_rows() if r["id"] == sample_id), None)
+        if row is None:
+            raise AccountError("Không tìm thấy mục mẫu này.", 404)
+        return samples.public(row, studio.paths.samples)
+
+    @app.get("/api/samples")
+    def list_samples(request: Request):
+        rows = [samples.public(r, studio.paths.samples) for r in sample_rows()]
+        user = request.state.user
+        return [r for r in rows if not r["hidden"]] if user and user["role"] != "owner" else rows
+
+    @app.get("/media/samples/{sample_id}")
+    def sample_video(sample_id: str):
+        path = studio.paths.samples / f"{sample_id}.mp4"
+        if not SAMPLE_ID.fullmatch(sample_id) or not path.is_file():
+            raise HTTPException(404, "Chưa có video mẫu.")
+        return FileResponse(path, media_type="video/mp4")
+
+    # --- Chủ Studio ----------------------------------------------------------------------------------------------------
+
+    admin = APIRouter(prefix="/api/admin")
+
+    @admin.get("/count")
+    def todo(request: Request):
+        return {"accounts_on": accounts.on, "todo": accounts.todo() if accounts.on else 0}
+
+    @admin.get("/inbox")
+    def inbox(request: Request, closed: bool = False):
+        me(request)
+        accounts.sweep()
+        out = []
+        for t in accounts.tickets(status="closed" if closed else "open"):
+            job = db.get_job(t["job_id"]) if t["job_id"] else None
+            why = reasons.of(job) if job else None
+            if why is None and t["kind"] == "system":
+                kind = reasons.classify(t["message"])
+                why = {"code": kind, "title": reasons.REASONS[kind][0], "fix": reasons.REASONS[kind][2]}
+            out.append({**t, "reason": why, "job": {"code": job_code(job["id"]), "prompt": job["prompt"], "status": job["status"], "error": job["error"],
+                                                    "provider_job_id": job["provider_job_id"], "remote_error": job["cloud"].get("remote_error"),
+                                                    **accounts.job_money(job["id"])} if job else None})
+        return {"topups": [] if closed else [t for t in accounts.topups(waiting=True) if t["phase"] != "expired" or t["created_at"] > time.time() - 7 * 86400], "tickets": out,
+                "bonus_tiers": db.settings()["bonus_tiers"]}
+
+    @admin.post("/topups/{topup_id}")
+    def decide(request: Request, topup_id: str, body: DecideIn):
+        return {"done": True, "bonus": accounts.decide_topup(topup_id, body.received, me(request)["id"], body.note)}
+
+    @admin.post("/tickets/{ticket_id}")
+    def answer(request: Request, ticket_id: int, body: AnswerIn):
+        me(request)
+        accounts.answer_ticket(ticket_id, body.reply, body.status)
+        return {"done": True}
+
+    @admin.post("/jobs/{job_id}/refund")
+    def refund(request: Request, job_id: str):
+        user, job = me(request), db.get_job(job_id)
+        if job is None:
+            raise AccountError("Không tìm thấy video này.", 404)
+        if job["status"] in ACTIVE:
+            raise AccountError("Video chưa xong nên chưa hoàn tiền được.", 409)
+        if not accounts.refund(job, "Quản trị viên hoàn tiền", user["id"]):
+            raise AccountError("Video này không có tiền để hoàn, hoặc đã hoàn rồi.", 409)
+        return accounts.job_money(job_id)
+
+    @admin.get("/users")
+    def users(request: Request):
+        me(request)
+        return accounts.customers()
+
+    @admin.post("/users", status_code=201)
+    def add_user(request: Request, body: SignupIn):
+        me(request)
+        return accounts.create(body.username, body.password.get_secret_value(), body.name, body.contact)
+
+    @admin.get("/users/{user_id}")
+    def user_detail(request: Request, user_id: str):
+        me(request)
+        found = next((u for u in accounts.customers() if u["id"] == user_id), None)
+        if found is None:
+            raise AccountError("Không tìm thấy khách này.", 404)
+        items, total = db.search(user_id=user_id, limit=30)
+        return {"user": found, "entries": accounts.entries(user_id), "tickets": accounts.tickets(user_id), "total": total,
+                "jobs": [{"id": j["id"], "code": job_code(j["id"]), "status": j["status"], "prompt": j["prompt"], "created_at": j["created_at"],
+                          "reason": reasons.of(j), **accounts.job_money(j["id"])} for j in items]}
+
+    @admin.post("/users/{user_id}/status")
+    def user_status(request: Request, user_id: str, body: StatusIn):
+        me(request)
+        return accounts.set_status(user_id, body.status, body.note)
+
+    @admin.post("/users/{user_id}/password")
+    def user_password(request: Request, user_id: str):
+        me(request)
+        return {"temporary": accounts.reset_password(user_id)}
+
+    @admin.post("/users/{user_id}/adjust")
+    def user_adjust(request: Request, user_id: str, body: AdjustIn):
+        return {"balance": accounts.adjust(user_id, body.amount, body.note, me(request)["id"])}
+
+    @admin.get("/shop")
+    def shop(request: Request):
+        me(request)
+        settings, current = db.settings(), argolink.price
+        with db.connect() as con:
+            sold = con.execute("SELECT COALESCE(-SUM(amount), 0) FROM ledger WHERE kind IN ('hold', 'refund')").fetchone()[0]
+            cost = con.execute("SELECT COALESCE(SUM(charged_cost_usd), 0) FROM jobs WHERE user_id IS NOT NULL").fetchone()[0]
+            owed = con.execute("SELECT COALESCE(SUM(amount), 0) FROM ledger").fetchone()[0]
+            paid = con.execute("SELECT COALESCE(SUM(amount), 0) FROM ledger WHERE kind = 'topup'").fetchone()[0]
+            free_used, free_usd = con.execute("SELECT COUNT(*), COALESCE(SUM(charged_cost_usd), 0) FROM jobs JOIN ledger ON job_id = jobs.id AND kind = 'hold' AND amount = 0").fetchone()
+            given = con.execute("SELECT COALESCE(SUM(amount), 0) FROM ledger WHERE kind = 'adjust' AND note LIKE ?", (f"{BONUS} %",)).fetchone()[0]
+        base, sale = current.usd_per_second * settings["usd_vnd"] if current else None, settings["price_vnd_per_second"]
+        # Tiền thật đã nhận, trừ giá gốc đã trả, trừ giá gốc sẽ phải trả khi khách tiêu hết ví (kể cả tiền thưởng).
+        profit = paid - cost * settings["usd_vnd"] - owed / sale * base if base and sale else None
+        return {**{k: settings[k] for k in ShopIn.model_fields}, "has_qr": settings["has_qr"], "problem": not_ready(), "banks": vietqr.BANKS, "auto_qr": bank_ready(settings),
+                "cost_vnd_per_second": base, "paid_vnd": paid, "profit_vnd": profit,
+                "sold_vnd": sold, "cost_vnd": cost * settings["usd_vnd"], "owed_vnd": owed, "bonus_vnd": given, "free_used": free_used, "free_vnd": free_usd * settings["usd_vnd"]}
+
+    @admin.put("/shop")
+    def save_shop(request: Request, body: ShopIn):
+        me(request)
+        changes = body.model_dump(exclude_none=True)
+        if changes.get("backup_dir") and not os.path.isdir(changes["backup_dir"]):
+            raise AccountError("Không thấy thư mục sao lưu này. Hãy tạo thư mục trước.", 422)
+        if changes.get("bank_bin") and changes["bank_bin"] not in vietqr.BANKS:
+            raise AccountError("Ngân hàng này chưa hỗ trợ mã QR tự động.", 422)
+        if changes.get("bank_bin") and not vietqr.ACCOUNT.fullmatch(vietqr.clean_account(changes.get("bank_account", db.settings()["bank_account"]))):
+            raise AccountError("Số tài khoản cần 4 tới 19 chữ số hoặc chữ cái không dấu.", 422)
+        if tiers := changes.get("bonus_tiers"):
+            tiers.sort(key=lambda t: t["amount"])
+            if any(b["amount"] == a["amount"] or b["percent"] <= a["percent"] for a, b in zip(tiers, tiers[1:])):
+                raise AccountError("Mức nạp cao hơn phải được thưởng nhiều hơn mức thấp.", 422)
+        db.save_settings(changes)
+        return shop(request)
+
+    @admin.get("/test-qr")
+    def test_qr(request: Request):
+        me(request)
+        return draw_qr(10_000, "THUQR")
+
+    async def receive(request: Request, limit: int, name) -> None:
+        """Nhận file thẳng ra đĩa. name(16 byte đầu) trả về tên file, hoặc None nếu sai loại."""
+        partial, target, size, pending = studio.paths.samples / f"{uuid.uuid4().hex}.tmp", None, 0, b""
+        try:
+            with open(partial, "wb") as f:
+                async for chunk in request.stream():
+                    if target is None:
+                        pending += chunk
+                        if len(pending) < 16:
+                            continue
+                        target, chunk = name(pending), pending
+                        if target is None:
+                            break
+                    size += len(chunk)
+                    if size > limit:
+                        raise AccountError(f"File lớn hơn {limit // 1048576} MB.", 413)
+                    f.write(chunk)
+            if target is None:
+                raise AccountError("Sai loại file.", 415)
+            for old in studio.paths.samples.glob(f"{target.split('.')[0]}.*"):
+                if old.name != target:
+                    old.unlink(missing_ok=True)
+            try:
+                os.replace(partial, studio.paths.samples / target)
+            except PermissionError:
+                raise AccountError("Video cũ đang được phát. Dừng phát rồi thử lại.", 409) from None
+        finally:
+            partial.unlink(missing_ok=True)
+
+    @admin.put("/qr")
+    async def put_qr(request: Request):
+        me(request)
+        await receive(request, 5 * 1048576, lambda head: "qr.png" if head.startswith(b"\x89PNG") else "qr.jpg" if head.startswith(b"\xff\xd8\xff") else None)
+        db.save_settings({"has_qr": True})
+        return {"done": True}
+
+    @admin.post("/samples", status_code=201)
+    def add_sample(request: Request, body: SampleIn):
+        me(request)
+        sample_id = f"mau-{uuid.uuid4().hex[:8]}"
+        with db.connect() as con:
+            con.execute("INSERT INTO samples (id, title, note, prompt, ratio, duration, hidden, position) SELECT ?, ?, ?, ?, ?, ?, ?, COALESCE(MAX(position), 0) + 1 FROM samples",
+                        (sample_id, body.title, body.note, body.prompt, body.ratio, body.duration, body.hidden))
+        return sample(sample_id)
+
+    @admin.put("/samples/{sample_id}")
+    def edit_sample(request: Request, sample_id: str, body: SampleIn):
+        me(request)
+        sample(sample_id)
+        with db.connect() as con:
+            con.execute("UPDATE samples SET title = ?, note = ?, prompt = ?, ratio = ?, duration = ?, hidden = ? WHERE id = ?",
+                        (body.title, body.note, body.prompt, body.ratio, body.duration, body.hidden, sample_id))
+        return sample(sample_id)
+
+    def mark_video(sample_id: str, at: float | None) -> dict:
+        with db.connect() as con:
+            con.execute("UPDATE samples SET video_at = ? WHERE id = ?", (at, sample_id))
+        return sample(sample_id)
+
+    @admin.put("/samples/{sample_id}/video")
+    async def sample_upload(request: Request, sample_id: str):
+        me(request)
+        sample(sample_id)
+        await receive(request, MAX_SAMPLE_BYTES, lambda head: f"{sample_id}.mp4" if head[4:8] == b"ftyp" and head[8:12] != b"qt  " else None)
+        return mark_video(sample_id, time.time())
+
+    @admin.post("/samples/{sample_id}/from-job")
+    def sample_from_job(request: Request, sample_id: str, body: FromJobIn):
+        """Chép một video đã tạo thành video mẫu. Chỉ video của chủ: video của khách là của khách."""
+        user, job = me(request), db.get_job(body.job_id)
+        sample(sample_id)
+        source = studio.paths.videos / f"{body.job_id}.mp4"
+        if job is None or job["user_id"] not in (None, user["id"]) or job["is_demo"] or not source.is_file():
+            raise AccountError("Chỉ dùng được video thật do chính bạn tạo.", 409)
+        partial = studio.paths.samples / f"{uuid.uuid4().hex}.tmp"
+        partial.write_bytes(source.read_bytes())
+        os.replace(partial, studio.paths.samples / f"{sample_id}.mp4")
+        return mark_video(sample_id, time.time())
+
+    @admin.delete("/samples/{sample_id}/video")
+    def sample_drop_video(request: Request, sample_id: str):
+        me(request)
+        sample(sample_id)
+        (studio.paths.samples / f"{sample_id}.mp4").unlink(missing_ok=True)
+        return mark_video(sample_id, None)
+
+    for router in (auth, my, admin):
+        app.include_router(router)
