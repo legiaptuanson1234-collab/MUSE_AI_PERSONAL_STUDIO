@@ -11,7 +11,7 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Gói tuần, tháng, 3 tháng (đã đề xuất, chưa làm).
 - Chạy 3 video cùng lúc (đang để 1).
 
-- Mở bán Muse 1.5: xin phép APIMax bằng văn bản (điều khoản mục 6 cấm bán lại khi chưa được phép), rồi bật ở trang Giá và nhận tiền. Trước đó nâng giới hạn chi mỗi ngày và nạp thêm credit.
+- Mở bán Muse 1.5: chủ bật ở trang Giá và nhận tiền. Trước đó nâng giới hạn chi mỗi ngày và nạp thêm credit.
 
 **Việc của chủ trước khi bán**: nâng giới hạn chi mỗi ngày và hạn mức key, thêm video mẫu, thử nạp tiền thật, quyết định có đưa web lên mạng không.
 
@@ -23,6 +23,10 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
 ## 31/12/2026
+- APIMax có mục **Từ ảnh** như ArgoLink, ở cả trang chủ và trang khách (trước đó trang chủ chỉ có Theo mẫu nên nhìn như không thêm được ảnh). Một ảnh: mở đầu theo ảnh; nhiều ảnh, tối đa 20: làm ảnh mẫu, gọi bằng "ảnh 1", "ảnh 2". Khung hình tự chọn gần với ảnh đầu tiên.
+  - Đọc lại tài liệu APIMax ngày 31/12/2026: chỉ có ảnh tham chiếu, không có trường khung hình đầu. Vì vậy Studio gửi ảnh đó làm tham chiếu kèm câu yêu cầu mở đầu theo ảnh (`OPENING` trong `providers/apimax.py`), và trang nói rõ là có thể không giống hệt.
+  - Chủ quyết định bán Muse 1.5 không xin phép APIMax; trang Giá và nhận tiền chỉ còn lời nhắc nên nạp ít một. Công tắc mở bán vẫn do chủ bấm.
+  - Bài `test_unsupported_is_refused_before_sending` đổi phần ảnh từ "một ảnh bị từ chối" sang "hai ảnh ở chế độ mở đầu bị từ chối", vì chức năng đã đổi theo yêu cầu. Kiểm tra bằng máy chủ giả: kiểm thử Windows đạt (bài ngôn ngữ trượt một lần vì chú thích trong `khach.js`, đã sửa và chạy lại), bấm thử trên Edge. Đã chạy trên Docker. Chưa thử ảnh với APIMax thật. Bản sao: `backups/before_apimax_image`.
 - Trang **Thống kê** cho chủ (nhóm Quản lý), tách video của khách và của chủ. Lọc Tất cả / Khách / Của tôi và Hôm nay / 7 / 30 / 90 ngày. Có: danh sách đang tạo cập nhật liên tục, các ô số so với kỳ trước (tính tới cùng giờ), bảng so sánh hai bên, biểu đồ theo ngày, theo mô hình, lỗi hay gặp, theo khách, từng video, tải bảng CSV mở bằng Excel.
   - Mã: `backend/app/stats.py`, `frontend/stats.js`, ba địa chỉ `/api/statistics*` (chỉ chủ mở được). Chủ đặt video ở trang khách vẫn tính là của chủ. Video đã xoá vẫn tính. Doanh thu bỏ video đang chạy và đã hoàn, có gồm token tặng; lãi theo tiền thật vẫn ở Giá và nhận tiền.
   - Kiểm tra bằng máy chủ giả: 7 bài mới `tests/test_stats.py` và toàn bộ bài cũ đạt trên Windows, riêng 7 bài mới đạt cả trên PostgreSQL; bấm thử trên Edge, nền sáng và tối, khổ điện thoại. Bản sao: `backups/before_stats`.

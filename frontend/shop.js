@@ -239,7 +239,7 @@ export const shop = guarded({
         el("section", { className: "panel form" }, el("div", { className: "between" }, el("h2", {}, s.lite_name), el("span", { className: "hint" }, s.lite_open && !s.lite_problem ? "Đang bán" : "Chưa bán")),
           el("p", { className: "hint" }, `Chạy bằng nguồn APIMax, khách chỉ thấy tên ${s.lite_name}. Giá gốc khoảng ${money(s.lite_cost_vnd)} mỗi giây.`), field("Giá mỗi giây video (₫)", lite, `Khách thấy: ${token(s.lite_price_vnd)} mỗi giây. Lãi thấp nhất, tính cả thưởng và lượt miễn phí: ${s.lite_margin_percent == null ? "–" : `${Math.round(s.lite_margin_percent)}%`}.`),
           el("div", {}, button("Lưu giá", () => save({ lite_price_vnd: number(lite) }), "primary")),
-          el("p", { className: "notice" }, "Điều khoản APIMax (đọc ngày 31/12/2026) cấm bán lại dịch vụ khi chưa được họ cho phép. Hãy xin phép họ trước khi mở bán: bị khoá tài khoản thì khách không tạo được, và tiền đã nạp hầu như không được hoàn."),
+          el("p", { className: "notice" }, "Lưu ý: điều khoản APIMax (đọc ngày 31/12/2026) không cho bán lại khi chưa được họ đồng ý. Nếu vẫn bán, nên nạp ít một: bị khoá tài khoản thì tiền đã nạp hầu như không được hoàn."),
           switchBox(s.lite_open, `Bán ${s.lite_name} cho khách`, (v) => save({ lite_open: v })), s.lite_open && s.lite_problem ? el("p", { className: "error" }, "Đã mở nhưng khách chưa dùng được. Kiểm tra key và công tắc APIMax trong Cài đặt.") : ""),
         offers,
         el("section", { className: "panel form" }, el("h2", {}, "Nhận tiền"), el("p", { className: "hint" }, "Khách nhìn thấy thông tin này khi nạp. Studio không nối với ngân hàng: bạn tự xem tiền về rồi bấm xác nhận."), bank,

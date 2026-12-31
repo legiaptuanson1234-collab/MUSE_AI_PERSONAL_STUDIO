@@ -308,7 +308,8 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         """Các mô hình khách chọn được. Không có cái nào sẵn sàng thì trả về cái đầu, kèm lý do."""
         settings = db.settings()
         found = [{"id": kind, "name": name, "price_per_second": settings[PRICE_KEY[kind]], "problem": not_ready(kind),
-                  "first_frame": kind == "main", "sound_choice": kind == "main"} for kind, (name, _) in MODELS.items() if kind == "main" or settings["lite_open"]]
+                  "first_frame": kind == "main",  # mở đầu đúng bằng ảnh; Muse 1.5 chỉ mở đầu gần giống
+                  "sound_choice": kind == "main"} for kind, (name, _) in MODELS.items() if kind == "main" or settings["lite_open"]]
         return [m for m in found if not m["problem"]] or found[:1]
 
     def worst_margin(settings: dict, kind: str = "main") -> float | None:
@@ -429,10 +430,8 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
             try:
                 pid = MODELS[body.model][1]
                 base = studio.clouds[pid].preflight(body.duration)["cost_usd"]
-                # Muse 1.5 không hứa mở đầu đúng bằng ảnh, nên một ảnh cũng gửi làm ảnh mẫu.
-                mode = "reference_to_video" if body.model == "lite" and body.mode == "image_to_video" else body.mode
                 job = studio.create_jobs([{
-                    "request_id": body.request_id, "mode": mode, "prompt": body.prompt, "ratio": body.ratio, "duration": body.duration, "images": body.images,
+                    "request_id": body.request_id, "mode": body.mode, "prompt": body.prompt, "ratio": body.ratio, "duration": body.duration, "images": body.images,
                     "provider_id": pid, "confirmed_cost_usd": base,
                     "options": {"audio": body.audio, "ref_videos": body.ref_videos, "ref_audios": body.ref_audios}}], user["id"], cost_vnd)[0]
             except NotEnoughMoney as exc:

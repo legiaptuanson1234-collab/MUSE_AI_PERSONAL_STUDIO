@@ -110,12 +110,24 @@ def test_files_go_in_one_multipart_request(apimax, server):
         assert c.get(f"/api/jobs/{job['id']}").json()["prompt"].startswith("Ảnh 1")
 
 
-@pytest.mark.parametrize("change", [{"mode": "image_to_video"}, {"ratio": "21:9"}, {"mode": "reference_to_video"}])
+def test_one_picture_opens_the_video(apimax, server):
+    """APIMax không có trường khung hình đầu: ảnh đi làm tham chiếu, kèm câu yêu cầu mở đầu theo ảnh."""
+    with apimax() as c:
+        ready(c)
+        job = c.post("/api/jobs", json=paid(mode="image_to_video", images=[upload(c, PNG)], prompt="Cô gái ở ảnh 1 quay lại cười")).json()
+        job = settled(c, job["id"])
+        assert job["status"] == "completed" and job["mode"] == "image_to_video" and job["prompt"] == "Cô gái ở ảnh 1 quay lại cười"
+        fields, files = server.read(server.posts()[0][2], server.posts()[0][3])
+        assert fields["prompt"].startswith("Use image 1 as the opening frame") and fields["prompt"].endswith("Cô gái ở image 1 quay lại cười")
+        assert [f[0] for f in files] == ["input_reference"]
+
+
+@pytest.mark.parametrize("change", [{"mode": "image_to_video", "count": 2}, {"ratio": "21:9"}, {"mode": "reference_to_video"}])
 def test_unsupported_is_refused_before_sending(apimax, server, change):
     with apimax() as c:
         ready(c)
-        if change.get("mode") == "image_to_video":
-            change = {**change, "images": [upload(c, PNG)]}
+        if count := change.get("count"):
+            change = {"mode": change["mode"], "images": [upload(c, PNG + bytes([n])) for n in range(count)]}
         assert c.post("/api/jobs", json=paid(**change)).status_code == 422 and server.posts() == []
 
 
@@ -270,13 +282,14 @@ def test_customer_pays_the_model_price_and_sees_only_its_shop_name(both, server)
     assert not [w for w in ("apimax", "argolink", "credit", "0.00215", "usd", "task_") if w in text]
 
 
-def test_one_picture_is_sent_as_a_reference(both, server):
+def test_one_picture_of_a_customer(both, server):
     sell(both)
     c = both.customer(money=10000)
     name = c.post("/api/my/uploads", content=PNG).json()["name"]
     assert done(c, c.post("/api/my/jobs", json=lite(mode="image_to_video", images=[name])).json()["id"])["status"] == "completed"
-    _, files = server.read(server.posts()[0][2], server.posts()[0][3])
-    assert [f[0] for f in files] == ["input_reference"]
+    fields, files = server.read(server.posts()[0][2], server.posts()[0][3])
+    assert [f[0] for f in files] == ["input_reference"] and "opening frame" in fields["prompt"]
+    assert "opening frame" not in c.get("/api/my/jobs").text  # khách chỉ thấy mô tả của mình
 
 
 def test_supplier_name_is_removed_from_refusals(both, server):

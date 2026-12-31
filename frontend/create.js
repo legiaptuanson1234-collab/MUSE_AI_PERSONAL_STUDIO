@@ -1,6 +1,6 @@
 // Trang tạo video. Chỉ hiện những tuỳ chọn mà nhà cung cấp đang chọn thật sự làm được.
 import { api, attempt, bytes, button, choices, clock, confirmBox, copy, el, empty, field, icon, isActive, jobLine, MODE, openDialog, progress, provider, providerTag,
-  select, selectable, state, shapeOf, ratioName, statusTag, toast, usable, usd, vnd, when, reason, splitSubtitles, subtitleField, withSubtitles } from "./ui.js";
+  select, selectable, state, shapeOf, nearestRatio, ratioName, statusTag, toast, usable, usd, vnd, when, reason, splitSubtitles, subtitleField, withSubtitles } from "./ui.js";
 import { argo, cancelJob, canFollow, confirmPaid, costLine, follow, priceText, refresh as refreshArgo, soundTag, stale } from "./argolink.js";
 import * as apimax from "./apimax.js";
 
@@ -269,7 +269,7 @@ function renderImages() {
   ui.images.hidden = !image();
   if (!image()) return;
   const drop = el("button", { type: "button", className: "drop", onclick: () => choose() }, el("b", {}, "Chọn ảnh hoặc kéo thả vào đây"),
-    el("span", {}, cloud() ? "PNG hoặc JPG. Tối đa 20 MB. Ảnh sẽ được gửi tới máy chủ tạo video." : `PNG, JPG, WebP. Tối đa ${state.config.max_image_bytes / 1048576} MB.`));
+    el("span", {}, cloud() ? `PNG hoặc JPG. Tối đa ${second() ? 10 : 20} MB. Ảnh sẽ được gửi tới máy chủ tạo video.` : `PNG, JPG, WebP. Tối đa ${state.config.max_image_bytes / 1048576} MB.`));
   drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
   drop.ondragleave = () => drop.classList.remove("over");
   drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); addFiles([...e.dataTransfer.files], form.images.length >= maxImages() && maxImages() === 1 ? 0 : undefined); };
@@ -287,7 +287,7 @@ function renderImages() {
     })) : "",
     form.images.length < maxImages() ? drop : "",
     cloud() ? el("p", { className: "hint" }, many ? "Hãy nói rõ từng ảnh trong mô tả, ví dụ: ảnh 1 là người mẫu, ảnh 2 là sản phẩm. Model dùng các ảnh làm mẫu, không chắc mở đầu đúng bằng ảnh nào. Giá không đổi."
-      : `Một ảnh: video mở đầu đúng bằng ảnh đó. Thêm được tới ${maxImages()} ảnh để làm mẫu.`) : "");
+      : `Một ảnh: video mở đầu ${second() ? "theo ảnh đó, có thể không giống hệt; khung hình tự chọn gần với ảnh nhất" : "đúng bằng ảnh đó"}. Thêm được tới ${maxImages()} ảnh để làm mẫu.`) : "");
 }
 function insertTag(tag) {
   form.prompt = `${form.prompt} ${tag}`.trim();
@@ -348,6 +348,7 @@ async function addFiles(files, at) {
       const saved = await api(`/api/uploads${cloud() ? "?reference=true" : ""}`, { method: "POST", body: file });
       const item = { name: saved.name, label: file.name, size: file.size, width, height };
       if (replace) { form.images[Number(at)] = item; at = undefined; } else form.images.push(item);
+      if (second() && form.images[0] === item) form.ratio = nearestRatio(width, height, engine().ratios);  // nguồn này không có "Theo ảnh"
       if (ui) render(); else save();
     } catch (e) { if (ui) showError(`${file.name}: ${e.message}`); }
   }
@@ -394,7 +395,7 @@ async function submit(event) {
     try {
       const { warnings } = await api("/api/content-check", { json: { prompt: items[0].prompt } });
       if (image() || reference()) warnings.push("Máy không kiểm tra được ảnh và file bạn tải lên. Chỉ tiếp tục nếu không có nội dung bị cấm và bạn có quyền dùng chúng.");
-      each = await (second() ? apimax.confirmPaid : confirmPaid)(form.duration, second() ? `${MODE[form.mode]}, ${form.duration} giây, ${ratioName(form.ratio)}, 720p` : `${MODE[form.mode]}${manyImages() ? ` (${form.images.length} ảnh làm mẫu)` : ""}, ${form.duration} giây, ${ratioName(form.ratio)}, 720p, ${form.audio ? "có tiếng" : "không tiếng"}, ${form.subs ? "có phụ đề" : "không phụ đề"}`, warnings);
+      each = await (second() ? apimax.confirmPaid : confirmPaid)(form.duration, second() ? `${MODE[form.mode]}${manyImages() ? ` (${form.images.length} ảnh làm mẫu)` : ""}, ${form.duration} giây, ${ratioName(form.ratio)}, 720p` : `${MODE[form.mode]}${manyImages() ? ` (${form.images.length} ảnh làm mẫu)` : ""}, ${form.duration} giây, ${ratioName(form.ratio)}, 720p, ${form.audio ? "có tiếng" : "không tiếng"}, ${form.subs ? "có phụ đề" : "không phụ đề"}`, warnings);
     }
     catch (err) { if (ui) showError(err.message); }
     main.disabled = false;

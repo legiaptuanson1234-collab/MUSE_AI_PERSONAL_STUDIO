@@ -42,10 +42,9 @@ function table(job) {
 async function extend(job) {
   toast("Đang lấy khung hình cuối…");
   const r = await attempt(async () => api("/api/uploads?reference=true", { method: "POST", body: await lastFrame(job.video_url) }));
-  if (r && !provider(job.provider).capabilities.modes.includes("image_to_video")) {  // nguồn này không hứa mở đầu đúng bằng ảnh
-    await startFrom(job, { mode: "reference_to_video", prompt: "Mở đầu bằng khung cảnh giống ảnh 1. ", refs: [{ name: r.name, type: "image" }] });
-    toast("Nguồn này chỉ dùng ảnh làm mẫu, cảnh mới có thể không nối liền.");
-  } else if (r) { await startFrom(job, { mode: "image_to_video", prompt: "", images: [{ name: r.name }] }); toast("Viết chuyện xảy ra tiếp theo rồi tạo."); }
+  if (!r) return;
+  await startFrom(job, { mode: "image_to_video", prompt: "", images: [{ name: r.name }] });
+  toast(job.provider === "apimax" ? "Viết chuyện xảy ra tiếp theo rồi tạo. Nguồn này mở đầu gần giống khung hình cuối, có thể không khớp hẳn." : "Viết chuyện xảy ra tiếp theo rồi tạo.");
 }
 /** Đưa video cũ vào làm mẫu cho Muse Video 2. Chỉ điền sẵn, chưa tạo. */
 async function change(job) {

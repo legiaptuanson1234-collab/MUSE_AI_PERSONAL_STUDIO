@@ -130,6 +130,8 @@ export const gb = (v) => num(v);
 export const usd = (v) => `${v.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 5 })} USD`;
 /** Tỷ lệ để vẽ khung. "adaptive" chưa biết trước nên tạm vẽ 16:9. */
 export const shapeOf = (ratio) => (/^\d+:\d+$/.test(ratio) ? ratio : "16:9").split(":").map(Number);
+/** Tỷ lệ gần với ảnh nhất, cho nguồn không có lựa chọn "Theo ảnh". */
+export const nearestRatio = (width, height, ratios) => ratios.map((r) => [r, Math.abs(Math.log(width / height * shapeOf(r)[1] / shapeOf(r)[0]))]).sort((a, b) => a[1] - b[1])[0][0];
 export const ratioName = (ratio) => ratio === "adaptive" ? tr("Theo ảnh") : ratio;
 export const vnd = (v) => `${Math.round(v * state.settings.usd_vnd).toLocaleString(LOCALE)}₫`;
 export const count = (v) => v.toLocaleString(LOCALE);

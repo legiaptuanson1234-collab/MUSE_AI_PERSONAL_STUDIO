@@ -5,7 +5,9 @@ Dùng lại phần lớn của ArgoLinkProvider. Những chỗ khác, theo tài 
 - Số dư tính bằng credit. Tài liệu không nói 1 credit bằng bao nhiêu USD; video thật 15 giây ngày 31/12/2026 bị trừ 0,032142 credit,
   khớp giá 0,00214 USD mỗi giây trong lịch sử giá, nên coi 1 credit là 1 USD.
 - Không có mã chống trùng (xem apimax_client.py và ApiMaxRunner trong app/cloud.py).
-- Tài liệu không nói tới khung hình đầu và bật tắt âm thanh, nên Studio không hứa hai thứ đó.
+- Ảnh chỉ có một loại: ảnh tham chiếu (1 tới 20). Không có trường khung hình đầu, nên "Từ ảnh" gửi ảnh đó làm tham chiếu kèm câu
+  yêu cầu mở đầu theo ảnh. Kết quả có thể không giống hệt ảnh.
+- Tài liệu không nói tới bật tắt âm thanh, nên Studio không hứa.
 """
 from __future__ import annotations
 
@@ -29,6 +31,7 @@ KEYS_URL = "https://apimax.ai/vi/portal/keys"
 MB = 1024 * 1024
 MAX_FILE = {"images": 10 * MB, "videos": 40 * MB, "audios": 40 * MB}
 MAX_TOTAL = 49 * MB  # tài liệu: cả yêu cầu tối đa 50 MiB
+OPENING = "Use image 1 as the opening frame of the video. Keep its people, objects, setting and composition, then continue with this: "
 SPOKEN = re.compile(r"@(Image|Video|Audio) (\d+)")
 
 
@@ -46,7 +49,7 @@ class ApiMaxProvider(ArgoLinkProvider):
         self.price = Price(USD_PER_SECOND, PRICE_CHECKED_ON, 0)
 
     def capabilities(self) -> Capabilities:
-        return Capabilities(modes=("text_to_video", "reference_to_video"), audio=False,
+        return Capabilities(modes=("text_to_video", "image_to_video", "reference_to_video"), audio=False,
                             stages=("submitting", "pending", "generating", "downloading", "validating"))
 
     def balance_usd(self) -> None:
@@ -120,6 +123,8 @@ class ApiMaxProvider(ArgoLinkProvider):
         refs = self.references(request)
         if request.mode == "text_to_video" and any(refs.values()):
             raise Unsupported("Text to Video không dùng file tham chiếu.")
+        if request.mode == "image_to_video" and (len(refs["images"]) != 1 or sum(map(len, refs.values())) != 1):
+            raise Unsupported("Tạo từ ảnh cần đúng một ảnh. Nhiều ảnh thì dùng làm ảnh mẫu.")
         if request.mode == "reference_to_video" and not refs["images"] and not refs["videos"]:
             raise Unsupported("Cần ít nhất một ảnh hoặc video tham chiếu.")
         total = 0
@@ -145,4 +150,6 @@ class ApiMaxProvider(ArgoLinkProvider):
         if files:
             body["prompt"] = SPOKEN.sub(lambda m: f"{m[1].lower()} {m[2]}", name_images(request.prompt, len(urls.get("images") or ())))
             body["files"] = files
+        if request.mode == "image_to_video":
+            body["prompt"] = OPENING + body["prompt"]
         return body

@@ -1,6 +1,6 @@
 // Ứng dụng của khách: tạo video, video của tôi, video mẫu, ví tiền, trợ giúp.
 import { LOCALE, srv, tr } from "./lang.js";
-import { alertSwitch, api, askChange, attempt, BANNED, bonusOf, button, choices, confirmBox, copy, count, el, empty, field, head, icon, joinBox, lastFrame, masked, openDialog, select, shapeOf, shownName, splitSubtitles, subtitleField, tell, toast, tokens, when, withSubtitles } from "./ui.js";
+import { alertSwitch, api, askChange, attempt, BANNED, bonusOf, button, choices, confirmBox, copy, count, el, empty, field, head, icon, joinBox, lastFrame, masked, nearestRatio, openDialog, select, shapeOf, shownName, splitSubtitles, subtitleField, tell, toast, tokens, when, withSubtitles } from "./ui.js";
 import { simulation } from "./demo.js";
 import { bulkPage, modelPicker } from "./hangloat.js";
 
@@ -47,8 +47,8 @@ const usedFiles = () => form.mode === "text_to_video" ? [] : form.mode === "imag
 const names = (type) => usedFiles().filter((f) => f.type === type).map((f) => f.name);
 /** Mô hình đang chọn. Mô hình đã nghỉ thì lấy cái đầu tiên còn bán. */
 const model = () => home.models.find((m) => m.id === form.model) || home.models[0];
-/** Chỉ một ảnh mới làm khung hình đầu được, và chỉ ở mô hình nhận khung hình đầu. Còn lại thì gửi làm ảnh mẫu. */
-const manyPictures = () => form.mode === "image_to_video" && usedFiles().length > (model().first_frame ? 1 : 0);
+/** Chỉ một ảnh mới làm khung hình đầu được. Từ hai ảnh thì gửi làm ảnh mẫu. */
+const manyPictures = () => form.mode === "image_to_video" && usedFiles().length > 1;
 const order = () => ({ model: model().id, mode: manyPictures() ? "reference_to_video" : form.mode, prompt: withSubtitles(form.prompt.trim(), form), ratio: form.ratio, duration: form.duration, audio: form.audio, images: names("image"), ref_videos: names("video"), ref_audios: names("audio") });
 
 /** Chữ mờ trong ô mô tả, đổi theo cách tạo và số ảnh. */
@@ -120,7 +120,7 @@ const create = {
         button(icon("close"), () => { form.files = form.files.filter((x) => x !== f); this.set({}); }, "icon-button", { "aria-label": tr`Bỏ ${f.label}` }));
     });
     this.files.replaceChildren(...[rows.length ? el("ul", { className: "files" }, rows) : null, full ? null : drop,
-      pictures ? el("p", { className: "hint" }, many ? tr("Hãy nói rõ từng ảnh trong mô tả, ví dụ: ảnh 1 là người mẫu, ảnh 2 là sản phẩm. Máy dùng các ảnh làm mẫu, không chắc mở đầu đúng bằng ảnh nào. Giá không đổi.") : tr("Một ảnh: video mở đầu đúng bằng ảnh đó. Nhiều ảnh: máy lấy các ảnh làm mẫu.")) : el("p", { className: "hint" }, tr("Bấm Chèn để nhắc tới file trong mô tả, ví dụ: ảnh 1 là người mẫu, ảnh 2 là sản phẩm. Cần ít nhất một ảnh hoặc video."))].filter(Boolean));
+      pictures ? el("p", { className: "hint" }, many ? tr("Hãy nói rõ từng ảnh trong mô tả, ví dụ: ảnh 1 là người mẫu, ảnh 2 là sản phẩm. Máy dùng các ảnh làm mẫu, không chắc mở đầu đúng bằng ảnh nào. Giá không đổi.") : model().first_frame ? tr("Một ảnh: video mở đầu đúng bằng ảnh đó. Nhiều ảnh: máy lấy các ảnh làm mẫu.") : tr("Một ảnh: video mở đầu theo ảnh đó, có thể không giống hệt. Nhiều ảnh: máy lấy các ảnh làm mẫu.")) : el("p", { className: "hint" }, tr("Bấm Chèn để nhắc tới file trong mô tả, ví dụ: ảnh 1 là người mẫu, ảnh 2 là sản phẩm. Cần ít nhất một ảnh hoặc video."))].filter(Boolean));
   },
   renderFoot() {
     const price = model().price_per_second * form.duration, free = home.free.left > 0 && form.duration <= home.free.seconds, short = price > home.balance && !free, full = home.active >= home.max_active, paused = home.user.status !== "active";
@@ -145,6 +145,10 @@ const create = {
       try {
         const r = await api("/api/my/uploads", { method: "POST", body: f });
         form.files.push({ name: r.name, type: TYPES[r.name.split(".").pop()], label: f.name });
+        if (form.mode === "image_to_video" && !model().first_frame && usedFiles().length === 1) {  // mô hình này không tự lấy tỷ lệ của ảnh
+          const picture = await createImageBitmap(f).catch(() => null);
+          if (picture) { form.ratio = nearestRatio(picture.width, picture.height, RATIOS.map(([v]) => v)); picture.close(); }
+        }
       } catch (e) { this.error(`${f.name}: ${e.message}`); }
     }
     keep();

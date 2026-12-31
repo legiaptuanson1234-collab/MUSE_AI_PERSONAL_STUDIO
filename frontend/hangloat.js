@@ -14,7 +14,7 @@ const SCRIPTS = [
 export function modelPicker(models, now, price, set) {
   if (models.length < 2 && now.id === "main") return "";
   return el("div", { className: "field" }, el("span", { className: "label" }, tr("Mô hình")), choices(tr("Mô hình"), models.map((m) => [m.id, tr`${m.name}, ${price(m.price_per_second)}/giây`]), now.id, set),
-    el("p", { className: "hint" }, now.first_frame ? tr("Mở đầu được đúng bằng ảnh của bạn, chọn được có tiếng hay không.") : tr("Giá tiết kiệm, thường chờ vài phút. Ảnh được dùng làm mẫu, tiếng do máy tự chọn.")));
+    el("p", { className: "hint" }, now.first_frame ? tr("Mở đầu được đúng bằng ảnh của bạn, chọn được có tiếng hay không.") : tr("Giá tiết kiệm, thường chờ vài phút. Có ảnh thì video mở đầu gần giống ảnh, tiếng do máy tự chọn.")));
 }
 
 export function bulkPage({ main, home, refresh, isOpen, done }) {
