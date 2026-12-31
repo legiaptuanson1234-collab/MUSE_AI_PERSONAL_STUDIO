@@ -282,14 +282,17 @@ def test_customer_pays_the_model_price_and_sees_only_its_shop_name(both, server)
     assert not [w for w in ("apimax", "argolink", "credit", "0.00215", "usd", "task_") if w in text]
 
 
-def test_one_picture_of_a_customer(both, server):
+def test_flash_and_gifts_are_made_from_words_only(both, server):
+    """Chủ chốt ngày 31/12/2026: ảnh người mẫu, ảnh sản phẩm chỉ dùng được với Plus."""
     sell(both)
     c = both.customer(money=10000)
+    assert [m["files"] for m in c.get("/api/my").json()["models"]] == [True, False]
     name = c.post("/api/my/uploads", content=PNG).json()["name"]
-    assert done(c, c.post("/api/my/jobs", json=lite(mode="image_to_video", images=[name])).json()["id"])["status"] == "completed"
-    fields, files = server.read(server.posts()[0][2], server.posts()[0][3])
-    assert [f[0] for f in files] == ["input_reference"] and "opening frame" in fields["prompt"]
-    assert "opening frame" not in c.get("/api/my/jobs").text  # khách chỉ thấy mô tả của mình
+    for body in (lite(mode="image_to_video", images=[name]), lite(mode="reference_to_video", images=[name]), order(free=True, confirmed_vnd=0, mode="image_to_video", images=[name])):
+        r = c.post("/api/my/jobs", json=body)
+        assert r.status_code == 422 and "mô tả" in r.json()["detail"]
+    r = c.post("/api/my/bulk", json={"request_id": "loat-000002", "items": [{"prompt": "Mèo", "images": [name]}], "ratio": "9:16", "duration": 4, "model": "lite", "confirmed_vnd": LITE, "has_rights": True})
+    assert r.status_code == 422 and c.get("/api/my").json()["balance"] == 10000 and server.posts() == []
 
 
 def test_supplier_name_is_removed_from_refusals(both, server):
@@ -297,9 +300,6 @@ def test_supplier_name_is_removed_from_refusals(both, server):
     c = both.customer(money=10000)
     r = c.post("/api/my/jobs", json=lite(ratio="21:9"))
     assert r.status_code == 422 and "Muse 2.0 Flash" in r.text and "APIMax" not in r.text
-    big = c.post("/api/my/uploads", content=PNG + b"0" * (11 * 1024 * 1024)).json()["name"]
-    r = c.post("/api/my/jobs", json=lite(mode="reference_to_video", images=[big]))
-    assert r.status_code == 422 and "máy chủ tạo video" in r.text and "APIMax" not in r.text and server.posts() == []
 
 
 def test_failed_video_is_refunded_and_unclear_one_waits(both, server):

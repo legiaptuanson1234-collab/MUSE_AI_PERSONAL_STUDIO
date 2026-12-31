@@ -1,6 +1,6 @@
 // Ứng dụng của khách: tạo video, video của tôi, video mẫu, ví tiền, trợ giúp.
 import { LOCALE, srv, tr } from "./lang.js";
-import { alertSwitch, api, askChange, attempt, BANNED, bonusOf, button, choices, confirmBox, copy, count, el, empty, field, head, icon, joinBox, lastFrame, masked, nearestRatio, openDialog, select, shapeOf, shownName, splitSubtitles, subtitleField, tell, toast, tokens, when, withSubtitles } from "./ui.js";
+import { alertSwitch, api, askChange, attempt, BANNED, bonusOf, button, choices, confirmBox, copy, count, el, empty, field, head, icon, joinBox, lastFrame, masked, openDialog, select, shapeOf, shownName, splitSubtitles, subtitleField, tell, toast, tokens, when, withSubtitles } from "./ui.js";
 import { simulation } from "./demo.js";
 import { bulkPage, modelPicker } from "./hangloat.js";
 
@@ -43,17 +43,20 @@ function perks() {
 const TYPES = { png: "image", jpg: "image", mp4: "video", mov: "video", wav: "audio", mp3: "audio" };
 const LABEL = { image: "Image", video: "Video", audio: "Audio" };
 const MAX_PICTURES = 20;
-const usedFiles = () => form.mode === "text_to_video" ? [] : form.mode === "image_to_video" ? form.files.filter((f) => f.type === "image").slice(0, MAX_PICTURES) : form.files;
+/** Flash chỉ tạo từ mô tả. Ảnh đã chọn vẫn giữ trong nháp để đổi sang Plus là dùng lại được. */
+const wordsOnly = () => !model().files;
+const mode = () => wordsOnly() ? "text_to_video" : form.mode;
+const usedFiles = () => mode() === "text_to_video" ? [] : mode() === "image_to_video" ? form.files.filter((f) => f.type === "image").slice(0, MAX_PICTURES) : form.files;
 const names = (type) => usedFiles().filter((f) => f.type === type).map((f) => f.name);
 /** Mô hình đang chọn. Mô hình đã nghỉ thì lấy cái đầu tiên còn bán. */
 const model = () => home.models.find((m) => m.id === form.model) || home.models[0];
 /** Chỉ một ảnh mới làm khung hình đầu được. Từ hai ảnh thì gửi làm ảnh mẫu. */
-const manyPictures = () => form.mode === "image_to_video" && usedFiles().length > 1;
-const order = () => ({ model: model().id, mode: manyPictures() ? "reference_to_video" : form.mode, prompt: withSubtitles(form.prompt.trim(), form), ratio: form.ratio, duration: form.duration, audio: form.audio, images: names("image"), ref_videos: names("video"), ref_audios: names("audio") });
+const manyPictures = () => mode() === "image_to_video" && usedFiles().length > 1;
+const order = () => ({ model: model().id, mode: manyPictures() ? "reference_to_video" : mode(), prompt: withSubtitles(form.prompt.trim(), form), ratio: form.ratio, duration: form.duration, audio: form.audio, images: names("image"), ref_videos: names("video"), ref_audios: names("audio") });
 
 /** Chữ mờ trong ô mô tả, đổi theo cách tạo và số ảnh. */
-const example = () => form.mode === "reference_to_video" || manyPictures() ? tr("Ví dụ: Ảnh 1 là người mẫu, ảnh 2 là sản phẩm. Người mẫu ở ảnh 1 cầm sản phẩm ở ảnh 2, mỉm cười nhìn vào máy quay. Bối cảnh quán cà phê sáng, máy quay tiến chậm lại gần.")
-  : form.mode === "image_to_video" ? tr("Tả điều sẽ chuyển động trong ảnh. Ví dụ: cô gái quay đầu lại mỉm cười, tóc bay nhẹ trong gió, máy quay tiến chậm lại gần.") : tr("Ví dụ: một chú mèo con nằm bên cửa sổ nắng, vươn vai rồi nhìn vào máy quay. Âm thanh: tiếng mèo kêu khẽ.");
+const example = () => mode() === "reference_to_video" || manyPictures() ? tr("Ví dụ: Ảnh 1 là người mẫu, ảnh 2 là sản phẩm. Người mẫu ở ảnh 1 cầm sản phẩm ở ảnh 2, mỉm cười nhìn vào máy quay. Bối cảnh quán cà phê sáng, máy quay tiến chậm lại gần.")
+  : mode() === "image_to_video" ? tr("Tả điều sẽ chuyển động trong ảnh. Ví dụ: cô gái quay đầu lại mỉm cười, tóc bay nhẹ trong gió, máy quay tiến chậm lại gần.") : tr("Ví dụ: một chú mèo con nằm bên cửa sổ nắng, vươn vai rồi nhìn vào máy quay. Âm thanh: tiếng mèo kêu khẽ.");
 
 const create = {
   async open() {
@@ -83,8 +86,9 @@ const create = {
     this.wait.textContent = model().first_frame ? tr("Viết ý tưởng, chọn khung hình, bấm tạo. Video ngắn thường xong sau 1 tới 2 phút.") : tr("Viết ý tưởng, chọn khung hình, bấm tạo. Video thường xong sau vài phút.");
     if (!model().first_frame && form.ratio === "adaptive") form.ratio = "9:16";
     this.mode.replaceChildren(...Object.entries(MODES).map(([k, t]) => el("button", { type: "button", "aria-pressed": String(k === form.mode), onclick: () => this.set({ mode: k, ratio: k === "text_to_video" && form.ratio === "adaptive" ? "9:16" : form.ratio }) }, t)));
+    this.mode.hidden = wordsOnly();
     this.renderFiles();
-    const ratios = form.mode === "text_to_video" || !model().first_frame ? RATIOS : [...RATIOS, ["adaptive", tr("Theo ảnh")]];
+    const ratios = mode() === "text_to_video" || !model().first_frame ? RATIOS : [...RATIOS, ["adaptive", tr("Theo ảnh")]];
     const seconds = el("input", { type: "range", id: "seconds", min: 4, max: 30, step: 1, value: form.duration });
     const shown = el("span", { className: "num" }, tr`${form.duration} giây`);
     const quick = el("div", { className: "choices small", role: "group", "aria-label": tr("Độ dài hay dùng") });
@@ -103,7 +107,7 @@ const create = {
   },
   renderFiles() {
     this.prompt.placeholder = example();
-    this.files.hidden = form.mode === "text_to_video";
+    this.files.hidden = mode() === "text_to_video";
     if (this.files.hidden) return;
     const pictures = form.mode === "image_to_video", many = manyPictures(), one = pictures && !many, full = pictures && usedFiles().length >= MAX_PICTURES;
     this.pick.accept = pictures ? "image/png,image/jpeg" : "image/png,image/jpeg,video/mp4,video/quicktime,audio/wav,audio/mpeg";
@@ -125,13 +129,13 @@ const create = {
       pictures ? el("p", { className: "hint" }, many ? tr("Hãy nói rõ từng ảnh trong mô tả, ví dụ: ảnh 1 là người mẫu, ảnh 2 là sản phẩm. Máy dùng các ảnh làm mẫu, không chắc mở đầu đúng bằng ảnh nào. Giá không đổi.") : model().first_frame ? tr("Một ảnh: video mở đầu đúng bằng ảnh đó. Nhiều ảnh: máy lấy các ảnh làm mẫu.") : tr("Một ảnh: video mở đầu theo ảnh đó, có thể không giống hệt. Nhiều ảnh: máy lấy các ảnh làm mẫu.")) : el("p", { className: "hint" }, tr("Bấm Chèn để nhắc tới file trong mô tả, ví dụ: ảnh 1 là người mẫu, ảnh 2 là sản phẩm. Cần ít nhất một ảnh hoặc video."))].filter(Boolean));
   },
   renderFoot() {
-    const price = model().price_per_second * form.duration, free = home.free.ready && home.free.left > 0 && form.duration <= home.free.seconds, short = price > home.balance && !free, full = home.active >= home.max_active, paused = home.user.status !== "active";
+    const price = model().price_per_second * form.duration, free = home.free.ready && home.free.left > 0 && form.duration <= home.free.seconds && !usedFiles().length, short = price > home.balance && !free, full = home.active >= home.max_active, paused = home.user.status !== "active";
     this.foot.replaceChildren(...[
       home.problem && !free ? el("p", { className: "notice" }, srv(home.problem)) : paused ? el("p", { className: "notice" }, tr`Tài khoản đang bị tạm dừng tạo video. ${srv(home.user.status_note)} Hãy liên hệ quản trị viên.`)
         : full ? el("p", { className: "notice" }, tr`Bạn đang có ${home.active} video chưa xong. Chờ một video xong rồi tạo tiếp nhé.`)
           : short ? el("p", { className: "notice" }, tr`Ví còn ${token(home.balance)}, thiếu ${token(price - home.balance)}.`) : null,
       short && !home.problem && !paused ? el("a", { className: "primary big", href: "#vi" }, tr("Nạp tiền")) : el("button", { type: "submit", className: "primary big", disabled: !!home.problem && !free || full || paused }, model().price_per_second && !free ? tr`Tạo video, ${token(price)}` : tr("Tạo video")),
-      home.free.left ? el("p", { className: "notice" }, !home.free.ready ? tr("Video miễn phí đang tạm nghỉ. Lượt của bạn vẫn còn, bạn quay lại sau nhé.") : free ? tr`Bạn có ${home.free.left} lượt miễn phí. Video này dùng được, kéo dài tới ${home.free.seconds} giây vẫn tính 1 lượt.` : tr`Bạn có ${home.free.left} lượt miễn phí cho video tới ${home.free.seconds} giây.`) : null,
+      home.free.left ? el("p", { className: "notice" }, !home.free.ready ? tr("Video miễn phí đang tạm nghỉ. Lượt của bạn vẫn còn, bạn quay lại sau nhé.") : free ? tr`Bạn có ${home.free.left} lượt miễn phí. Video này dùng được, kéo dài tới ${home.free.seconds} giây vẫn tính 1 lượt.` : usedFiles().length ? tr("Video miễn phí chỉ tạo từ mô tả, không dùng ảnh.") : tr`Bạn có ${home.free.left} lượt miễn phí cho video tới ${home.free.seconds} giây.`) : null,
       model().price_per_second ? el("p", { className: "hint" }, tr`Trong ví ${token(home.balance)}. `, el("span", { className: "safe" }, tr("Video hỏng không mất token."))) : null].filter(Boolean));
   },
   async add(files) {
@@ -147,10 +151,6 @@ const create = {
       try {
         const r = await api("/api/my/uploads", { method: "POST", body: f });
         form.files.push({ name: r.name, type: TYPES[r.name.split(".").pop()], label: f.name });
-        if (form.mode === "image_to_video" && !model().first_frame && usedFiles().length === 1) {  // mô hình này không tự lấy tỷ lệ của ảnh
-          const picture = await createImageBitmap(f).catch(() => null);
-          if (picture) { form.ratio = nearestRatio(picture.width, picture.height, RATIOS.map(([v]) => v)); picture.close(); }
-        }
       } catch (e) { this.error(`${f.name}: ${e.message}`); }
     }
     keep();
@@ -159,8 +159,8 @@ const create = {
   async submit() {
     this.error();
     if (!form.prompt.trim()) { this.error(tr("Hãy viết mô tả trước.")); this.prompt.focus(); return; }
-    if (form.mode === "image_to_video" && !names("image").length) { this.error(tr("Hãy chọn ít nhất một ảnh.")); return; }
-    if (form.mode === "reference_to_video" && !names("image").length && !names("video").length) { this.error(tr("Cần ít nhất một ảnh hoặc video mẫu.")); return; }
+    if (mode() === "image_to_video" && !names("image").length) { this.error(tr("Hãy chọn ít nhất một ảnh.")); return; }
+    if (mode() === "reference_to_video" && !names("image").length && !names("video").length) { this.error(tr("Cần ít nhất một ảnh hoặc video mẫu.")); return; }
     const go = this.foot.querySelector("button.primary");
     go.disabled = true;
     try {
@@ -170,7 +170,7 @@ const create = {
       const how = await confirmOrder(seen);
       if (how) {
         const free = how === "free";
-        const job = await api("/api/my/jobs", { json: { ...body, ...(free && body.ratio === "adaptive" ? { ratio: await pictureRatio(body.images[0]) } : {}), request_id: crypto.randomUUID(), free, confirmed_vnd: free ? 0 : seen.price } });
+        const job = await api("/api/my/jobs", { json: { ...body, request_id: crypto.randomUUID(), free, confirmed_vnd: free ? 0 : seen.price } });
         toast(tr`Đã nhận video ${job.code}.`);
         await refresh();
       }
@@ -193,22 +193,16 @@ function shape(ratio) {
   box.style.height = `${(15 * h) / Math.max(w, h)}px`;
   return box;
 }
-/** Video miễn phí không có tỷ lệ theo ảnh, nên lấy tỷ lệ gần với ảnh đầu tiên nhất. */
-async function pictureRatio(name) {
-  const picture = new Image();
-  picture.src = `/media/uploads/${name}`;
-  return await picture.decode().then(() => true, () => false) ? nearestRatio(picture.naturalWidth, picture.naturalHeight, RATIOS.map(([v]) => v)) : "9:16";
-}
 function confirmOrder(seen) {
   return new Promise((resolve) => {
     let how = null;
-    const free = seen.free.ready && seen.free.left > 0 && form.duration <= seen.free.seconds, pick = (v) => () => { how = v; box.close(); };
+    const free = seen.free.ready && seen.free.left > 0 && form.duration <= seen.free.seconds && !usedFiles().length, pick = (v) => () => { how = v; box.close(); };
     const row = (a, b) => el("div", { className: "between" }, el("span", {}, a), el("b", { className: "num" }, b));
     const enough = seen.balance >= seen.price;
-    const box = openDialog(tr("Tạo video này?"), el("p", { className: "two" }, form.prompt), el("p", { className: "hint" }, tr`${MODES[form.mode]}${manyPictures() ? tr` (${usedFiles().length} ảnh làm mẫu)` : ""}, ${form.duration} giây, ${!model().sound_choice ? tr("tiếng do máy tự chọn") : form.audio ? tr("có tiếng") : tr("không tiếng")}${form.subs ? tr(", có phụ đề") : tr(", không phụ đề")}`),
+    const box = openDialog(tr("Tạo video này?"), el("p", { className: "two" }, form.prompt), el("p", { className: "hint" }, tr`${MODES[mode()]}${manyPictures() ? tr` (${usedFiles().length} ảnh làm mẫu)` : ""}, ${form.duration} giây, ${!model().sound_choice ? tr("tiếng do máy tự chọn") : form.audio ? tr("có tiếng") : tr("không tiếng")}${form.subs ? tr(", có phụ đề") : tr(", không phụ đề")}`),
       seen.warnings.map((w) => el("p", { className: "notice" }, srv(w))), el("div", { className: "total" }, home.models.length > 1 || model().id !== "main" ? row(tr("Mô hình"), model().name) : "", row(tr("Giá"), token(seen.price)), row(tr("Còn lại trong ví"), enough ? token(seen.balance - seen.price) : tr("Không đủ"))),
       el("p", { className: "hint" }, free ? tr`Bạn còn ${seen.free.left} lượt miễn phí. Dùng lượt thì ví không bị trừ. Khi đã bắt đầu tạo thì không huỷ được.` : tr("Video lỗi thì token tự về ví. Khi đã bắt đầu tạo thì không huỷ được.")),
-      free && model().sound_choice ? el("p", { className: "hint" }, tr("Video miễn phí: thường chờ vài phút, tiếng do máy tự chọn, có ảnh thì mở đầu gần giống ảnh.")) : "",
+      free && model().sound_choice ? el("p", { className: "hint" }, tr("Video miễn phí: thường chờ vài phút, tiếng do máy tự chọn.")) : "",
       el("div", { className: "actions end" }, button(tr("Thôi"), () => box.close()), button(tr`Tạo video, ${token(seen.price)}`, pick("paid"), free ? "ghost" : "primary", { disabled: !enough || !!seen.problem }), free ? button(tr("Dùng 1 video Muse 2.0 miễn phí"), pick("free"), "primary") : null));
     box.addEventListener("close", () => resolve(how), { once: true });
   });
@@ -239,7 +233,7 @@ async function nextScene(j) {
   toast(tr("Đang lấy khung hình cuối…"));
   const r = await attempt(async () => api("/api/my/uploads", { method: "POST", body: await lastFrame(j.video_url) }));
   if (!r) return;
-  Object.assign(form, { model: j.model, mode: "image_to_video", prompt: "", ratio: RATIOS.some(([v]) => v === j.ratio) ? j.ratio : "adaptive", duration: j.duration, audio: j.audio, files: [{ name: r.name, type: "image", label: tr`Cảnh cuối của ${j.code}` }] });
+  Object.assign(form, { model: "main", mode: "image_to_video", prompt: "", ratio: RATIOS.some(([v]) => v === j.ratio) ? j.ratio : "adaptive", duration: j.duration, audio: j.audio, files: [{ name: r.name, type: "image", label: tr`Cảnh cuối của ${j.code}` }] });
   keep();
   if (page === create) { create.prompt.value = ""; create.set({}); create.prompt.focus(); window.scrollTo(0, 0); } else location.hash = "tao";
   toast(tr("Viết chuyện xảy ra tiếp theo rồi bấm Tạo video."));
@@ -252,7 +246,7 @@ async function change(j) {
   const r = await attempt(async () => { const file = await fetch(j.video_url); if (!file.ok) throw new Error(tr("Không đọc được video này.")); return api("/api/my/uploads", { method: "POST", body: await file.blob() }); });
   if (!r) return;
   const { subs, subText } = splitSubtitles(j.prompt);
-  Object.assign(form, { model: j.model, mode: "reference_to_video", prompt, subs: !!subs, subText: subText ?? form.subText, ratio: j.ratio, duration: j.duration, audio: j.audio, files: [{ name: r.name, type: "video", label: tr`Video ${j.code}` }] });
+  Object.assign(form, { model: "main", mode: "reference_to_video", prompt, subs: !!subs, subText: subText ?? form.subText, ratio: j.ratio, duration: j.duration, audio: j.audio, files: [{ name: r.name, type: "video", label: tr`Video ${j.code}` }] });
   showForm();
   toast(tr("Đã điền sẵn. Xem lại rồi bấm Tạo video."));
 }

@@ -14,7 +14,7 @@ const SCRIPTS = [
 export function modelPicker(models, now, price, set) {
   if (models.length < 2 && now.id === "main") return "";
   return el("div", { className: "field" }, el("span", { className: "label" }, tr("Mô hình")), choices(tr("Mô hình"), models.map((m) => [m.id, tr`${m.name}, ${price(m.price_per_second)}/giây`]), now.id, set),
-    el("p", { className: "hint" }, now.first_frame ? tr("Mở đầu được đúng bằng ảnh của bạn, chọn được có tiếng hay không.") : tr("Giá tiết kiệm, thường chờ vài phút. Có ảnh thì video mở đầu gần giống ảnh, tiếng do máy tự chọn.")));
+    el("p", { className: "hint" }, now.files ? tr("Thêm được ảnh người mẫu, ảnh sản phẩm và chọn được có tiếng hay không.") : tr("Giá tiết kiệm, thường chờ vài phút. Chỉ tạo từ mô tả, tiếng do máy tự chọn.")));
 }
 
 export function bulkPage({ main, home, refresh, isOpen, done }) {
@@ -23,26 +23,28 @@ export function bulkPage({ main, home, refresh, isOpen, done }) {
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(form)); } catch { /* chỉ mất bản nháp */ } };
   const money = (v) => tokens(v, home().token_vnd);  // giá và số dư, hiện bằng token
   const engine = () => home().models.find((m) => m.id === form.engine) || home().models[0];
+  /** Ảnh dùng được với mô hình đang chọn. */
+  const pics = () => engine().files ? form : { model: [], products: [] };
   const off = new Set();
   let ui = null, sending = false;
 
   /** Kịch bản viết lúc trang ở ngôn ngữ khác vẫn hiểu được. */
   const marks = (text) => text.replace(/\{(người mẫu|model|模特)\}/gi, MODEL).replace(/\{(sản phẩm|product|产品)\}/gi, PRODUCT);
   const scripts = () => marks(form.text).split(form.perLine ? /\n/ : /\n\s*\n/).map((t) => t.trim()).filter(Boolean);
-  const autoLead = () => form.model.length && form.products.length ? tr`Người mẫu trong ${MODEL} cầm và giới thiệu sản phẩm trong ${PRODUCT}. Giữ đúng hình dáng, màu sắc và nhãn của sản phẩm.`
-    : form.products.length ? tr`Quay sản phẩm trong ${PRODUCT}. Giữ đúng hình dáng, màu sắc và nhãn của sản phẩm.` : form.model.length ? tr`Nhân vật chính là người mẫu trong ${MODEL}.` : "";
+  const autoLead = () => pics().model.length && pics().products.length ? tr`Người mẫu trong ${MODEL} cầm và giới thiệu sản phẩm trong ${PRODUCT}. Giữ đúng hình dáng, màu sắc và nhãn của sản phẩm.`
+    : pics().products.length ? tr`Quay sản phẩm trong ${PRODUCT}. Giữ đúng hình dáng, màu sắc và nhãn của sản phẩm.` : pics().model.length ? tr`Nhân vật chính là người mẫu trong ${MODEL}.` : "";
   /** Ghép ảnh với kịch bản thành từng video. Mọi chữ được thêm vào đều hiện trong bản xem trước. */
   function plan() {
-    const groups = !form.products.length ? [[]] : form.together ? [form.products] : form.products.map((p) => [p]), texts = scripts();
+    const { model, products } = pics(), groups = !products.length ? [[]] : form.together ? [products] : products.map((p) => [p]), texts = scripts();
     if (!texts.length) return [];
     const pairs = form.pair ? Array.from({ length: Math.max(groups.length, texts.length) }, (_, i) => [groups[i % groups.length], texts[i % texts.length]]) : groups.flatMap((g) => texts.map((t) => [g, t]));
     const tag = (from, n) => Array.from({ length: n }, (_, i) => `@Image ${from + i + 1}`).join(", ");
     return pairs.map(([group, text], i) => {
-      const named = (text.includes(MODEL) || text.includes(PRODUCT)), people = named && !text.includes(MODEL) ? [] : form.model, files = [...people, ...group], lead = files.length && !named && !/@Image/i.test(text) ? marks(form.lead ?? autoLead()) : "";
+      const named = (text.includes(MODEL) || text.includes(PRODUCT)), people = named && !text.includes(MODEL) ? [] : model, files = [...people, ...group], lead = files.length && !named && !/@Image/i.test(text) ? marks(form.lead ?? autoLead()) : "";
       const prompt = [lead, text].filter(Boolean).join(" ").replaceAll(MODEL, tag(0, people.length)).replaceAll(PRODUCT, tag(people.length, group.length));
       let full = prompt, clash = "";
       try { full = withSubtitles(prompt, form); } catch (e) { clash = e.message; }
-      const lost = (!form.model.length && text.includes(MODEL)) || (!group.length && text.includes(PRODUCT));
+      const lost = (!model.length && text.includes(MODEL)) || (!group.length && text.includes(PRODUCT));
       return { key: `${i}|${group.map((f) => f.name)}|${text}`, files, text: prompt, prompt: full, lost, clash };
     });
   }
@@ -73,12 +75,13 @@ export function bulkPage({ main, home, refresh, isOpen, done }) {
 
   function draw() {
     const box = (checked, text, set) => { const i = el("input", { type: "checkbox", checked, onchange: () => { set(i.checked); keep(); draw(); } }); return el("label", { className: "check" }, i, el("span", {}, text)); };
-    ui.pictures.replaceChildren(el("h2", {}, tr("1. Ảnh")), el("div", { className: "two-drops" }, images("model", tr("Ảnh người mẫu"), tr("Dùng chung cho cả loạt, không bắt buộc")), images("products", tr("Ảnh sản phẩm"), tr("Chọn nhiều ảnh cùng lúc"))),
+    if (!engine().files) ui.pictures.replaceChildren(el("h2", {}, tr("1. Ảnh")), el("p", { className: "notice" }, tr("Mô hình đang chọn chỉ tạo từ mô tả. Muốn dùng ảnh người mẫu hay ảnh sản phẩm, hãy đổi mô hình ở mục 3.")));
+    else ui.pictures.replaceChildren(el("h2", {}, tr("1. Ảnh")), el("div", { className: "two-drops" }, images("model", tr("Ảnh người mẫu"), tr("Dùng chung cho cả loạt, không bắt buộc")), images("products", tr("Ảnh sản phẩm"), tr("Chọn nhiều ảnh cùng lúc"))),
       form.products.length > 1 ? choices(tr("Ảnh sản phẩm là"), [[false, tr("Mỗi ảnh một sản phẩm")], [true, tr("Các góc của cùng một sản phẩm")]], form.together, (v) => { form.together = v; keep(); draw(); }) : "");
     const lead = el("textarea", { rows: 2, maxLength: 500, value: form.lead ?? autoLead() });
     lead.oninput = () => { form.lead = lead.value; keep(); preview(); };
-    ui.extra.replaceChildren(form.model.length || form.products.length ? field(tr("Câu dẫn ghép vào đầu kịch bản chưa nhắc tới ảnh"), lead, tr`${MODEL} và ${PRODUCT} tự đổi thành đúng ảnh của từng video.`) : "",
-      form.products.length > 1 && !form.together ? el("div", { className: "field" }, el("span", { className: "label" }, tr("Cách ghép")), choices(tr("Cách ghép"), [[false, tr("Mỗi sản phẩm làm đủ mọi kịch bản")], [true, tr("Ghép lần lượt từng cặp")]], form.pair, (v) => { form.pair = v; keep(); draw(); })) : "");
+    ui.extra.replaceChildren(pics().model.length || pics().products.length ? field(tr("Câu dẫn ghép vào đầu kịch bản chưa nhắc tới ảnh"), lead, tr`${MODEL} và ${PRODUCT} tự đổi thành đúng ảnh của từng video.`) : "",
+      pics().products.length > 1 && !form.together ? el("div", { className: "field" }, el("span", { className: "label" }, tr("Cách ghép")), choices(tr("Cách ghép"), [[false, tr("Mỗi sản phẩm làm đủ mọi kịch bản")], [true, tr("Ghép lần lượt từng cặp")]], form.pair, (v) => { form.pair = v; keep(); draw(); })) : "");
     ui.look.replaceChildren(el("h2", {}, tr("3. Khung hình và độ dài")), modelPicker(home().models, engine(), money, (v) => { form.engine = v; keep(); draw(); }), choices(tr("Khung hình"), [["9:16", tr("Dọc 9:16")], ["16:9", tr("Ngang 16:9")], ["1:1", tr("Vuông 1:1")]], form.ratio, (v) => { form.ratio = v; keep(); draw(); }),
       choices(tr("Độ dài"), [4, 5, 8, 10, 15, 20, 30].map((n) => [n, tr`${n} giây`]), form.duration, (v) => { form.duration = Number(v); keep(); draw(); }), engine().sound_choice ? box(form.audio, tr("Có tiếng (giá như nhau)"), (v) => { form.audio = v; }) : "", subtitleField(form, () => { keep(); preview(); }));
     preview();

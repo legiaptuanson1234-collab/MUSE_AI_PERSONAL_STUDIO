@@ -36,6 +36,8 @@ GIFT_PAUSED = "Video miễn phí đang tạm nghỉ. Lượt của bạn vẫn c
 BUSY = "Hệ thống tạm thời chưa tạo được video. Quản trị viên đã được báo, và bạn chưa bị trừ token."
 # Mô hình khách thấy: mã -> (tên hiện cho khách, nguồn thật). Tên nguồn thật không bao giờ được gửi cho khách.
 MODELS = {"main": ("Muse 2.0 Plus", "argolink"), "lite": ("Muse 2.0 Flash", "apimax")}
+WORDS_ONLY = "Muse 2.0 Flash chỉ tạo từ mô tả. Muốn dùng ảnh người mẫu hay ảnh sản phẩm, hãy chọn Muse 2.0 Plus."  # chủ chốt ngày 31/12/2026
+GIFT_WORDS_ONLY = "Video miễn phí chỉ tạo từ mô tả, không dùng ảnh."
 GIFT_NAME = "Muse 2.0"  # video tặng chạy nguồn của Flash, nên chỉ ghi tên dòng, không ghi Plus
 SHOWN_AS = {source: kind for kind, (_, source) in MODELS.items()}
 MIN_TOPUP, MAX_TOPUP = 10_000, 50_000_000
@@ -324,7 +326,8 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         """Các mô hình khách chọn được. Không có cái nào sẵn sàng thì trả về cái đầu, kèm lý do."""
         settings = db.settings()
         found = [{"id": kind, "name": name, "price_per_second": settings[PRICE_KEY[kind]], "problem": not_ready(kind),
-                  "first_frame": kind == "main",  # mở đầu đúng bằng ảnh; Flash chỉ mở đầu gần giống
+                  "first_frame": kind == "main",
+                  "files": kind == "main",  # Flash chỉ tạo từ mô tả
                   "sound_choice": kind == "main"} for kind, (name, _) in MODELS.items() if kind == "main" or settings["lite_open"]]
         return [m for m in found if not m["problem"]] or found[:1]
 
@@ -430,6 +433,8 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
             raise AccountError("Không tìm thấy file đã tải lên. Hãy chọn lại.", 422)
         if body.mode == "text_to_video" and files or body.mode == "image_to_video" and (len(body.images) != 1 or len(files) != 1):
             raise AccountError("Số file không khớp với cách tạo đã chọn.", 422)
+        if (body.free or body.model == "lite") and (files or body.mode != "text_to_video"):
+            raise AccountError(GIFT_WORDS_ONLY if body.free else WORDS_ONLY, 422)
         with creating:
             limit = accounts.max_active(user["id"])
             if sum(j["user_id"] == user["id"] for j in db.active_jobs()) >= limit:
@@ -479,6 +484,8 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
             raise AccountError("Hãy xác nhận bạn có quyền dùng các ảnh này.", 422)
         if any(TYPES_IMAGE.search(name) is None or not (studio.paths.uploads / name).is_file() for name in files):
             raise AccountError("Không tìm thấy ảnh đã tải lên. Hãy chọn lại.", 422)
+        if body.model == "lite" and files:
+            raise AccountError(WORDS_ONLY, 422)
         total = each * len(ids)
         if total > body.confirmed_vnd:
             raise AccountError(f"Giá vừa đổi thành {total // config.TOKEN_VND:,} token. Hãy xem lại rồi tạo.".replace(",", "."), 409)

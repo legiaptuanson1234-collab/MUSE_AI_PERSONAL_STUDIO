@@ -21,6 +21,10 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
+## 31/12/2026: Flash và video tặng chỉ tạo từ mô tả
+- Chủ yêu cầu: ảnh người mẫu, ảnh sản phẩm chỉ có ở Muse 2.0 Plus. Flash và video tặng (cùng nguồn) chỉ nhận chữ, ở trang Tạo video, Hàng loạt và cả máy chủ. "Nối dài", dùng video làm mẫu chuyển sang Plus. Trang của chủ vẫn gửi được ảnh qua APIMax để thử.
+- Thay 2 bài kiểm thử cũ trong `test_apimax.py` (khách gửi ảnh qua Flash) vì luật đổi. Đủ bộ đạt (máy chủ giả), mở thử bằng Edge. Sao lưu `backups/before_flash_text`.
+
 ## 31/12/2026: kết quả thật, video APIMax có ảnh bị hỏng
 - Video 15 giây, 2 ảnh, nguồn APIMax: hỏng sau khoảng 25 phút, APIMax chỉ báo "The video generation task failed". Không bị trừ credit (đã đối chiếu số dư).
 - Bản mới (quá tải thì nằm chờ, lời nhắc dùng Plus) đã chạy trên máy chủ.

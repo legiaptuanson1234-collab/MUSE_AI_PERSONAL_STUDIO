@@ -57,3 +57,5 @@ Tạo hàng loạt trả tiền, ảnh người mẫu kèm ảnh sản phẩm, �
 - Tên bán (31/12/2026): Muse 2.0 Plus (ArgoLink), Muse 2.0 Flash (APIMax), video tặng ghi Muse 2.0.
 
 - Nhà cung cấp báo quá tải (429) thì video nằm chờ rồi gửi lại, không báo lỗi cho khách.
+
+- Khách: Plus nhận ảnh người mẫu, ảnh sản phẩm; Flash và video tặng chỉ tạo từ mô tả.
