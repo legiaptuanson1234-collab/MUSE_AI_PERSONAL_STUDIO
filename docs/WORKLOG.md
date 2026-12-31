@@ -4,6 +4,7 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 
 ## Đang chờ
 **Chờ chủ quyết**
+- Duyệt `docs/KE_HOACH_TOKEN.md` (token, nạp tự động, phân quyền). Chưa duyệt thì chưa sửa mã.
 - Cách thu tiền khách nước ngoài (thẻ, PayPal, Alipay, WeChat Pay...) và có hiện giá USD hay CNY không.
 - Sửa hai phụ đề sai trong video quán cà phê `C6F7659F`: cắt đoạn 15,5 tới 17,6 giây; đoạn 27 giây tới hết phải là "Tới lượt bạn. Bạn uống cà phê thế nào?". Lưu thành file mới, giữ bản gốc. Phần tiếng chưa ai kiểm tra.
 - Tự động nhận tiền qua SePay (đã tìm hiểu, chưa làm). Chủ tự đăng ký và tự dán khoá.
