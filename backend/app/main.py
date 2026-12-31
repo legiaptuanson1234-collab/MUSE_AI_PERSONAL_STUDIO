@@ -40,7 +40,7 @@ MEDIA_NAME = re.compile(r"[0-9a-f]{32}\.(png|jpg|webp|mp4|mov|wav|mp3)")
 REF_NAME = Annotated[str, Field(max_length=40)]
 DAYS, WHO = Annotated[int, Query(ge=1, le=366)], Literal["all", "customers", "mine"]  # bộ lọc của trang Thống kê
 JOB_ID = re.compile(r"[0-9a-f]{32}")
-CSP = ("default-src 'self'; img-src 'self' blob:; media-src 'self'; style-src 'self'; "
+CSP = ("default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; style-src 'self'; "
        "script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; "
        "form-action 'none'; frame-ancestors 'none'")
 

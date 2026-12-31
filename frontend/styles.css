@@ -313,3 +313,17 @@ input[type=range] { padding: 0; border: 0; background: none; accent-color: var(-
 .subs { display: grid; gap: 10px; border-left: 2px solid var(--accent); padding-left: 14px; } .subs[hidden] { display: none; }
 .lang-bar { display: flex; justify-content: flex-end; gap: 2px; padding: 12px 28px 0; } .lang-bar button { background: none; border: 1px solid transparent; border-radius: 9px; padding: 5px 10px; color: var(--muted); font-size: .87rem; white-space: nowrap; }
 .lang-bar button:hover { color: var(--text); } .lang-bar button[aria-pressed="true"] { color: var(--text); background: var(--raised); border-color: var(--line); } .auth .lang-bar { position: absolute; top: 0; right: 0; padding: 14px 16px 0; } @media (max-width: 860px) { .lang-bar { padding: 10px 16px 0; } }
+
+/* Quy trình: bảng kéo thả, khối nối dây. */
+.page-flow { max-width: none; padding: 16px; display: flex; flex-direction: column; gap: 10px; height: 100dvh; min-height: 520px; }
+.fl-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .fl-bar button { padding: 7px 12px; } .fl-gap { flex: 1; }
+.fl-board { position: relative; flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--well) radial-gradient(var(--line) 1.5px, transparent 1.5px); cursor: grab; touch-action: none; } .fl-board:active { cursor: grabbing; }
+.fl-world { position: absolute; inset: 0 auto auto 0; width: 1px; height: 1px; transform-origin: 0 0; }
+.fl-wires { position: absolute; inset: 0 auto auto 0; width: 1px; height: 1px; overflow: visible; } .fl-wires path { fill: none; }
+.fl-node { --wire: #8b93b8; } .fl-node.t-character, .fl-wire.t-character { --wire: #ffb066; } .fl-node.t-image, .fl-wire.t-image { --wire: #e88bb8; } .fl-node.t-clip, .fl-wire.t-clip { --wire: #5cc8d6; } .fl-node.t-text, .fl-wire.t-text { --wire: #a99bf0; } .fl-node.t-video, .fl-wire.t-video { --wire: #63cf96; }
+.fl-wire { stroke: var(--wire); stroke-width: 3; pointer-events: none; } .fl-hit { stroke: transparent; stroke-width: 16; pointer-events: stroke; cursor: pointer; } .fl-hit:hover + .fl-wire { stroke-width: 5; stroke-dasharray: 8 6; }
+.fl-node { position: absolute; width: 300px; background: var(--panel); border: 1px solid var(--line-strong); border-top: 3px solid var(--wire); border-radius: 12px; box-shadow: var(--shadow); cursor: default; } .fl-node.armed { outline: 2px solid var(--wire); }
+.fl-node > header { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--line); cursor: move; user-select: none; touch-action: none; }
+.fl-body, .fl-result { display: flex; flex-direction: column; gap: 10px; } .fl-body { padding: 12px 14px; } .fl-body textarea { min-height: 0; } .fl-body video { width: 100%; max-height: 320px; background: #000; border-radius: 8px; } .fl-body .drop img { max-width: 100%; max-height: 180px; border-radius: 8px; }
+.fl-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .fl-order { margin: 0; padding: 0; list-style: none; }
+.fl-port { position: absolute; top: 60px; width: 22px; height: 22px; min-height: 0; padding: 0; border-radius: 50%; background: var(--panel); border: 5px solid var(--wire); cursor: crosshair; touch-action: none; } .fl-port.out { right: -11px; } .fl-port.in { left: -11px; border-color: var(--line-strong); } .fl-port:hover { filter: brightness(1.3); }

@@ -21,6 +21,15 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
+## 01/01/2027: trang "Quy trình" kéo thả cho chủ (bản thử)
+
+- Mục riêng trên menu của chủ, file `frontend/flow.js`: bảng kéo thả kiểu ComfyUI. Khối: Nhân vật, Ảnh khác, Video mẫu, Bối cảnh, Tạo video, Ghép video. Bảng được lưu trong trình duyệt, chưa lưu ở máy chủ.
+- Mục đích: giữ cùng một nhân vật qua nhiều cảnh. Ảnh và đặc điểm nhân vật đi vào từng cảnh đã nối; nối cảnh trước sang cảnh sau thì lấy khung hình cuối làm ảnh mẫu.
+- Mỗi khối "Tạo video" chọn model riêng và gửi từng video một qua `POST /api/jobs`, sau hộp xác nhận giá. Không có nút chạy trả tiền cả bảng (đúng luật tạo hàng loạt).
+- Mã chống trùng giữ tới khi máy chủ nhận. CSP thêm `blob:` cho video, để xem video ghép ngay tại chỗ.
+- Kiểm tra (máy chủ giả): thao tác chuột thật trên Edge gồm kéo khối, nối, gỡ dây, chặn vòng lặp và nối sai loại, tạo hai cảnh bằng hai model, ghép, tải lại trang. Toàn bộ kiểm thử đạt, riêng `test_network_down_and_model_missing` trượt một lần khi chạy song song (chờ 2,1 giây sát mức giãn 2 giây), chạy lại cả file đạt 85/85.
+- Chưa thử bằng video thật: chưa biết model giữ mặt giống tới đâu giữa các cảnh. Chờ chủ thử.
+
 ## 31/12/2026: bỏ tab "Theo video", "Dùng mẫu này" mở đúng chức năng
 
 - Chủ yêu cầu bỏ tab "Theo video" (và prompt mẫu trong đó). Trang khách còn ba cách: Viết mô tả, Từ ảnh, Theo mẫu. Bản trước khi bỏ ở `backups/before_drop_copy/`.
