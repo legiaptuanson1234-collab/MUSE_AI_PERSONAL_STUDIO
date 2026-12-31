@@ -29,6 +29,9 @@ REJECTED = {400, 401, 402, 403, 404, 405, 413, 415, 422, 429}
 RESEND_WINDOW = 30 * 60  # quá mức này thì không tự gửi lại nữa, vì tài liệu không nói Idempotency-Key được nhớ bao lâu
 RESEND_WAIT = (5, 15, 30, 60, 120, 300)
 MAX_DOWNLOADS = 8
+BUSY_WAIT = (30, 60, 120, 300)  # nhà cung cấp báo quá tải: nghỉ chừng này giây rồi gửi tiếp
+BUSY_GROW = 15 * 60  # yên được chừng này thì thử gửi thêm một video cùng lúc
+BUSY_LIMIT = 6 * 3600  # một video bị từ chối suốt chừng này thì thôi chờ, hoàn tiền
 SETTLE_WAIT = (0, 5, 10, 20, 40, 60)
 KEEP_DAYS = 7
 
@@ -45,6 +48,9 @@ class CloudRunner:
         self._tries: dict[str, int] = {}
         self._wake, self._stop = threading.Event(), threading.Event()
         self._thread: threading.Thread | None = None
+        # Nhà cung cấp không nói mức nhận cùng lúc, nên học từ những lần bị từ chối. Mở lại Studio thì học lại.
+        self._cap: int | None = None
+        self._hold, self._rejected_at, self._rejects = 0.0, 0.0, 0
 
     # --- Quy tắc trước khi nhận tác vụ -----------------------------------------------------------
 
@@ -54,6 +60,15 @@ class CloudRunner:
     def lanes(self) -> int:
         """Số video được chạy cùng lúc. Chưa có tài khoản khách thì luôn là một."""
         return self.db.settings()["parallel_videos"] if self.db.accounts_on else 1
+
+    def room(self) -> int:
+        """Số video gửi cùng lúc ngay lúc này: theo số chủ đặt, thấp hơn nếu nhà cung cấp vừa báo quá tải."""
+        lanes = self.lanes()
+        if self._cap is not None and time.time() - self._rejected_at > BUSY_GROW * self.time_scale:
+            self._cap, self._rejected_at = self._cap + 1, time.time()
+        if self._cap is not None and self._cap >= lanes:
+            self._cap = None
+        return self._cap or lanes
 
     def queue(self) -> list[dict]:
         """Video đã gửi đứng trước. Phần còn lại chia lượt giữa các khách, để một loạt lớn không chặn người chỉ tạo một video."""
@@ -139,7 +154,7 @@ class CloudRunner:
 
     def _line_busy(self) -> bool:
         """Hết chỗ: tính cả video còn đang đối chiếu tiền, vì hai video chồng nhau thì không đối chiếu riêng được."""
-        return self.lanes() <= sum(bool(j["submitted_at"] if j["status"] in ACTIVE else (j["cloud"].get("charge") or {}).get("state") == "pending")
+        return self.room() <= sum(bool(j["submitted_at"] if j["status"] in ACTIVE else (j["cloud"].get("charge") or {}).get("state") == "pending")
                    for j in self.db.provider_jobs(self.id))
 
     def _overlapped(self, job: dict) -> bool:
@@ -154,7 +169,7 @@ class CloudRunner:
             if self._stop.is_set():
                 return False
             if not job["submitted_at"]:
-                if not paused and not (self.db.accounts_on and self._line_busy()):
+                if not paused and time.time() >= self._hold and not (self.db.accounts_on and self._line_busy()):
                     self._guard(job, self._submit)
             elif not job["provider_job_id"]:
                 if self._is_due(job):
@@ -199,6 +214,25 @@ class CloudRunner:
 
     # --- Gửi -------------------------------------------------------------------------------------------
 
+    @staticmethod
+    def _too_busy(exc: BaseException | None) -> bool:
+        """429 vì gửi nhiều quá. Hết hạn mức (quota) cũng là 429 nhưng chờ không giải quyết được."""
+        return isinstance(exc, ApiError) and exc.status == 429 and "quota" not in str(exc.code).lower()
+
+    def _queue_again(self, job: dict) -> None:
+        """Nhà cung cấp từ chối rõ ràng nên chưa có video nào và chưa mất tiền: xếp lại hàng, không báo lỗi cho khách."""
+        now = time.time()
+        since = job["cloud"].get("busy_since") or now
+        if now - since > BUSY_LIMIT * self.time_scale:
+            self._end(job, "failed", f"{self.name} báo quá tải suốt nhiều giờ nên Studio ngừng chờ. Chưa mất tiền.", "none", submitted_at=None)
+            return
+        self._rejects += 1
+        self._cap = max(1, sum(bool(j["provider_job_id"]) for j in self.jobs() if j["id"] != job["id"]))
+        self._rejected_at, self._hold = now, now + BUSY_WAIT[min(self._rejects, len(BUSY_WAIT)) - 1] * self.time_scale
+        log.warning(f"{self.name} báo quá tải, gửi tối đa %s video cùng lúc và xếp lại video %s", self._cap, job["id"])
+        self._save(job, status="waiting", submitted_at=None, stage=f"{self.name} đang bận, chờ tới lượt", stage_key=None, progress=0,
+                   busy_since=since, charge={"state": "none"})
+
     def _submit(self, job: dict) -> None:
         p, request = self.provider, self.studio._request(job)
         self._save(job, status="processing", stage="Đang kiểm tra giá và số dư", stage_key="submitting", progress=None)
@@ -217,7 +251,10 @@ class CloudRunner:
             message = str(exc) if isinstance(exc, ProviderError) else f"Chưa gửi được file tham chiếu, chưa mất tiền. {self.provider.explain(exc)[1]}"
             with self.studio._step_lock:
                 if self.db.get_job(job["id"])["status"] in ACTIVE:
-                    self._end(job, "failed", message, "none")
+                    if self._too_busy(exc) or self._too_busy(exc.__context__):  # 429 lúc hỏi giá, số dư hay tải ảnh lên
+                        self._queue_again(job)
+                    else:
+                        self._end(job, "failed", message, "none")
             return
         with self.studio._step_lock:  # từ đây không huỷ được nữa
             now = self.db.get_job(job["id"])
@@ -258,6 +295,9 @@ class CloudRunner:
             return
         except ApiError as exc:
             self.provider.note_problem(exc) if exc.status in (401, 403) else None
+            if first and self._too_busy(exc):
+                self._queue_again(job)
+                return
             if first and exc.status in REJECTED:
                 self._save(job, trace_id=exc.trace_id, remote_error=exc.code)
                 self._end(job, "failed", f"{self.provider.explain(exc)[1]} {self.name} không nhận yêu cầu nên không tính tiền.", "none")
@@ -271,6 +311,7 @@ class CloudRunner:
         if not isinstance(request_id, str) or not REQUEST_ID.fullmatch(request_id):
             self._uncertain(job, f"{self.name} trả lời nhưng không kèm request_id.")
             return
+        self._rejects = 0
         self._save(job, provider_job_id=request_id, trace_id=trace, uncertain=None, charge={"state": "held"}, accepted_at=time.time(),
                    stage=f"{self.name} đã nhận, đang chờ", stage_key="pending")
         self._read_held(job)

@@ -55,3 +55,5 @@ Tạo hàng loạt trả tiền, ảnh người mẫu kèm ảnh sản phẩm, �
 - Số video cùng lúc (31/12/2026): 5 mỗi nguồn; mỗi khách 5, tăng 8 và 10 theo tổng tiền đã nạp (`active_tiers`). Chưa thử song song thật.
 
 - Tên bán (31/12/2026): Muse 2.0 Plus (ArgoLink), Muse 2.0 Flash (APIMax), video tặng ghi Muse 2.0.
+
+- Nhà cung cấp báo quá tải (429) thì video nằm chờ rồi gửi lại, không báo lỗi cho khách.

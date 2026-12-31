@@ -21,6 +21,13 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
+## 31/12/2026: nhà cung cấp quá tải thì video nằm chờ
+**Đã làm** (chủ duyệt), trong `cloud.py`
+- 429 vì quá tải (lúc gửi, hỏi giá, số dư hay tải ảnh): video quay lại hàng chờ, không báo lỗi. Nghỉ 30 tới 300 giây, gửi ít đi cho vừa mức của họ; yên 15 phút thì thử tăng lại 1.
+- 429 vì hết hạn mức (quota) vẫn báo lỗi ngay như cũ. Bị từ chối suốt 6 giờ thì huỷ và hoàn token.
+
+**Kiểm tra** (máy chủ giả): thêm `tests/test_busy_supplier.py`. Đủ bộ: trượt bài chập chờn đã biết và 1 bài mới do đọc trạng thái trúng lúc gửi lại, đã sửa bài mới. Chưa gặp 429 thật. Sao lưu `backups/before_busy_queue`.
+
 ## 31/12/2026: đổi tên hai mô hình
 - Khách thấy: nguồn ArgoLink là **Muse 2.0 Plus**, nguồn APIMax là **Muse 2.0 Flash** (chủ yêu cầu). Các mục cũ ghi "Muse 2" và "Muse 1.5" là hai tên này.
 - Video tặng ghi **Muse 2.0** (không ghi Plus, vì chạy nguồn của Flash).
