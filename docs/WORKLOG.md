@@ -21,6 +21,14 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
+## 31/12/2026: bỏ tab "Theo video", "Dùng mẫu này" mở đúng chức năng
+
+- Chủ yêu cầu bỏ tab "Theo video" (và prompt mẫu trong đó). Trang khách còn ba cách: Viết mô tả, Từ ảnh, Theo mẫu. Bản trước khi bỏ ở `backups/before_drop_copy/`.
+- "Dùng mẫu này": prompt có `@image1` hoặc `@video1` mở "Theo mẫu" (Plus), còn lại mở "Viết mô tả"; phụ đề trong prompt được đưa về ô phụ đề.
+- Chuyển sang "Theo mẫu": khi có video mẫu thì hỏi lại độ dài và bắt tick cam kết quyền dùng hình; thiếu ảnh hoặc video mà prompt nhắc tới thì không cho tạo.
+- Hai mẫu đổi tên thành "Theo mẫu: selfie ở quán", "Theo mẫu: tập gym".
+- Kiểm tra: toàn bộ kiểm thử đạt (máy chủ giả); bấm thử trên Edge từ mẫu tới lúc đặt video. Đã triển khai lên Docker.
+
 ## 31/12/2026: sửa khung video mẫu, bỏ mẫu làm bằng Wan
 
 - Video dọc ở "Video mẫu" bị cắt nửa dưới và mất thanh điều khiển. Sửa CSS để video nằm gọn trong khung; khung ở trang khách cao hơn (4:5) để video dọc đỡ nhỏ. Bấm phát, bật tắt tiếng ngay tại chỗ.

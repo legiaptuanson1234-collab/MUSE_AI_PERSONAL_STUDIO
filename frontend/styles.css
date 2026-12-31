@@ -226,7 +226,6 @@ dialog::backdrop { background: rgb(6 8 24 / .62); }
 /* Muse Video 2 */
 .switch[aria-checked=true] { background: var(--accent); border-color: var(--accent); } .switch[aria-checked=true] i { margin-left: 20px; background: var(--accent-ink); }
 .tabs.three { grid-template-columns: repeat(3, 1fr); } .tabs.three button { padding-inline: 4px; font-size: .92rem; }
-.tabs.four { grid-template-columns: repeat(4, 1fr); } .tabs.four button { padding-inline: 4px; font-size: .92rem; } @media (max-width: 520px) { .tabs.four { grid-template-columns: 1fr 1fr; } }
 .key-form { display: flex; flex-direction: column; gap: 12px; } .total { border-block: 1px solid var(--line); padding: 10px 0; font-weight: 600; } .total .hint { font-weight: 400; }
 input[type=range] { padding: 0; border: 0; background: none; accent-color: var(--accent); height: 26px; }
 .file-kind { width: 76px; height: 54px; display: grid; place-items: center; border-radius: 7px; background: var(--raised); font-size: .85rem; font-weight: 600; }
