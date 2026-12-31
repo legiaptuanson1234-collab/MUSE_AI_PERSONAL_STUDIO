@@ -1,5 +1,5 @@
 // Khung ứng dụng: thanh bên, chuyển trang và vòng cập nhật chung.
-import { api, attempt, confirmBox, el, icon, isActive, leaveDemo, provider, providerTag, state, masked } from "./ui.js";
+import { api, attempt, confirmBox, el, icon, isActive, leaveDemo, provider, providerTag, state, masked, tell } from "./ui.js";
 import * as costs from "./costs.js";
 import * as create from "./create.js";
 import * as dashboard from "./dashboard.js";
@@ -85,6 +85,16 @@ async function route() {
   refresh();
 }
 
+let running = null;
+/** Báo khi video của chủ rời hàng đợi. Video của khách thì khách tự được báo. */
+async function announce() {
+  const now = new Map(state.queue.jobs.filter((j) => isActive(j) && !j.user_name).map((j) => [j.id, j.code])), gone = [...(running || [])].filter(([id]) => !now.has(id));
+  running = now;
+  const done = (await Promise.all(gone.map(([id]) => api(`/api/jobs/${id}`).catch(() => null)))).filter((j) => j && ["completed", "failed"].includes(j.status));
+  if (done.length === 1) tell(done[0].status === "completed" ? `Video ${done[0].code} đã xong.` : `Video ${done[0].code} bị lỗi.`, done[0].status === "failed");
+  else if (done.length) { const bad = done.filter((j) => j.status === "failed").length; tell(`${done.length - bad} video đã xong${bad ? `, ${bad} video bị lỗi` : ""}.`, bad === done.length); }
+}
+
 /** Lấy hàng đợi rồi báo cho trang đang mở. changed = có tác vụ mới, đổi trạng thái hoặc vừa xong. */
 export async function refresh() {
   clearTimeout(timer);
@@ -94,6 +104,7 @@ export async function refresh() {
     const now = JSON.stringify([state.queue.paused, state.queue.note, state.queue.jobs.map((j) => [j.id, j.status])]);
     const changed = signature !== null && now !== signature;
     signature = now;
+    await announce();
     badge("queue", state.queue.jobs.length);
     await countTodo();
     await page?.update?.(changed);

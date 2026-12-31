@@ -9,6 +9,7 @@ from pathlib import Path
 from . import config
 
 SCRIPT = config.ROOT / "backend" / "media_worker" / "inspect_video.py"
+JOIN = config.ROOT / "backend" / "media_worker" / "join_video.py"
 SILENT_DB = -60.0  # đỉnh âm lượng dưới mức này thì tai không nghe thấy
 
 
@@ -36,6 +37,21 @@ def inspect(path: Path, thumbnail: Path | None = None, python: Path = config.WAN
     if not found["video"] or not found["video"]["frames"]:
         raise BadVideo("File tải về không có hình.")
     return {"decoded": True, "note": "", **found}
+
+
+def join(sources: list[Path], target: Path, python: Path | None = None) -> None:
+    """Ghép các MP4 theo thứ tự thành một file mới. File gốc giữ nguyên."""
+    python = python or config.WAN_PYTHON
+    if not python.is_file():
+        raise BadVideo("Máy này không có PyAV nên chưa ghép được video.")
+    try:
+        run = subprocess.run([str(python), "-I", str(JOIN), str(target), *map(str, sources)], capture_output=True, timeout=600, stdin=subprocess.DEVNULL,
+                             creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise BadVideo(f"Chưa ghép được video ({type(exc).__name__}).") from exc
+    if run.returncode:
+        problem = run.stderr.decode("utf-8", "replace").strip().splitlines()
+        raise BadVideo(f"Không ghép được video: {problem[-1][:200] if problem else 'không rõ lý do'}")
 
 
 def structure(path: Path) -> dict:

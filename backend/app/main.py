@@ -15,6 +15,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import config, content_rules, gpu, netguard, portal, reasons, system
@@ -162,6 +163,16 @@ def neutral(value):
     if isinstance(value, dict):
         return {k: neutral(v) for k, v in value.items()}
     return [neutral(v) for v in value] if isinstance(value, list) else value
+
+
+class JoinIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ids: Annotated[list[Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]], Field(min_length=2, max_length=config.MAX_JOIN)]
+
+
+def joined(path) -> FileResponse:
+    """Gửi video đã ghép rồi xoá file tạm."""
+    return FileResponse(path, media_type="video/mp4", filename="video-ghep.mp4", background=BackgroundTask(path.unlink, missing_ok=True))
 
 
 def public_job(job: dict) -> dict:
@@ -408,6 +419,13 @@ def create_app(paths: config.Paths | None = None, providers: dict | None = None)
             oldest=sort == "oldest", deleted=deleted, limit=limit, offset=offset)
         return {"items": [show(j) for j in items], "total": total}
 
+    @app.post("/api/library/join")
+    def join_videos(body: JoinIn):
+        jobs = [studio.db.get_job(i) for i in body.ids]
+        if None in jobs:
+            raise HTTPException(404, "Không tìm thấy video.")
+        return joined(studio.join_videos(jobs))
+
     @app.post("/api/library/delete")
     def delete_videos(body: IdsIn):
         return studio.delete_jobs(body.ids)
@@ -606,7 +624,7 @@ def create_app(paths: config.Paths | None = None, providers: dict | None = None)
             raise HTTPException(404, "Không tìm thấy file.")
         return FileResponse(path)
 
-    app.state.neutral = neutral
+    app.state.neutral, app.state.joined = neutral, joined
     portal.install(app, studio, upload_reference, argolink)
     app.mount("/", StaticFiles(directory=config.FRONTEND_DIR, html=True), name="frontend")
     return app

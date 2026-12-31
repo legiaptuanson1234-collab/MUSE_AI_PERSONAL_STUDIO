@@ -1,9 +1,8 @@
 // Trang tạo hàng loạt: ảnh người mẫu, ảnh sản phẩm, nhiều kịch bản. Xem đủ từng video và tổng tiền rồi mới tạo.
 import { srv, tr } from "./lang.js";
-import { api, button, choices, count, el, field, head, icon, openDialog, subtitleField, toast, withSubtitles } from "./ui.js";
+import { api, button, choices, count, el, field, head, icon, openDialog, subtitleField, toast, tokens, withSubtitles } from "./ui.js";
 
 const KEY = "bulk-form", MODEL = tr("{người mẫu}"), PRODUCT = tr("{sản phẩm}");
-const money = (v) => `${count(v)}₫`;
 const SCRIPTS = [
   [tr("Cầm giới thiệu"), tr`Người mẫu trong ${MODEL} đứng trong phòng sáng, cầm sản phẩm trong ${PRODUCT} ngang ngực, xoay nhẹ cho thấy mặt trước rồi mỉm cười nhìn máy quay. Máy quay tiến chậm lại gần. Âm thanh: phòng yên tĩnh, tiếng động nhẹ.`],
   [tr("Mở hộp"), tr`Cận cảnh hai bàn tay mở một chiếc hộp trên bàn gỗ, nhấc sản phẩm trong ${PRODUCT} ra và đặt đứng giữa khung hình. Ánh sáng cửa sổ dịu. Máy quay nhìn từ trên xuống. Âm thanh: tiếng mở hộp giấy.`],
@@ -15,6 +14,7 @@ export function bulkPage({ main, home, refresh, isOpen, done }) {
   let form = { model: [], products: [], text: "", perLine: false, together: false, pair: false, lead: null, ratio: "9:16", duration: 5, audio: true, subs: false, subText: null };
   try { form = { ...form, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* dùng mặc định */ }
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(form)); } catch { /* chỉ mất bản nháp */ } };
+  const money = (v) => tokens(v, home().token_vnd);  // giá và số dư, hiện bằng token
   const off = new Set();
   let ui = null, sending = false;
 
@@ -48,6 +48,7 @@ export function bulkPage({ main, home, refresh, isOpen, done }) {
       toast(tr`Đang tải lên ${f.name}…`);
       try { form[kind].push({ name: (await api("/api/my/uploads", { method: "POST", body: f })).name, label: f.name }); } catch (e) { toast(`${f.name}: ${e.message}`, true); }
     }
+    if (form.lead === "") form.lead = null;  // đổi ảnh thì gợi ý lại câu dẫn
     keep();
     if (isOpen()) draw();
   }
@@ -112,6 +113,8 @@ export function bulkPage({ main, home, refresh, isOpen, done }) {
   }
 
   return {
+    /** Điền sẵn từ nơi khác, ví dụ Tạo biến thể. Không tạo gì. */
+    fill(change) { Object.assign(form, change); off.clear(); keep(); },
     async open() {
       const text = el("textarea", { id: "scripts", rows: 9, value: form.text, placeholder: tr("Dán các kịch bản vào đây, cách nhau một dòng trống.\n\nCô gái cầm chai sữa rửa mặt, mỉm cười…\n\nCận cảnh bọt mịn trên tay…") });
       text.oninput = () => { form.text = text.value; keep(); preview(); };

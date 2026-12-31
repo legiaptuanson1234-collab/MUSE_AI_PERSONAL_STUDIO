@@ -34,6 +34,8 @@ MAX_IMAGES = 10
 MAX_BATCH = 50  # số tác vụ thêm vào hàng đợi trong một lần
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_BULK = 30  # số video chưa xong của một khách khi tạo hàng loạt
+MAX_JOIN, MAX_JOIN_SECONDS = 10, 180  # số đoạn và tổng số giây khi ghép video
+TOKEN_VND = 50  # 1 token = 50₫. Sổ cái ghi bằng đồng, token chỉ để hiển thị: đổi số này là đổi số token khách đang thấy trong ví
 MAX_REF_IMAGES = 20  # chỉ ArgoLink; các nhà cung cấp khác vẫn theo max_images của mình
 
 # Wan 2.2 chạy local. Studio chỉ đọc các thư mục này, không tải và không ghi vào đó.

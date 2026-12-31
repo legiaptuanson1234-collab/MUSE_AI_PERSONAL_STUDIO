@@ -93,6 +93,10 @@ class BulkIn(Strict):
     has_rights: bool = False  # có quyền dùng ảnh, và người trong ảnh đồng ý
 
 
+class JoinIn(Strict):
+    ids: Annotated[list[Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]], Field(min_length=2, max_length=config.MAX_JOIN)]
+
+
 class TopupIn(Strict):
     amount: Annotated[int, Field(ge=MIN_TOPUP, le=MAX_TOPUP)]
 
@@ -132,6 +136,7 @@ class ShopIn(Strict):
     bonus_tiers: Annotated[list[Tier], Field(max_length=5)] | None = None
     free_every_vnd: Annotated[int, Field(ge=0, le=MAX_TOPUP)] | None = None
     free_min_topup: Annotated[int, Field(ge=MIN_TOPUP, le=MAX_TOPUP)] | None = None
+    min_margin_percent: Annotated[int, Field(ge=0, le=80)] | None = None
     one_per_ip: bool | None = None
     free_seconds: Annotated[int, Field(ge=4, le=10)] | None = None
     signup_open: bool | None = None
@@ -277,7 +282,21 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
             return "Quản trị viên chưa đặt giá, nên chưa tạo được video."
         if studio.manager.blockers(argolink) or settings["argolink_test_mode"]:
             return "Hệ thống đang bảo trì, chưa tạo được video. Bạn quay lại sau nhé."
+        if (base := cost_per_second(settings)) and base >= settings["price_vnd_per_second"]:  # giá gốc vừa tăng: thà ngừng còn hơn bán lỗ
+            return "Hệ thống đang bảo trì, chưa tạo được video. Bạn quay lại sau nhé."
         return None
+
+    def cost_per_second(settings: dict) -> float | None:
+        return argolink.price.usd_per_second * settings["usd_vnd"] if argolink.price else None
+
+    def worst_margin(settings: dict) -> float | None:
+        """Phần trăm lãi thấp nhất: khách nạp ở mức thưởng cao nhất, rồi dùng hết cả thưởng lẫn lượt miễn phí."""
+        base, sale = cost_per_second(settings), settings["price_vnd_per_second"]
+        if not base or not sale:
+            return None
+        bonus = max((t["percent"] for t in settings["bonus_tiers"]), default=0)
+        gift = settings["free_seconds"] / settings["free_every_vnd"] if settings["free_every_vnd"] else 0
+        return 100 * (1 - base * (1 / sale + gift) * (1 + bonus / 100))
 
     def view(job: dict, line: list[str] | None = None) -> dict:
         money, why = accounts.job_money(job["id"]), reasons.of(job)
@@ -327,7 +346,8 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         problem = not_ready()
         return {"user": user, "balance": accounts.balance(user["id"]), "price_per_second": settings["price_vnd_per_second"], "problem": problem,
                 "active": len(active), "max_active": settings["max_active_per_user"], "max_bulk": config.MAX_BULK, "parallel": settings["parallel_videos"], "studio_name": settings["studio_name"], "contact": settings["contact"],
-                "max_prompt_chars": config.MAX_PROMPT_CHARS, "min_topup": MIN_TOPUP, "bonus_tiers": settings["bonus_tiers"], "free": accounts.free(user["id"]),
+                "max_prompt_chars": config.MAX_PROMPT_CHARS, "min_topup": MIN_TOPUP, "bonus_tiers": settings["bonus_tiers"], "free": accounts.free(user["id"]), "token_vnd": config.TOKEN_VND,
+                "max_join": config.MAX_JOIN, "max_join_seconds": config.MAX_JOIN_SECONDS, "finished": [{**j, "code": job_code(j["id"])} for j in db.just_finished(user["id"])],
                 "bank": {k: settings[f"bank_{k}"] for k in ("name", "account", "holder")} | {"qr_url": "/api/my/qr" if settings["has_qr"] else None}}
 
     @my.get("/qr")
@@ -364,7 +384,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
             raise AccountError(problem, 503)
         blocked(user, body.prompt)
         if cost_vnd > body.confirmed_vnd:
-            raise AccountError(f"Giá vừa đổi thành {cost_vnd:,}₫. Hãy xem lại rồi tạo.".replace(",", "."), 409)
+            raise AccountError(f"Giá vừa đổi thành {cost_vnd // config.TOKEN_VND:,} token. Hãy xem lại rồi tạo.".replace(",", "."), 409)
         files = [*body.images, *body.ref_videos, *body.ref_audios]
         if any(not (studio.paths.uploads / n).is_file() for n in files):
             raise AccountError("Không tìm thấy file đã tải lên. Hãy chọn lại.", 422)
@@ -420,7 +440,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
             raise AccountError("Không tìm thấy ảnh đã tải lên. Hãy chọn lại.", 422)
         total = each * len(ids)
         if total > body.confirmed_vnd:
-            raise AccountError(f"Giá vừa đổi thành {total:,}₫. Hãy xem lại rồi tạo.".replace(",", "."), 409)
+            raise AccountError(f"Giá vừa đổi thành {total // config.TOKEN_VND:,} token. Hãy xem lại rồi tạo.".replace(",", "."), 409)
         with creating:
             room = config.MAX_BULK - sum(j["user_id"] == user["id"] for j in db.active_jobs())
             if len(ids) > room:
@@ -475,6 +495,16 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         if result["skipped"]:
             raise AccountError(result["skipped"][0]["reason"], 409)
         return {"done": True}
+
+    @my.post("/join")
+    def join(request: Request, body: JoinIn):
+        """Ghép các video của chính khách thành một file để tải về. Không trừ token."""
+        jobs = [mine(request, i) for i in body.ids]
+        accounts.throttle(("join", me(request)["id"]), 20, 3600)
+        try:
+            return app.state.joined(studio.join_videos(jobs))
+        except ProviderError as exc:
+            raise AccountError(str(exc), 409) from None
 
     def bank_ready(settings: dict) -> bool:
         return settings["bank_bin"] in vietqr.BANKS and bool(vietqr.ACCOUNT.fullmatch(vietqr.clean_account(settings["bank_account"])))
@@ -655,7 +685,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         base, sale = current.usd_per_second * settings["usd_vnd"] if current else None, settings["price_vnd_per_second"]
         # Tiền thật đã nhận, trừ giá gốc đã trả, trừ giá gốc sẽ phải trả khi khách tiêu hết ví (kể cả tiền thưởng).
         profit = paid - cost * settings["usd_vnd"] - owed / sale * base if base and sale else None
-        return {**{k: settings[k] for k in ShopIn.model_fields}, "has_qr": settings["has_qr"], "problem": not_ready(), "banks": vietqr.BANKS, "auto_qr": bank_ready(settings),
+        return {**{k: settings[k] for k in ShopIn.model_fields}, "has_qr": settings["has_qr"], "problem": not_ready(), "token_vnd": config.TOKEN_VND, "margin_percent": worst_margin(settings), "banks": vietqr.BANKS, "auto_qr": bank_ready(settings),
                 "cost_vnd_per_second": base, "paid_vnd": paid, "profit_vnd": profit,
                 "sold_vnd": sold, "cost_vnd": cost * settings["usd_vnd"], "owed_vnd": owed, "bonus_vnd": given, "free_used": free_used, "free_vnd": free_usd * settings["usd_vnd"]}
 
@@ -673,6 +703,12 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
             tiers.sort(key=lambda t: t["amount"])
             if any(b["amount"] == a["amount"] or b["percent"] <= a["percent"] for a, b in zip(tiers, tiers[1:])):
                 raise AccountError("Mức nạp cao hơn phải được thưởng nhiều hơn mức thấp.", 422)
+        if (changes.get("price_vnd_per_second") or 0) % config.TOKEN_VND:
+            raise AccountError(f"Giá phải chia hết cho {config.TOKEN_VND}₫, để ra số token chẵn.", 422)
+        after = {**db.settings(), **changes}
+        margin = worst_margin(after)
+        if margin is not None and margin < after["min_margin_percent"] and {"price_vnd_per_second", "bonus_tiers", "free_every_vnd", "free_seconds", "min_margin_percent"} & changes.keys():
+            raise AccountError(f"Chưa lưu: lãi thấp nhất chỉ còn {margin:.0f}%, dưới mức {after['min_margin_percent']}% bạn đặt. Hãy tăng giá, giảm thưởng hoặc giảm lượt miễn phí.", 422)
         db.save_settings(changes)
         return shop(request)
 

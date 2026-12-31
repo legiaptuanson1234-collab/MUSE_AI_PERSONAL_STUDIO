@@ -63,6 +63,13 @@ export const reuse = async (job) => {
   await useProvider(job.provider);
   fill(job, null);
 };
+/** Bắt đầu video mới từ một video đã xong: lấy cài đặt cũ, thay những phần trong change. */
+export const startFrom = async (job, change) => {
+  await useProvider(job.provider);
+  fill({ ...job, mode: "text_to_video", images: [] }, null);
+  Object.assign(form, { images: [], refs: [] }, change);
+  save();
+};
 export const edit = async (job) => { await useProvider(job.provider); fill(job, job.id); };
 export function usePrompt(prompt, negative) {
   load();

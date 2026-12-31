@@ -1,6 +1,6 @@
 // Trang chi tiết một video.
-import { api, button, clock, copy, el, gb, head, isActive, MODE, progress, ratioName, shapeOf, provider, providerName, quality, reason, removeJobs, state, statusTag, usd, when } from "./ui.js";
-import { edit, reuse } from "./create.js";
+import { api, askChange, attempt, button, clock, copy, el, gb, head, isActive, lastFrame, MODE, progress, ratioName, shapeOf, provider, providerName, quality, reason, removeJobs, state, statusTag, toast, usd, when } from "./ui.js";
+import { edit, reuse, startFrom } from "./create.js";
 import { retry } from "./queue.js";
 import { cancelJob, canFollow, facts as cloudFacts, follow } from "./argolink.js";
 
@@ -38,6 +38,21 @@ function table(job) {
   return el("dl", { className: "facts panel" }, facts.map(([k, v]) => el("div", {}, el("dt", {}, k), el("dd", {}, v))));
 }
 
+/** Làm cảnh tiếp theo, mở đầu bằng khung hình cuối. Chỉ điền sẵn, chưa tạo. */
+async function extend(job) {
+  toast("Đang lấy khung hình cuối…");
+  const r = await attempt(async () => api("/api/uploads?reference=true", { method: "POST", body: await lastFrame(job.video_url) }));
+  if (r) { await startFrom(job, { mode: "image_to_video", prompt: "", images: [{ name: r.name }] }); toast("Viết chuyện xảy ra tiếp theo rồi tạo."); }
+}
+/** Đưa video cũ vào làm mẫu cho Muse Video 2. Chỉ điền sẵn, chưa tạo. */
+async function change(job) {
+  const prompt = await askChange();
+  if (!prompt) return;
+  toast("Đang chuẩn bị video…");
+  const r = await attempt(async () => api("/api/uploads?reference=true", { method: "POST", body: await (await fetch(job.video_url)).blob() }));
+  if (r) { await startFrom({ ...job, provider: "argolink" }, { mode: "reference_to_video", prompt, refs: [{ name: r.name, type: "video" }] }); toast("Đã điền sẵn. Xem lại rồi tạo."); }
+}
+
 async function draw() {
   let job;
   try { job = await api(`/api/jobs/${id}`); } catch (e) {
@@ -59,7 +74,8 @@ async function draw() {
     el("div", { className: "detail" },
       el("div", { className: "stack" }, el("div", { className: "viewer-wrap" }, frame),
         el("div", { className: "actions" }, job.video_url ? el("a", { className: "primary", href: `${job.video_url}?download=true` }, "Tải MP4") : null,
-          button("Tạo từ cấu hình này", () => reuse(job)), waiting && !job.cloud && provider(job.provider)?.kind !== "cloud" ? button("Sửa", () => edit(job)) : null,
+          button("Nhân bản", () => reuse(job), "ghost", { title: "Điền lại đúng mô tả và cài đặt cũ, chưa tạo" }),
+          job.video_url ? button("Nối dài", () => extend(job)) : null, job.video_url && provider("argolink") && !provider("argolink").locked ? button("Sửa video", () => change(job)) : null, waiting && !job.cloud && provider(job.provider)?.kind !== "cloud" ? button("Sửa", () => edit(job)) : null,
           canFollow(job) ? button("Tải lại video", () => follow(job)) : null,
           job.status === "failed" || job.status === "cancelled" ? button("Chạy lại", async () => { const made = await retry(job); if (made) location.hash = `video/${made.id}`; }) : null,
           active ? button(job.cloud && job.submitted_at ? "Ngừng theo dõi" : "Huỷ", async () => { await cancelJob(job); draw(); })

@@ -4,10 +4,10 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 
 ## Đang chờ
 **Chờ chủ quyết**
-- Duyệt `docs/KE_HOACH_TOKEN.md` (token, nạp tự động, phân quyền). Chưa duyệt thì chưa sửa mã.
+- Xem bước 1 và 2 của `docs/KE_HOACH_TOKEN.md`, rồi mới làm bước 3 (nạp tự động).
 - Cách thu tiền khách nước ngoài (thẻ, PayPal, Alipay, WeChat Pay...) và có hiện giá USD hay CNY không.
 - Sửa hai phụ đề sai trong video quán cà phê `C6F7659F`: cắt đoạn 15,5 tới 17,6 giây; đoạn 27 giây tới hết phải là "Tới lượt bạn. Bạn uống cà phê thế nào?". Lưu thành file mới, giữ bản gốc. Phần tiếng chưa ai kiểm tra.
-- Tự động nhận tiền qua SePay (đã tìm hiểu, chưa làm). Chủ tự đăng ký và tự dán khoá.
+- Tự động nhận tiền qua SePay: đã duyệt, là bước 3. Chủ tự đăng ký và tự dán khoá.
 - Gói tuần, tháng, 3 tháng (đã đề xuất, chưa làm).
 - Chạy 3 video cùng lúc (đang để 1).
 
@@ -21,6 +21,14 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
 ## 31/12/2026
+- Kế hoạch token, bước 1 và 2 (chủ duyệt, đổi thành 1 token = 50₫):
+  - Database có cơ chế nâng cấp theo số phiên bản cho cả SQLite và PostgreSQL. Chưa có bản nâng nào nên database vẫn ở bản 8.
+  - Ví, giá và lịch sử của khách hiện bằng token. Sổ cái vẫn ghi bằng đồng. Bản Docker đã đổi mức thưởng cũ thành gói 100.000₫ và 500.000₫, bật chặn lãi dưới 40%. Bản Windows (`storage/studio.db`) chưa đổi các cài đặt này.
+- Công cụ video (chủ yêu cầu). Đã có sẵn: hàng đợi, chạy nền, chạy lại, làm cảnh tiếp theo ở trang khách. Thêm: báo khi video xong, Tạo biến thể (trang khách), Sửa video, Ghép video, Nối dài ở trang chủ. "Tạo lại" đổi tên thành "Nhân bản" hoặc "Thử lại". Mọi nút chỉ điền sẵn, người dùng vẫn phải xem giá rồi bấm tạo.
+  - Tài liệu Muse Video 2 không có chức năng nối dài hay sửa video, chỉ nhận video làm mẫu và không tính thêm tiền cho video mẫu (đọc ngày 31/12/2026).
+- Kiểm tra bằng máy chủ giả: Windows 552 đạt, 0 trượt. PostgreSQL: 43 bài về ví, gói, hàng loạt, nâng cấp, ghép đều đạt; chưa chạy cả bộ trên PostgreSQL. 20 yêu cầu cùng lúc khi chỉ đủ token cho một video: đúng 1 video. Bấm thử hai trang trên Edge, cả ba ngôn ngữ và khổ điện thoại.
+- Chưa thử thật: sửa video, nối dài bằng Muse Video 2 (tốn tiền), nên chưa biết video sửa bám bản cũ tốt tới đâu. Chưa thử bảng báo ngoài màn hình của Windows. Bản dịch mới chưa được người bản xứ đọc lại.
+- Bản sao trước khi sửa: `backups/before_token` (gồm cả bản sao database Docker).
 - Trang khách và trang đăng nhập có nút chọn Tiếng Việt, English, 中文 ở góc trên bên phải, để bán cho khách nước ngoài. Trang quản lý vẫn chỉ có tiếng Việt. Lần đầu mở thì theo ngôn ngữ trình duyệt; người có tiếng Việt trong danh sách ngôn ngữ vẫn thấy tiếng Việt.
   - Bản dịch nằm trong `frontend/lang.js`. Trong mã viết `tr("chữ tiếng Việt")`; lời máy chủ gửi về thì qua `srv()`. Thêm chữ mới ở trang khách phải thêm bản dịch, `tests/test_languages.py` sẽ báo nếu thiếu.
   - Bộ lọc nội dung hiểu thêm tiếng Trung (giản thể, phồn thể), vì trước đó tiếng Trung không bị lọc gì. "图1", "picture 1", "photo 1" cũng đổi thành `@Image 1`. Các ngôn ngữ khác (Hàn, Nhật, Thái...) vẫn chưa được lọc.

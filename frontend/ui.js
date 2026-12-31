@@ -250,6 +250,95 @@ export function bonusOf(tiers, amount) {
   return { percent, extra: Math.floor(amount * percent / 100) };
 }
 
+/** Token chỉ là cách hiện số tiền trong ví. Máy chủ gửi kèm tỷ lệ, và vẫn tính bằng đồng. */
+export const tokens = (value, rate) => tr`${count(Math.trunc(value / rate))} token`;
+
+// --- Báo khi video xong ---------------------------------------------------------------------------------
+
+const ALERT = "studio-alert";
+const allowed = () => { try { return "Notification" in window && Notification.permission === "granted" && localStorage.getItem(ALERT) === "1"; } catch { return false; } };
+/** Hiện dòng báo trong trang; nếu người dùng đã bật và đang ở cửa sổ khác thì báo cả ngoài màn hình. */
+export function tell(text, bad = false) {
+  toast(text, bad);
+  if (allowed() && (document.hidden || !document.hasFocus())) new Notification(document.getElementById("studio-name")?.textContent || document.title, { body: text, icon: "icon.svg", tag: text });
+}
+/** Ô bật tắt báo ngoài màn hình. Trình duyệt chỉ hỏi quyền khi người dùng tự bấm. */
+export function alertSwitch() {
+  if (!("Notification" in window)) return null;
+  const tick = el("input", { type: "checkbox", checked: allowed(), onchange: async () => {
+    if (tick.checked && await Notification.requestPermission() !== "granted") { tick.checked = false; toast(tr("Trình duyệt đang chặn thông báo. Hãy cho phép ở biểu tượng cạnh địa chỉ trang."), true); return; }
+    try { localStorage.setItem(ALERT, tick.checked ? "1" : "0"); } catch { /* chỉ mất lựa chọn */ }
+  } });
+  return el("label", { className: "check alert-switch" }, tick, el("span", {}, tr("Báo ra màn hình khi video xong (cần để trang này mở)")));
+}
+
+// --- Làm tiếp từ một video đã xong ------------------------------------------------------------------------
+
+/** Lấy khung hình cuối làm ảnh mở đầu cho video sau, để ghép nhiều cảnh thành một video dài. */
+export async function lastFrame(url) {
+  const video = el("video", { src: url, muted: true, preload: "auto" });
+  const wait = (name) => new Promise((ok, no) => { const late = setTimeout(() => no(new Error(tr("Không đọc được video này. Bạn thử lại nhé."))), 20000); video.addEventListener(name, () => { clearTimeout(late); ok(); }, { once: true }); video.addEventListener("error", () => { clearTimeout(late); no(new Error(tr("Không đọc được video này."))); }, { once: true }); });
+  const loaded = wait("loadeddata");
+  video.load();
+  await loaded;
+  const there = wait("seeked");
+  video.currentTime = Math.max(0, video.duration - 0.05);
+  await there;
+  const canvas = el("canvas", { width: video.videoWidth, height: video.videoHeight });
+  canvas.getContext("2d").drawImage(video, 0, 0);
+  video.removeAttribute("src");
+  video.load();
+  return new Promise((ok) => canvas.toBlob(ok, "image/jpeg", 0.95));
+}
+/** Hỏi muốn đổi gì trong video. Trả về mô tả mới, hoặc null nếu thôi. Chưa tạo gì cả. */
+export function askChange() {
+  return new Promise((resolve) => {
+    let answer = null;
+    const wish = el("textarea", { rows: 3, maxLength: 1000, placeholder: tr("Ví dụ: đổi áo sang màu đỏ, trời chuyển thành hoàng hôn.") });
+    const box = openDialog(tr("Sửa video"), el("div", { className: "form" }, field(tr("Bạn muốn đổi gì?"), wish), el("p", { className: "notice" }, tr("Máy tạo một video mới dựa theo video này, nên những chỗ khác cũng có thể lệch đôi chút. Giá như tạo video mới. Video cũ vẫn giữ nguyên."))),
+      el("div", { className: "actions end" }, button(tr("Thôi"), () => box.close()), button(tr("Tiếp tục"), () => {
+        if (!wish.value.trim()) { wish.focus(); return; }
+        answer = tr`Dựa theo @Video 1. Giữ nguyên nhân vật, bối cảnh, hành động và góc máy. Chỉ thay đổi: ${wish.value.trim()}`;
+        box.close();
+      }, "primary")));
+    box.addEventListener("close", () => resolve(answer), { once: true });
+    wish.focus();
+  });
+}
+/** Chọn các đoạn theo thứ tự rồi ghép thành một file tải về. jobs: những video đã xong. */
+export function joinBox(jobs, path, limit, seconds) {
+  if (jobs.length < 2) { toast(tr("Cần ít nhất 2 video đã xong để ghép."), true); return; }
+  const chosen = [], list = el("ul", { className: "picks" }), note = el("p", { className: "hint", role: "status" }), problem = el("p", { className: "error", role: "alert", hidden: true });
+  let busy = false;
+  const draw = () => {
+    const total = chosen.reduce((sum, j) => sum + j.duration, 0), mixed = new Set(chosen.map((j) => j.ratio)).size > 1;
+    list.replaceChildren(...jobs.map((j) => el("li", {}, el("button", { type: "button", className: "pick", disabled: busy, "aria-pressed": String(chosen.includes(j)), onclick: () => {
+      if (chosen.includes(j)) chosen.splice(chosen.indexOf(j), 1); else if (chosen.length < limit) chosen.push(j);
+      problem.hidden = true;
+      draw();
+    } }, el("b", {}, chosen.includes(j) ? tr`Đoạn ${chosen.indexOf(j) + 1}. ` : "", tr`Mã ${j.code}, ${j.duration} giây, ${ratioName(j.ratio)}`), el("span", { className: "two" }, splitSubtitles(j.prompt).prompt)))));
+    note.textContent = busy ? tr("Đang ghép, có thể mất vài phút. Đừng đóng trang.") : mixed ? tr("Các đoạn phải cùng khung hình.") : total > seconds ? tr`Tổng độ dài tối đa ${seconds} giây.` : chosen.length ? tr`${chosen.length} đoạn, tổng ${total} giây.` : tr("Bấm các đoạn theo đúng thứ tự muốn ghép.");
+    go.disabled = busy || chosen.length < 2 || mixed || total > seconds;
+  };
+  const go = button(tr("Ghép và tải về"), async () => {
+    busy = true;
+    draw();
+    try {
+      const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: chosen.map((j) => j.id) }) });
+      if (!r.ok) { const { detail } = await r.json().catch(() => ({})); throw new Error(typeof detail === "string" ? srv(detail) : tr`Lỗi ${r.status}`); }
+      const link = el("a", { href: URL.createObjectURL(await r.blob()), download: `${chosen[0].code}-${chosen.length}.mp4` });
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      box.close();
+      tell(tr("Đã ghép xong, file đang tải về."));
+    } catch (e) { problem.textContent = e.message; problem.hidden = false; }
+    busy = false;
+    draw();
+  }, "primary");
+  const box = openDialog(tr("Ghép thành một video dài"), el("p", {}, tr("Ghép miễn phí. Các video gốc vẫn giữ nguyên.")), note, list, problem, el("div", { className: "actions end" }, button(tr("Thôi"), () => box.close()), go));
+  draw();
+}
+
 /** Che tên đăng nhập, chỉ chừa vài ký tự cuối. */
 export const masked = (text) => `****${text.slice(text.length < 8 ? -2 : -4)}`;
 /** Người không đặt tên hiển thị thì tên chính là tên đăng nhập, nên cũng che. */

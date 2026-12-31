@@ -12,7 +12,15 @@ from pathlib import Path
 
 from . import samples
 
-SCHEMA_VERSION = 8
+BASE_VERSION = 8  # các bản tới đây nâng bằng UPGRADE_* bên dưới, chỉ có ở SQLite
+# Từ bản 9: mỗi mục là các câu lệnh đưa database lên thêm một bản, viết kiểu SQLite và chạy trên cả PostgreSQL.
+# Chỉ thêm vào cuối, không sửa mục đã phát hành. Bảng mới thì ghi thêm tên vào TABLES trong db_postgres.py để được sao lưu.
+MIGRATIONS: list[tuple[str, ...]] = []
+SCHEMA_VERSION = BASE_VERSION + len(MIGRATIONS)
+
+
+def latest() -> int:
+    return BASE_VERSION + len(MIGRATIONS)
 
 JOBS = """
 CREATE TABLE {name} (
@@ -144,6 +152,7 @@ DEFAULT_SETTINGS = {
     "free_every_vnd": 0,  # khách tiêu mỗi mức này thì được một lượt miễn phí; 0 là không tặng
     "free_min_topup": 200000,  # tổng tiền thật đã nạp phải tới mức này mới có lượt
     "free_seconds": 5,  # mỗi lượt dài tối đa
+    "min_margin_percent": 0,  # không cho lưu giá hay ưu đãi có lãi thấp hơn mức này; 0 là không chặn
     "signup_open": True,
     "one_per_ip": True,  # mỗi IP chỉ tự tạo được một tài khoản
     "max_active_per_user": 3,
@@ -183,13 +192,42 @@ class Database:
             source = sqlite3.connect(self.path)
         script = SCHEMA + ADD_6 + "ALTER TABLE jobs ADD COLUMN user_id TEXT;CREATE INDEX jobs_user ON jobs (user_id, created_at DESC);"
         try:
-            store.create(script, source, samples.seed)
+            store.create(script, source, samples.seed, MIGRATIONS, latest())
         finally:
             if source is not None:
                 source.close()
         self.pg = store
+        version = store.version(BASE_VERSION)
+        self._not_newer(version)
+        if version < latest():
+            copy = sqlite3.connect(self.path.with_name(f"studio.v{version}.bak.db"))
+            try:
+                self.backup_to(copy, version)
+            finally:
+                copy.close()
+            store.migrate(version, MIGRATIONS[version - BASE_VERSION:])
 
-    def backup_to(self, target: sqlite3.Connection) -> None:
+    @staticmethod
+    def _not_newer(version: int) -> None:
+        if version > latest():
+            raise RuntimeError(f"Database có phiên bản {version}, ứng dụng cần {latest()}.")
+
+    @staticmethod
+    def _migrate(con: sqlite3.Connection, start: int, end: int) -> None:
+        """Nâng SQLite từng bản một. Mỗi bản là một giao dịch: lỗi thì về nguyên bản trước."""
+        con.commit()
+        for version in range(start + 1, end + 1):
+            con.execute("BEGIN IMMEDIATE")
+            try:
+                for statement in MIGRATIONS[version - BASE_VERSION - 1]:
+                    con.execute(statement)
+                con.execute(f"PRAGMA user_version={version}")
+                con.commit()
+            except BaseException:
+                con.rollback()
+                raise
+
+    def backup_to(self, target: sqlite3.Connection, version: int | None = None) -> None:
         """Chép toàn bộ dữ liệu vào một file SQLite, dù đang dùng loại database nào."""
         if self.pg is None:
             with self.connect() as con:
@@ -198,6 +236,7 @@ class Database:
         target.row_factory = sqlite3.Row
         target.executescript(SCHEMA)
         self._add_accounts(target)
+        self._migrate(target, BASE_VERSION, version or latest())
         self.pg.export(target)
 
     def _open_sqlite(self) -> None:
@@ -207,8 +246,7 @@ class Database:
             if version == 0:
                 con.executescript(SCHEMA)
                 self._add_accounts(con)
-            elif version > SCHEMA_VERSION:
-                raise RuntimeError(f"studio.db có phiên bản {version}, ứng dụng cần {SCHEMA_VERSION}.")
+            self._not_newer(version)
             if version == 1:
                 self._backup(con, "studio.phase02.bak.db")
                 con.executescript(UPGRADE_1_TO_2)
@@ -236,7 +274,13 @@ class Database:
                     if column not in have:
                         con.execute(f"ALTER TABLE topups ADD COLUMN {column} REAL")
             if version in (6, 7):
-                con.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+                con.execute(f"PRAGMA user_version={BASE_VERSION}")
+            now = con.execute("PRAGMA user_version").fetchone()[0]
+            if now < latest():
+                if version:
+                    con.commit()
+                    self._backup(con, f"studio.v{now}.bak.db")
+                self._migrate(con, now, latest())
 
     @staticmethod
     def _add_accounts(con: sqlite3.Connection) -> None:
@@ -245,7 +289,7 @@ class Database:
             con.execute("ALTER TABLE jobs ADD COLUMN user_id TEXT")
         con.execute("CREATE INDEX IF NOT EXISTS jobs_user ON jobs (user_id, created_at DESC)")
         samples.seed(con)
-        con.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+        con.execute(f"PRAGMA user_version={BASE_VERSION}")
 
     def _backup(self, con: sqlite3.Connection, name: str) -> None:
         backup = sqlite3.connect(self.path.with_name(name))
@@ -319,6 +363,12 @@ class Database:
     def get_by_request(self, request_id: str) -> dict | None:
         with self.connect() as con:
             return self._job(con.execute("SELECT * FROM jobs WHERE request_id = ?", (request_id,)).fetchone())
+
+    def just_finished(self, user_id: str, limit: int = 30) -> list[dict]:
+        """Video vừa xong hoặc vừa lỗi của một khách, để trang báo cho họ. Bỏ những video tự huỷ."""
+        with self.connect() as con:
+            return [dict(r) for r in con.execute("SELECT id, status, finished_at FROM jobs WHERE user_id = ? AND deleted_at IS NULL AND finished_at IS NOT NULL "
+                                                 "AND status IN ('completed', 'failed') ORDER BY finished_at DESC LIMIT ?", (user_id, limit))]
 
     def list_jobs(self, status: str | None = None, limit: int = 200, offset: int = 0) -> list[dict]:
         where, args = ("AND status = ?", [status]) if status else ("", [])

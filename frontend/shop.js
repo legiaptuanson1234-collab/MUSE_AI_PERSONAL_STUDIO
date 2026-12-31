@@ -2,6 +2,8 @@
 import { api, attempt, bonusOf, button, choices, confirmBox, copy, count, el, empty, field, head, openDialog, select, state, STATUS, toast, when } from "./ui.js";
 
 const money = (v) => `${count(Math.round(v))}₫`;
+const TOKEN = 50;  // 1 token = 50₫, khớp TOKEN_VND trong config.py
+const token = (v) => `${count(Math.trunc(v / TOKEN))} token`;
 const STANDING = { active: ["completed", "Đang dùng"], paused: ["waiting", "Tạm dừng"], locked: ["failed", "Đã khoá"] };
 const KIND = { auto: "Video lỗi", report: "Khách báo", blocked: "Nội dung bị chặn", system: "Chưa nhận được video" };
 const standing = (u) => el("span", { className: `status ${STANDING[u.status][0]}` }, STANDING[u.status][1]);
@@ -48,7 +50,7 @@ async function drawInbox(force) {
 }
 function received(t, tiers, again) {
   const amount = el("input", { type: "text", inputMode: "numeric", value: String(t.amount) }), extra = el("p", { className: "hint" });
-  const draw = () => { const v = Number(amount.value.replace(/\D/g, "")), b = bonusOf(tiers, v); extra.textContent = b.extra ? `Tặng thêm ${b.percent}% là ${money(b.extra)}. Ví khách được cộng ${money(v + b.extra)}.` : `Ví khách được cộng ${money(v)}.`; };
+  const draw = () => { const v = Number(amount.value.replace(/\D/g, "")), b = bonusOf(tiers, v); extra.textContent = b.extra ? `Tặng thêm ${b.percent}% là ${token(b.extra)}. Ví khách được cộng ${token(v + b.extra)}.` : `Ví khách được cộng ${token(v)}.`; };
   amount.oninput = draw;
   draw();
   const dialog = openDialog("Xác nhận đã nhận tiền", el("p", {}, `Khách ${t.user_name}, nội dung ${t.code}.`), field("Số tiền thật sự nhận được", amount, "Sửa lại nếu khách chuyển khác số đã đặt."), extra,
@@ -109,7 +111,7 @@ async function customer(main, id) {
     head(u.name, [u.username, u.contact, `tạo ${when(u.created_at)}`, u.signup_ip ? `IP ${u.signup_ip}${u.same_ip ? `, trùng ${u.same_ip} tài khoản khác` : ""}` : null].filter(Boolean).join(" · "), standing(u)),
     u.status_note && u.status !== "active" ? el("p", { className: "notice" }, u.status_note) : "",
     el("div", { className: "shop-grid" },
-      el("section", { className: "panel form" }, el("h2", {}, "Ví"), el("p", { className: "big-money" }, money(u.balance)), el("div", { className: "actions" }, button("Cộng hoặc trừ tiền", () => adjust(u, act)))),
+      el("section", { className: "panel form" }, el("h2", {}, "Ví"), el("p", { className: "big-money" }, token(u.balance)), el("p", { className: "hint" }, `Bằng ${money(u.balance)}`), el("div", { className: "actions" }, button("Cộng hoặc trừ token", () => adjust(u, act)))),
       el("section", { className: "panel form" }, el("h2", {}, "Tài khoản"), el("div", { className: "actions" },
         button("Cấp mật khẩu tạm", async () => {
           if (!await confirmBox("Cấp mật khẩu tạm?", "Khách bị đăng xuất ở mọi máy và phải đặt mật khẩu mới khi vào lại.", "Cấp mật khẩu")) return;
@@ -127,8 +129,8 @@ function adjust(u, act) {
   let sign = 1;
   const pick = el("div"), draw = () => pick.replaceChildren(choices("Loại", [[1, "Cộng"], [-1, "Trừ"]], sign, (v) => { sign = v; draw(); }));
   draw();
-  const dialog = openDialog(`Ví của ${u.name}`, el("div", { className: "form" }, el("p", {}, `Đang có ${money(u.balance)}.`), pick, field("Số tiền (₫)", amount), field("Lý do", note, "Khách nhìn thấy dòng này.")),
-    el("div", { className: "actions end" }, button("Thôi", () => dialog.close()), button("Lưu", () => { const v = Number(amount.value.replace(/\D/g, "")) * sign; if (!v || !note.value.trim()) { toast("Hãy nhập số tiền và lý do.", true); return; } dialog.close(); act("adjust", { amount: v, note: note.value }, "Đã cập nhật ví."); }, "primary")));
+  const dialog = openDialog(`Ví của ${u.name}`, el("div", { className: "form" }, el("p", {}, `Đang có ${token(u.balance)}, bằng ${money(u.balance)}.`), pick, field("Số token", amount), field("Lý do", note, "Khách nhìn thấy dòng này.")),
+    el("div", { className: "actions end" }, button("Thôi", () => dialog.close()), button("Lưu", () => { const v = Number(amount.value.replace(/\D/g, "")) * sign * TOKEN; if (!v || !note.value.trim()) { toast("Hãy nhập số token và lý do.", true); return; } dialog.close(); act("adjust", { amount: v, note: note.value }, "Đã cập nhật ví."); }, "primary")));
 }
 
 // --- Video mẫu ------------------------------------------------------------------------------------------------
@@ -185,16 +187,16 @@ export const shop = guarded({
     const draw = () => {
       const p = Number(price.value.replace(/\D/g, ""));
       table.replaceChildren(!p ? el("p", { className: "hint" }, base ? `Giá gốc khoảng ${money(base)} mỗi giây. Nhập giá bán để xem lãi.` : "Nhập giá bán mỗi giây.") : el("div", { className: "stack tight" },
-        base && p < base ? el("p", { className: "notice" }, `Giá này thấp hơn giá gốc ${money(base)}, bán là lỗ.`) : "",
+        p % TOKEN ? el("p", { className: "notice" }, `Giá phải chia hết cho ${TOKEN}₫ để ra số token chẵn.`) : el("p", {}, `Khách thấy: ${token(p)} mỗi giây.`), base && p < base ? el("p", { className: "notice" }, `Giá này thấp hơn giá gốc ${money(base)}, bán là lỗ.`) : "",
         el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Video"), ["Khách trả", "Giá gốc", "Còn lại"].map((t) => el("th", { className: "num" }, t)))), el("tbody", {}, [4, 10, 30].map((n) => el("tr", {}, el("td", {}, `${n} giây`), el("td", { className: "num" }, money(p * n)), el("td", { className: "num" }, base ? money(base * n) : "–"), el("td", { className: "num" }, base ? money((p - base) * n) : "–"))))),
         el("p", { className: "hint" }, "Phần còn lại chưa trừ thuế, phí ngân hàng và video bạn hoàn tiền.")));
     };
     price.oninput = draw;
     draw();
     const number = (i) => Number(i.value.replace(/\D/g, "")), typed = (value, props) => el("input", { type: "text", inputMode: "numeric", value: value || "", ...props });
-    const every = typed(s.free_every_vnd), least = typed(s.free_min_topup), long = select([4, 5, 6, 8, 10].map((n) => [n, `${n} giây`]), s.free_seconds, () => drawGain());
+    const floor = typed(s.min_margin_percent), every = typed(s.free_every_vnd), least = typed(s.free_min_topup), long = select([4, 5, 6, 8, 10].map((n) => [n, `${n} giây`]), s.free_seconds, () => drawGain());
     const rows = Array.from({ length: Math.max(4, s.bonus_tiers.length) }, (_, i) => ["amount", "percent"].map((k) => typed(s.bonus_tiers[i]?.[k], { "aria-label": `${k === "amount" ? "Nạp từ" : "Thưởng"}, mức ${i + 1}` })));
-    const left = rows.map(() => el("td", { className: "num" })), loss = el("p", { className: "notice", hidden: true });
+    const left = rows.map(() => el("td", { className: "num" })), gets = rows.map(() => el("p", { className: "hint nowrap" })), loss = el("p", { className: "notice", hidden: true });
     const tiers = () => rows.map(([a, b]) => ({ amount: number(a), percent: number(b) })).filter((t) => t.amount && t.percent);
     /** Lãi khi khách nạp đúng mức này rồi tiêu hết cả thưởng lẫn lượt miễn phí. */
     const gain = (paid, percent) => { const all = paid + Math.floor(paid * percent / 100), turns = number(every) && paid >= number(least) ? Math.floor(all / number(every)) : 0; return paid - all / number(price) * base - turns * Number(long.value) * base; };
@@ -202,6 +204,7 @@ export const shop = guarded({
       let bad = false;
       rows.forEach(([a, b], i) => {
         const paid = number(a), known = paid && number(b) && number(price) && base, v = known ? gain(paid, number(b)) : 0;
+        gets[i].replaceChildren(paid ? token(paid + Math.floor(paid * number(b) / 100)) : "");
         left[i].replaceChildren(known ? `${money(v)} (${Math.round(v / paid * 100)}%)` : "–");
         left[i].classList.toggle("error", v < 0);
         bad ||= v < 0;
@@ -212,11 +215,12 @@ export const shop = guarded({
     for (const i of [...rows.flat(), every, least]) i.oninput = drawGain;
     price.addEventListener("input", drawGain);
     drawGain();
-    const offers = el("section", { className: "panel form wide-panel" }, el("h2", {}, "Ưu đãi giữ khách"), el("p", { className: "hint" }, "Khách nạp từ mức này trong một lần thì được tặng thêm vào ví. Để trống là không tặng."),
-      el("div", { className: "table-wrap" }, el("table", { className: "bonus" }, el("thead", {}, el("tr", {}, el("th", {}, "Nạp từ (₫)"), el("th", {}, "Thưởng (%)"), el("th", { className: "num" }, "Bạn còn lãi"))), el("tbody", {}, rows.map(([a, b], i) => el("tr", {}, el("td", {}, a), el("td", {}, b), left[i]))))), loss,
+    const offers = el("section", { className: "panel form wide-panel" }, el("h2", {}, "Gói token"), el("p", { className: "hint" }, `1 token = ${TOKEN}₫. Trang ví của khách luôn có gói 50.000₫, cộng thêm mỗi mức bên dưới là một gói. Khách nạp số khác thì được thưởng theo mức gần nhất đã đạt. Để trống là không có.`),
+      el("div", { className: "table-wrap" }, el("table", { className: "bonus" }, el("thead", {}, el("tr", {}, el("th", {}, "Nạp từ (₫)"), el("th", {}, "Thưởng (%)"), el("th", { className: "num" }, "Bạn còn lãi"))), el("tbody", {}, rows.map(([a, b], i) => el("tr", {}, el("td", {}, a, gets[i]), el("td", {}, b), left[i]))))), loss,
       el("h3", {}, "Lượt miễn phí"), el("p", { className: "hint" }, `Ví khách không bị trừ, bạn trả giá gốc${base ? `, khoảng ${money(base * s.free_seconds)} cho video ${s.free_seconds} giây` : ""}.`),
       field("Chỉ khách đã nạp tổng từ (₫)", least), field("Tặng 1 lượt mỗi khi khách tiêu (₫)", every, "Để trống là không tặng."), field("Mỗi lượt dài tối đa", long),
-      el("div", {}, button("Lưu ưu đãi", () => save({ bonus_tiers: tiers(), free_every_vnd: number(every), free_min_topup: number(least), free_seconds: Number(long.value) }), "primary")),
+      field("Lãi thấp nhất cho phép (%)", floor, s.margin_percent == null ? "Để trống là không chặn." : `Hiện tại trường hợp xấu nhất còn lãi ${Math.round(s.margin_percent)}%. Giá hay thưởng làm lãi thấp hơn mức này thì Studio không cho lưu. Để trống là không chặn.`),
+      el("div", {}, button("Lưu gói và ưu đãi", () => save({ min_margin_percent: number(floor), bonus_tiers: tiers(), free_every_vnd: number(every), free_min_topup: number(least), free_seconds: Number(long.value) }), "primary")),
       el("p", { className: "hint" }, "Cột lãi tính khi khách tiêu hết tiền thưởng và lượt miễn phí, chưa trừ thuế và phí ngân hàng. Mức mới áp dụng cả cho yêu cầu nạp đang chờ xác nhận."));
     const bin = select([["", s.bank_name && !s.bank_bin ? "Ngân hàng khác" : "Chọn ngân hàng"], ...Object.entries(s.banks).sort((a, b) => a[1].localeCompare(b[1])), ...(s.bank_name && !s.bank_bin ? [] : [["khac", "Ngân hàng khác"]])], s.bank_bin);
     const other = text("bank_name", "Tên ngân hàng", "Ngân hàng này chưa có QR tự động, bạn có thể thêm ảnh QR riêng.");

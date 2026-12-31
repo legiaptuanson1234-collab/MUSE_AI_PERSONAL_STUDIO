@@ -17,6 +17,10 @@ Nguồn tạo video:
 ## Chức năng đã có
 Tài khoản chủ và khách, ví, nạp tiền bằng QR có hạn (chủ bấm xác nhận), giá theo giây, thưởng nạp, lượt miễn phí, mỗi IP một tài khoản tự tạo, trang Hàng loạt, phụ đề trong mô tả, nền sáng và tối, dùng được trên điện thoại.
 
+Ví hiện bằng token: 1 token = 50₫, còn sổ cái vẫn ghi bằng đồng (xem `docs/KE_HOACH_TOKEN.md`). Studio không cho lưu giá hay gói có lãi dưới mức chủ đặt, và ngừng nhận video nếu giá gốc tăng tới bằng giá bán.
+
+Từ một video đã xong: Nối dài (cảnh mới bắt đầu từ khung hình cuối), Sửa video (tạo lại theo video cũ, vì nhà cung cấp không có chức năng sửa riêng), Tạo biến thể (điền sẵn sang trang Hàng loạt, chỉ ở trang khách), Nhân bản, Ghép video (nối 2 tới 10 đoạn thành một file bằng PyAV, tối đa 180 giây, không tốn tiền, file ghép không lưu lại). Trang báo khi video xong; có thể bật báo ngoài màn hình.
+
 ## Cách chạy
 Chỉ chạy **một** trong hai cách. Dữ liệu của chúng tách riêng.
 
@@ -35,7 +39,9 @@ Sửa `frontend/` thì Windows chỉ cần F5. Sửa `backend/` thì mở lại 
 - Kiểm thử dùng máy chủ giả.
 
 ## Database
-Mã viết SQL theo kiểu SQLite; `backend/app/db_postgres.py` dịch sang PostgreSQL khi có `STUDIO_DATABASE_URL`. Thêm hay sửa câu lệnh phải chạy được trên cả hai, và sửa bảng phải tính cả việc nâng cấp database PostgreSQL đang có (hiện mới chỉ tạo lần đầu).
+Mã viết SQL theo kiểu SQLite; `backend/app/db_postgres.py` dịch sang PostgreSQL khi có `STUDIO_DATABASE_URL`. Thêm hay sửa câu lệnh phải chạy được trên cả hai.
+
+Đổi bảng: thêm một mục vào cuối `MIGRATIONS` trong `backend/app/db.py`, viết kiểu SQLite. Lúc mở, Studio tự sao lưu ra `storage/studio.v<bản cũ>.bak.db` rồi nâng SQLite hoặc PostgreSQL, mỗi bản đúng một lần, lỗi thì trở về bản cũ. Bảng mới phải ghi thêm vào `TABLES` trong `db_postgres.py`, nếu không sẽ không được sao lưu.
 
 ## Chưa thử thật
 Tạo hàng loạt trả tiền, ảnh người mẫu kèm ảnh sản phẩm, ô phụ đề bản mới nhất, một lần nạp tiền thật từ đầu tới cuối, tạo video trả tiền từ bản Docker.

@@ -26,6 +26,8 @@ docker compose down            # tắt, dữ liệu vẫn còn
 Lần đầu chạy với PostgreSQL, Studio tự chép `studio.db` sang (31/12/2026) và giữ nguyên file đó. Từ lúc ấy `studio.db` không còn được cập nhật, nên bỏ PostgreSQL để quay về SQLite sẽ mất những gì làm sau đó. Bản Windows (`storage/`) cũng không đồng bộ với Docker.
 
 ## Sao lưu
+Khôi phục từ một bản sao lưu: đặt file đó thành `/app/storage/studio.db` rồi mở Studio với database PostgreSQL trống, Studio tự chép vào. Đã thử ngày 31/12/2026 với bản sao dữ liệu thật vào một schema riêng: 9 bảng khớp từng giá trị. Chưa tập dượt trên chính ổ `pgdata`. Bản sao database không gồm file video và API Key.
+
 Studio tự tạo mỗi ngày một bản SQLite của database trong `/app/storage/backups`. Chép mọi thứ ra máy:
 
 ```

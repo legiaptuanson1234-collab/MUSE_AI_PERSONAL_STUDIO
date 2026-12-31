@@ -1,5 +1,5 @@
 // Thư viện và Lịch sử: cùng một nguồn dữ liệu, tìm và lọc ở máy chủ.
-import { api, attempt, button, choices, clock, confirmBox, copy, el, empty, head, icon, jobLine, lazyVideo, MODE, providerName, reason, removeJobs, select, state, STATUS, statusTag, toast, when } from "./ui.js";
+import { alertSwitch, api, attempt, button, choices, clock, confirmBox, copy, el, empty, head, icon, jobLine, joinBox, lazyVideo, MODE, providerName, reason, removeJobs, select, state, STATUS, statusTag, toast, when } from "./ui.js";
 import { retry } from "./queue.js";
 import { costLine, soundTag } from "./argolink.js";
 
@@ -18,8 +18,12 @@ function listing(gallery) {
     box = el("div");
     bar = el("div", { className: "selection", hidden: true });
     note = el("p", { className: "hint", role: "status" });
-    main.append(el("div", {}, gallery ? head("Thư viện", null, choices("Kiểu xem", [["grid", "Lưới"], ["list", "Danh sách"]], view, setView)) : head("Lịch sử", "Mọi tác vụ, kể cả thất bại và đã huỷ.")), tools(), note, bar, box);
+    main.append(el("div", {}, gallery ? head("Thư viện", null, button("Ghép video", join), choices("Kiểu xem", [["grid", "Lưới"], ["list", "Danh sách"]], view, setView)) : head("Lịch sử", "Mọi tác vụ, kể cả thất bại và đã huỷ.")), tools(), gallery ? alertSwitch() || "" : "", note, bar, box);
     await load();
+  }
+  async function join() {
+    const data = await attempt(() => api("/api/library?status=completed&limit=100"));
+    if (data) joinBox(data.items.filter((j) => j.video_url && !j.is_demo && !j.user_name), "/api/library/join", 10, 180);
   }
   const update = async (changed) => { if (changed && !playing()) await load(items.length); };
   const playing = () => [...box.querySelectorAll("video")].some((v) => !v.paused);

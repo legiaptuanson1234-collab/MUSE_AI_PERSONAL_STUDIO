@@ -141,7 +141,32 @@ class Postgres:
         with _as_sqlite_errors(), self._open() as raw:  # xong thì commit, lỗi thì rollback
             yield Connection(raw, self.schema)
 
-    def create(self, script: str, source: sqlite3.Connection | None, seed) -> None:
+    def version(self, base: int) -> int:
+        """Bản hiện tại. Database tạo trước khi có bảng schema_version là bản base."""
+        with self.connect() as con:
+            if not con.execute("SELECT 1 FROM pg_tables WHERE schemaname = ? AND tablename = 'schema_version'", (self.schema,)).fetchone():
+                return base
+            return con.execute("SELECT version FROM schema_version").fetchone()[0]
+
+    def migrate(self, start: int, steps) -> None:
+        """Nâng lên từng bản, tất cả trong một giao dịch: lỗi ở đâu thì trở về nguyên bản cũ."""
+        with self.connect() as con:
+            con._lock()
+            self._run(con, steps)
+            self._stamp(con, start + len(steps))
+
+    @staticmethod
+    def _run(con: Connection, steps) -> None:
+        for statement in (s for step in steps for s in step):
+            con.execute(schema_sql(statement))
+
+    @staticmethod
+    def _stamp(con: Connection, version: int) -> None:
+        con.raw.execute("CREATE TABLE IF NOT EXISTS schema_version (version integer NOT NULL)")
+        con.raw.execute("DELETE FROM schema_version")
+        con.raw.execute("INSERT INTO schema_version VALUES (%s)", (version,))
+
+    def create(self, script: str, source: sqlite3.Connection | None, seed, steps=(), version: int = 0) -> None:
         """Tạo bảng ở lần đầu, chép dữ liệu SQLite nếu có. Tất cả trong một giao dịch."""
         with self.connect() as con:
             con._lock()
@@ -150,6 +175,8 @@ class Postgres:
             con.raw.execute(f"CREATE SCHEMA IF NOT EXISTS {self.schema}")
             con.raw.execute(FUNCTIONS)
             con.raw.execute(schema_sql(script))
+            self._run(con, steps)
+            self._stamp(con, version)
             if source is None:
                 seed(con)
                 return

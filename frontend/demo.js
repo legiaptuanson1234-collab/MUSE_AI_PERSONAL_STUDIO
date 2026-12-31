@@ -26,14 +26,14 @@ const TOURS = {
   },
   [tr("Nạp tiền vào ví")]: {
     screen: () => [
-      el("div", { className: "sim-left" }, el("span", { className: "sim-ghost" }, tr("Số dư")), node("money", "sim-money", "0₫"),
+      el("div", { className: "sim-left" }, el("span", { className: "sim-ghost" }, tr("Số dư")), node("money", "sim-money", tr("0 token")),
         el("div", { className: "sim-row" }, node("a20", "sim-chip", "20.000₫"), node("a50", "sim-chip", "50.000₫"), node("a100", "sim-chip", "100.000₫")), node("get", "sim-button", tr("Tạo mã QR chuyển tiền"))),
       node("list", "sim-right", el("span", { className: "sim-ghost" }, tr("Mã QR sẽ hiện ở đây")))],
     steps: [
       [tr("Vào trang Ví tiền, chọn số tiền muốn nạp."), "a50", (s) => s.on("a50", true)],
       [tr("Bấm Tạo mã QR chuyển tiền. Mã chỉ có hạn vài phút."), "get", (s) => s.get("list").replaceChildren(el("b", {}, tr("Chuyển 50.000₫")), node("code", "sim-chip on", tr("Nội dung: NAPABC123")))],
       [tr("Mở ứng dụng ngân hàng, quét mã QR. Số tiền và nội dung đã điền sẵn, đừng sửa. Xong thì bấm Tôi đã chuyển tiền."), "code", () => {}],
-      [tr("Quản trị viên thấy tiền về thì bấm xác nhận. Số dư của bạn tăng lên."), "money", (s) => { s.get("money").textContent = "50.000₫"; }],
+      [tr("Quản trị viên thấy tiền về thì bấm xác nhận. Số dư của bạn tăng lên."), "money", (s) => { s.get("money").textContent = tr("1.000 token"); }],
     ],
   },
 };

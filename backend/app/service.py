@@ -9,7 +9,7 @@ import time
 import uuid
 from collections import Counter
 
-from . import config
+from . import config, media_check
 from .accounts import Accounts
 from .cloud import CloudRunner
 from .db import ACTIVE, Database
@@ -38,6 +38,7 @@ class Studio:
         self._polled: dict[str, float] = {}
         self._wake = threading.Event()
         self._stop = threading.Event()
+        self._join_lock = threading.Lock()  # ghép tốn CPU, nên mỗi lúc một lần
         self._keeper: threading.Thread | None = None
         self._thread: threading.Thread | None = None
 
@@ -139,6 +140,28 @@ class Studio:
         # confirmed_cost_usd không được chép theo: API trả tiền phải được xác nhận lại.
         return self.create_job(request_id=request_id, provider_id=job["provider"],
                                **{k: job[k] for k in ("mode", "prompt", "ratio", "duration", "images", "options")})
+
+    def join_videos(self, jobs: list[dict]) -> Path:
+        """Ghép các video đã xong thành một file tạm; nơi gọi tự xoá file đó. Không tạo tác vụ, không gọi nhà cung cấp."""
+        if len({j["ratio"] for j in jobs}) > 1:
+            raise ProviderError("Các đoạn phải cùng khung hình mới ghép được.")
+        if sum(j["duration"] for j in jobs) > config.MAX_JOIN_SECONDS:
+            raise ProviderError(f"Tổng độ dài tối đa {config.MAX_JOIN_SECONDS} giây.")
+        files = [self.paths.videos / f"{j['id']}.mp4" for j in jobs]
+        if any(j["status"] != "completed" or j["deleted_at"] or not f.is_file() for j, f in zip(jobs, files)):
+            raise ProviderError("Có video chưa xong hoặc không còn trên máy.")
+        if not self._join_lock.acquire(blocking=False):
+            raise ProviderError("Đang ghép một video khác. Bạn thử lại sau ít phút nhé.")
+        target = self.paths.uploads / f"{uuid.uuid4().hex}.tmp"
+        try:
+            media_check.join(files, target)
+        except media_check.BadVideo as exc:
+            target.unlink(missing_ok=True)
+            log.warning("Ghép video lỗi: %s", exc)
+            raise ProviderError("Không ghép được các video này.") from exc
+        finally:
+            self._join_lock.release()
+        return target
 
     # --- Xoá và khôi phục ------------------------------------------------------------
 

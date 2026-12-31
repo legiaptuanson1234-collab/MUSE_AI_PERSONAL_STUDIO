@@ -1,6 +1,16 @@
 # KẾ HOẠCH: Token, nạp tự động, phân quyền
 
-Trạng thái: **bản nháp ngày 31/12/2026, chờ chủ dự án duyệt. Chưa sửa mã.**
+Trạng thái: **chủ dự án duyệt ngày 31/12/2026. Bước 1 và 2 đã xong, chờ chủ xem trước khi làm bước 3.**
+
+Chủ đã quyết: 1 token = **50₫** (gấp đôi số token so với bản nháp, tiền giữ nguyên); bỏ mức thưởng nạp cũ; giữ lượt miễn phí; làm SePay trước; mức lãi tối thiểu 40%. Chủ chưa trả lời về nhân viên nên phân quyền để sau cùng.
+
+| Gói | Token |
+|---|---|
+| 50.000₫ | 1.000 |
+| 100.000₫ | 2.100 (gồm 100 tặng) |
+| 500.000₫ | 11.000 (gồm 1.000 tặng) |
+
+Giá video: 8 token mỗi giây. Trang ví luôn ghi giá này và tỷ lệ 1 token = 50₫ cạnh các gói.
 
 Viết lại từ bản yêu cầu gốc "Bổ sung Tài khoản, Phân quyền, Nạp tiền và Token", sau khi đối chiếu với mã đang chạy. Nguyên tắc: có rồi thì giữ, chưa đủ thì nâng cấp, thiếu thì thêm. Không viết lại từ đầu, không đổi tên bảng đang chạy tốt.
 
@@ -14,7 +24,7 @@ Viết lại từ bản yêu cầu gốc "Bổ sung Tài khoản, Phân quyền,
 | Giới hạn số lần thử | Có cho đăng nhập, đăng ký, tải file. Nằm trong bộ nhớ, đủ cho một tiến trình | Thêm cho tạo đơn nạp và tạo video |
 | Vai trò | Hai vai: chủ, khách | Nâng cấp |
 | Bật tắt chức năng theo người | Chưa có | Thêm |
-| Ví, sổ cái chỉ thêm dòng | Có, tính bằng đồng. Giữ tiền cùng lúc với tạo video, hoàn đúng một lần | Đổi đơn vị sang token |
+| Ví, sổ cái chỉ thêm dòng | Có, tính bằng đồng. Giữ tiền cùng lúc với tạo video, hoàn đúng một lần | Xong: hiện bằng token |
 | Giá chốt lúc tạo, máy chủ tự tính giá | Có | Giữ |
 | Chống bấm đúp khi tạo video | Có (`request_id`) | Giữ, thêm cho đơn nạp |
 | Hàng chờ, quét video hỏng để hoàn | Có, chạy trong cùng tiến trình web | Giữ |
@@ -25,9 +35,9 @@ Viết lại từ bản yêu cầu gốc "Bổ sung Tài khoản, Phân quyền,
 | Nhật ký quản trị | Chỉ biết ai chỉnh ví | Thêm |
 | Khách không xem được dữ liệu của nhau | Có, có kiểm thử | Giữ, thêm kiểm thử cho phần mới |
 | PostgreSQL, Docker không chạy bằng root | Có | Giữ |
-| Nâng cấp bảng trên PostgreSQL | **Chưa có, chỉ tạo được lần đầu** | Làm trước tiên |
+| Nâng cấp bảng trên PostgreSQL | Có từ 31/12/2026 (`MIGRATIONS` trong `db.py`) | Xong |
 | HTTPS, tên miền | Chưa có, chỉ chạy trên máy chủ dự án | Thêm khi đưa lên mạng |
-| Sao lưu | Có, mỗi ngày, giữ 14 bản. Chưa thử khôi phục bản PostgreSQL | Thử khôi phục, viết hướng dẫn |
+| Sao lưu | Có, mỗi ngày, giữ 14 bản. Đã thử khôi phục vào PostgreSQL, 9 bảng khớp | Xong, xem `DOCKER.md` |
 | Điều khoản, chính sách hoàn | Mới có danh sách nội dung cấm | Thêm, chủ duyệt nội dung |
 
 ## 2. Những chỗ sửa so với bản gốc
@@ -57,12 +67,13 @@ Viết lại từ bản yêu cầu gốc "Bổ sung Tài khoản, Phân quyền,
 
 ## 4. Token
 
-- Trong mã gọi là `credit`, trên màn hình gọi là "Token". Số nguyên.
-- Mốc quy đổi: 1 token = 100₫. Giá video ghi bằng token mỗi giây.
+- **Khác bản nháp:** sổ cái `ledger` vẫn ghi bằng đồng, token chỉ là cách hiển thị (`TOKEN_VND = 50` trong `config.py`). Nhờ vậy không phải đổi dữ liệu tiền, không lệch sổ, không phải sửa kiểm thử cũ.
+- Vì thế không được đổi `TOKEN_VND` khi khách đã có số dư: số token trong ví sẽ nhảy theo.
+- Giá mỗi giây phải chia hết cho 50₫. Giá video ghi bằng token mỗi giây.
+- Gói là các mức trong `bonus_tiers`, cộng gói 50.000₫ luôn có. Khách vẫn nhập được số khác, tròn nghìn.
 - Các dòng sổ cái: nạp, tặng, giữ, hoàn, chỉnh tay. Dòng tặng tách khỏi dòng nạp.
-- Đơn nạp chốt giá và số token lúc tạo. Đổi gói sau đó không ảnh hưởng.
+- Chưa làm: đơn nạp chốt số token lúc tạo. Hiện phần tặng tính theo gói đang đặt lúc xác nhận tiền. Làm ở bước 3.
 - Token không hết hạn. Không tặng khi đăng ký.
-- Lúc đổi đơn vị: sao lưu, đổi, rồi đối chiếu từng tài khoản. Hiện sổ cái chưa có dòng nào nên rủi ro thấp.
 
 ## 5. Nạp tự động
 
@@ -78,8 +89,8 @@ Viết lại từ bản yêu cầu gốc "Bổ sung Tài khoản, Phân quyền,
 
 Mỗi bước chạy được, có kiểm thử, có báo cáo, chủ xem rồi mới sang bước sau.
 
-1. **Nâng cấp database:** cơ chế đổi bảng có số phiên bản cho PostgreSQL và SQLite, sao lưu và thử khôi phục.
-2. **Token và gói nạp:** đổi đơn vị ví, gói nạp, giá theo token, chặn lỗ, lịch sử token.
+1. (Xong) **Nâng cấp database:** cơ chế đổi bảng có số phiên bản cho PostgreSQL và SQLite, sao lưu và thử khôi phục.
+2. (Xong) **Token và gói nạp:** ví hiện bằng token, gói nạp, giá theo token, chặn lỗ, lịch sử token.
 3. **Nạp tự động** qua cổng đã chọn, trang đối soát.
 4. **Nhật ký và quản lý:** nhật ký quản trị, lịch sử hoạt động, lọc và phân trang khách, doanh thu, CSV.
 5. **Phân quyền:** bốn vai trò, bật tắt chức năng theo người.
@@ -96,7 +107,6 @@ Dùng máy chủ giả và cổng thanh toán giả. Chạy cả SQLite và Post
 - Sai chữ ký, sai số tiền, sai mã đơn: không cộng.
 - Video hỏng: hoàn đúng 1 lần, kể cả khi khởi động lại giữa chừng. Chưa rõ kết quả: chưa hoàn.
 - Khách A không xem được đơn, video, lịch sử của khách B. Vai trò thiếu quyền nhận 403 trên mọi API quản lý.
-- Tổng sổ cái trước và sau khi đổi đơn vị khớp với từng tài khoản.
 - Không lưu được giá hay gói dưới mức lãi tối thiểu.
 - Trang khách, lịch sử và CSV không lộ nhà cung cấp hay giá gốc.
 - Khôi phục được từ bản sao lưu.
@@ -104,12 +114,8 @@ Dùng máy chủ giả và cổng thanh toán giả. Chạy cả SQLite và Post
 
 Không bật nạp tự động thật trước khi mục này đạt.
 
-## 8. Chủ cần quyết
+## 8. Còn chờ chủ
 
-1. Bỏ thưởng theo mức nạp cũ khi có gói token? Đề nghị: bỏ.
-2. Giữ lượt miễn phí hiện tại? Đề nghị: giữ, tính vào phần chặn lỗ.
-3. Cổng nào trước, SePay hay PayOS? Đề nghị: SePay vì đã tìm hiểu, sẽ đọc lại tài liệu chính thức trước khi làm.
-4. Mức lãi tối thiểu để chặn lỗ.
-5. Có nhân viên dùng trang quản lý chưa? Chưa có thì bước 5 để sau cùng.
+Có nhân viên dùng trang quản lý chưa? Chưa có thì bước 5 để sau cùng.
 
 Chủ tự làm: đăng ký cổng thanh toán, mua tên miền, chuẩn bị SMTP, duyệt điều khoản, hỏi kế toán về thuế và hoá đơn.
