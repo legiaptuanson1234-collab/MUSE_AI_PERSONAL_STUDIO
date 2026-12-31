@@ -21,6 +21,12 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
+## 31/12/2026: sửa khung video mẫu, bỏ mẫu làm bằng Wan
+
+- Video dọc ở "Video mẫu" bị cắt nửa dưới và mất thanh điều khiển. Sửa CSS để video nằm gọn trong khung; khung ở trang khách cao hơn (4:5) để video dọc đỡ nhỏ. Bấm phát, bật tắt tiếng ngay tại chỗ.
+- Mục "Hoạt hình" (video Wan): gỡ video, trả lại prompt cũ, để ẩn. Video gốc trong Thư viện còn nguyên.
+- Kiểm tra: xem thử trên Edge với video dọc và ngang thật (máy chủ giả), kiểm thử ngôn ngữ và kiểm thử chính đạt. Đã triển khai lên Docker.
+
 ## 31/12/2026: đưa video và prompt thật của chủ vào "Video mẫu"
 
 - Thêm thẳng vào dữ liệu đang chạy (chép video đã tạo, không tạo video mới): Đồ ăn, Hoạt hình (thay prompt cũ bằng prompt đã tạo ra video), thêm "Theo video: selfie ở quán", "Theo video: tập gym", "Tiểu phẩm dạy tiếng Anh". Năm mẫu này đứng đầu trang.
