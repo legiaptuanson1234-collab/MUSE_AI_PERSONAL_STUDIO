@@ -23,6 +23,7 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
 ## 31/12/2026
+- Chủ đổi mức tặng thì ô tặng trên trang Tạo video khách đang mở tự cập nhật trong khoảng 8 giây, không cần tải lại. Số lượt vốn đã được máy chủ tính lại ngay. Chưa có: hạn dùng của lượt tặng, và xem hay chỉnh lượt riêng từng khách (đã hỏi chủ). Kiểm tra: bấm thử trên Edge bằng máy chủ giả.
 - Video tặng của khách chạy bằng APIMax, hiện với khách là **Muse 2 miễn phí** (chủ yêu cầu). Tên đó đúng vì cả hai nguồn đều là model Muse Video 2. Hộp xác nhận nói rõ video miễn phí chờ vài phút, tiếng do máy tự chọn, ảnh chỉ mở đầu gần giống.
   - Tác vụ tặng có `options.gift`; chạy được cả khi Muse 1.5 chưa mở bán. APIMax tắt, hết số dư hoặc không nhận file thì tự chuyển sang ArgoLink (lúc đó chưa gửi gì nên không trả tiền hai lần). Trang Thống kê của chủ vẫn hiện nguồn thật.
   - Chốt lãi thấp nhất và cột "Bạn còn lãi" tính lượt tặng theo nguồn đang dùng để tặng (APIMax khi đang bật). Lúc đầu chốt tính theo ArgoLink nên chặn chủ lưu mức tặng cao hơn; đã sửa theo yêu cầu. Khi APIMax tắt hoặc hết số dư, lượt tặng chạy ArgoLink và lãi thấp hơn con số hiện.

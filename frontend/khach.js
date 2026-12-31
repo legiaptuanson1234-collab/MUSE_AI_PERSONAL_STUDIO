@@ -559,7 +559,7 @@ async function refresh() {
     home = await api("/api/my");
     frame();
     announce();
-    const now = JSON.stringify([home.balance, home.active, home.problem, home.user.status]), offered = JSON.stringify(home.models);
+    const now = JSON.stringify([home.balance, home.active, home.problem, home.user.status, home.free]), offered = JSON.stringify(home.models);
     if (offered !== shownModels && page === create) create.render();
     shownModels = offered;
     if (home.active || now !== signature || page === help || page === wallet) await page?.update?.();
