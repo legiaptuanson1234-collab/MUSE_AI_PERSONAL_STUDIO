@@ -28,6 +28,7 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
   - Khách chỉ thấy mô hình đang chạy được. Bảng tên và nguồn nằm ở `MODELS` trong `portal.py`; tên nguồn bị gỡ khỏi mọi lời báo cho khách (`clean`). Mỗi mô hình có hàng chờ riêng. Mức lãi thấp nhất cho phép áp dụng cho cả hai.
   - Hai tên này là tên bán hàng, bên dưới cùng là Muse Video 2. Trang khách chỉ nêu khác biệt có thật (giá, thời gian chờ, ảnh mở đầu, bật tắt tiếng), không nói 1.5 là đời cũ hay kém hơn.
   - Sửa lỗi: video APIMax hỏng thì token về ví ngay, trước đó phải chờ lượt dọn mỗi giờ (chưa khách nào bị).
+  - Dòng thời gian chờ ở đầu trang Tạo video đổi theo mô hình đang chọn.
   - Kiểm tra bằng máy chủ giả: 23 bài APIMax và 552 bài cũ đạt; bấm thử trên Edge cả trang chủ, trang khách, ba ngôn ngữ, khổ điện thoại. Chưa có đơn khách thật nào. Bản sao: `backups/before_muse15`.
 - Thêm nguồn thứ hai APIMax (Muse Video 2, chủ yêu cầu để thử). Chỉ trang của chủ thấy: ô dán key ở Cài đặt, chọn nguồn ở Tạo video. Đơn của khách vẫn đi ArgoLink; `ApiMaxRunner` từ chối tác vụ có tên khách.
   - Mã: `providers/apimax.py`, `providers/apimax_client.py`, `ApiMaxRunner` trong `cloud.py`, `frontend/apimax.js`. Mỗi nguồn có một vòng chạy riêng (`studio.clouds`); `studio.cloud` vẫn là nguồn của khách.

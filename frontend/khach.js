@@ -68,7 +68,7 @@ const create = {
     this.list = el("div", { className: "job-grid" });
     this.pick = el("input", { type: "file", hidden: true });
     this.pick.onchange = async () => { const files = [...this.pick.files]; this.pick.value = ""; await this.add(files); };
-    main.append(el("header", { className: "hello" }, el("h1", {}, tr("Hôm nay bạn muốn làm video gì?")), el("p", { className: "hint" }, model().first_frame ? tr("Viết ý tưởng, chọn khung hình, bấm tạo. Video ngắn thường xong sau 1 tới 2 phút.") : tr("Viết ý tưởng, chọn khung hình, bấm tạo. Video thường xong sau vài phút."))), this.perks = el("div", { className: "perks" }),
+    main.append(el("header", { className: "hello" }, el("h1", {}, tr("Hôm nay bạn muốn làm video gì?")), this.wait = el("p", { className: "hint" })), this.perks = el("div", { className: "perks" }),
       el("form", { className: "composer", noValidate: true, onsubmit: (e) => { e.preventDefault(); this.submit(); } }, this.mode, this.files,
         el("div", { className: "field" }, el("label", { className: "label", htmlFor: "prompt" }, tr("Mô tả video")), prompt,
           el("div", { className: "tools" }, el("a", { className: "text", href: "#mau" }, tr("Chọn từ mẫu")), button(tr("Giúp tôi viết"), compose, "text"), button(tr("Viết sao cho hay?"), tips, "text"), button(tr("Xoá"), () => { form.prompt = prompt.value = ""; keep(); prompt.focus(); }, "text"))),
@@ -80,6 +80,7 @@ const create = {
   error(text = "") { this.problem.textContent = text; this.problem.hidden = !text; },
   set(change) { Object.assign(form, change); keep(); this.error(); this.render(); },
   render() {
+    this.wait.textContent = model().first_frame ? tr("Viết ý tưởng, chọn khung hình, bấm tạo. Video ngắn thường xong sau 1 tới 2 phút.") : tr("Viết ý tưởng, chọn khung hình, bấm tạo. Video thường xong sau vài phút.");
     if (!model().first_frame && form.ratio === "adaptive") form.ratio = "9:16";
     this.mode.replaceChildren(...Object.entries(MODES).map(([k, t]) => el("button", { type: "button", "aria-pressed": String(k === form.mode), onclick: () => this.set({ mode: k, ratio: k === "text_to_video" && form.ratio === "adaptive" ? "9:16" : form.ratio }) }, t)));
     this.renderFiles();
