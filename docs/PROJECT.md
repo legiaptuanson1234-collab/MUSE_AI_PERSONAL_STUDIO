@@ -59,3 +59,5 @@ Tạo hàng loạt trả tiền, ảnh người mẫu kèm ảnh sản phẩm, �
 - Nhà cung cấp báo quá tải (429) thì video nằm chờ rồi gửi lại, không báo lỗi cho khách.
 
 - Khách: Plus nhận ảnh người mẫu, ảnh sản phẩm; Flash và video tặng chỉ tạo từ mô tả.
+
+- Khách có cách tạo "Theo video" (Plus): ảnh nhân vật 6 góc + video mẫu + prompt mẫu.

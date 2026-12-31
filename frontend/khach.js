@@ -6,7 +6,21 @@ import { bulkPage, modelPicker } from "./hangloat.js";
 
 const main = document.getElementById("main");
 const FORM = "customer-form";
-const MODES = { text_to_video: tr("Viết mô tả"), image_to_video: tr("Từ ảnh"), reference_to_video: tr("Theo mẫu") };
+const MODES = { text_to_video: tr("Viết mô tả"), image_to_video: tr("Từ ảnh"), reference_to_video: tr("Theo mẫu"), copy: tr("Theo video") };
+/** Mẫu mô tả cho cách "Theo video". Chỗ trong ngoặc vuông để khách tự điền. */
+const SAMPLE = [
+  tr("Tạo một video, một cảnh liên tục, như quay bằng điện thoại thật."),
+  tr("@image1 là bảng nhân vật 6 góc của cùng một người. Giữ đúng mặt, tóc và trang phục của người này."),
+  tr("@video1 là video mẫu. Làm theo đúng từng động tác, biểu cảm, miệng, tay, góc máy, bối cảnh, ánh sáng và âm thanh của @video1; thay người trong đó bằng người ở @image1."),
+  tr("Giữ nguyên suốt video: [mặt, tóc, mũ, áo, quần, phụ kiện]."),
+  tr("Bối cảnh: [tả ngắn]."),
+  tr("Theo từng giây:"),
+  tr("0–3 giây: [làm gì, tay nào cầm gì, đưa từ đâu tới đâu]."),
+  tr("3–6 giây: [...]."),
+  tr("6–10 giây: [...]."),
+  tr("Không cắt cảnh, không thêm người, không chữ, không logo. Vật di chuyển liên tục, tay đủ 5 ngón."),
+].join("\n");
+const fit = (seconds) => Math.min(30, Math.max(4, Math.round(seconds)));
 const RATIOS = [["9:16", tr("Dọc 9:16")], ["16:9", tr("Ngang 16:9")], ["1:1", tr("Vuông 1:1")]];
 const STATUS = { waiting: tr("Đang chờ"), processing: tr("Đang tạo"), completed: tr("Xong"), failed: tr("Lỗi"), cancelled: tr("Đã huỷ") };
 const TOPUP = { waiting: tr("Chờ xác nhận"), done: tr("Đã cộng tiền"), rejected: tr("Không nhận"), cancelled: tr("Đã huỷ") };
@@ -17,7 +31,7 @@ const dot = (status, text) => el("span", { className: `status ${status}` }, text
 const active = (j) => j.status === "waiting" || j.status === "processing";
 
 let home = null, page = null, timer = null, signature = "", shownModels = "";
-let form = { model: "main", mode: "text_to_video", prompt: "", ratio: "9:16", duration: 4, audio: true, subs: false, subText: null, files: [] };
+let form = { model: "main", mode: "text_to_video", prompt: "", ratio: "9:16", duration: 4, audio: true, subs: false, subText: null, files: [], copy: {} };
 try { form = { ...form, ...JSON.parse(localStorage.getItem(FORM)) }; } catch { /* dùng mặc định */ }
 const keep = () => { try { localStorage.setItem(FORM, JSON.stringify(form)); } catch { /* chỉ mất bản nháp */ } };
 
@@ -46,16 +60,18 @@ const MAX_PICTURES = 20;
 /** Flash chỉ tạo từ mô tả. Ảnh đã chọn vẫn giữ trong nháp để đổi sang Plus là dùng lại được. */
 const wordsOnly = () => !model().files;
 const mode = () => wordsOnly() ? "text_to_video" : form.mode;
-const usedFiles = () => mode() === "text_to_video" ? [] : mode() === "image_to_video" ? form.files.filter((f) => f.type === "image").slice(0, MAX_PICTURES) : form.files;
+/** Cách "Theo video" có hai ô riêng: một ảnh nhân vật và một video mẫu. */
+const copyFiles = () => ["image", "video"].filter((type) => form.copy?.[type]).map((type) => ({ ...form.copy[type], type }));
+const usedFiles = () => mode() === "text_to_video" ? [] : mode() === "copy" ? copyFiles() : mode() === "image_to_video" ? form.files.filter((f) => f.type === "image").slice(0, MAX_PICTURES) : form.files;
 const names = (type) => usedFiles().filter((f) => f.type === type).map((f) => f.name);
 /** Mô hình đang chọn. Mô hình đã nghỉ thì lấy cái đầu tiên còn bán. */
 const model = () => home.models.find((m) => m.id === form.model) || home.models[0];
 /** Chỉ một ảnh mới làm khung hình đầu được. Từ hai ảnh thì gửi làm ảnh mẫu. */
 const manyPictures = () => mode() === "image_to_video" && usedFiles().length > 1;
-const order = () => ({ model: model().id, mode: manyPictures() ? "reference_to_video" : mode(), prompt: withSubtitles(form.prompt.trim(), form), ratio: form.ratio, duration: form.duration, audio: form.audio, images: names("image"), ref_videos: names("video"), ref_audios: names("audio") });
+const order = () => ({ model: model().id, mode: manyPictures() || mode() === "copy" ? "reference_to_video" : mode(), prompt: withSubtitles(form.prompt.trim(), form), ratio: form.ratio, duration: form.duration, audio: form.audio, images: names("image"), ref_videos: names("video"), ref_audios: names("audio") });
 
 /** Chữ mờ trong ô mô tả, đổi theo cách tạo và số ảnh. */
-const example = () => mode() === "reference_to_video" || manyPictures() ? tr("Ví dụ: Ảnh 1 là người mẫu, ảnh 2 là sản phẩm. Người mẫu ở ảnh 1 cầm sản phẩm ở ảnh 2, mỉm cười nhìn vào máy quay. Bối cảnh quán cà phê sáng, máy quay tiến chậm lại gần.")
+const example = () => mode() === "copy" ? tr("Bấm Dùng prompt mẫu, rồi sửa các chỗ trong ngoặc vuông.") : mode() === "reference_to_video" || manyPictures() ? tr("Ví dụ: Ảnh 1 là người mẫu, ảnh 2 là sản phẩm. Người mẫu ở ảnh 1 cầm sản phẩm ở ảnh 2, mỉm cười nhìn vào máy quay. Bối cảnh quán cà phê sáng, máy quay tiến chậm lại gần.")
   : mode() === "image_to_video" ? tr("Tả điều sẽ chuyển động trong ảnh. Ví dụ: cô gái quay đầu lại mỉm cười, tóc bay nhẹ trong gió, máy quay tiến chậm lại gần.") : tr("Ví dụ: một chú mèo con nằm bên cửa sổ nắng, vươn vai rồi nhìn vào máy quay. Âm thanh: tiếng mèo kêu khẽ.");
 
 const create = {
@@ -63,7 +79,7 @@ const create = {
     const prompt = el("textarea", { id: "prompt", rows: 6, value: form.prompt, maxLength: home.max_prompt_chars });
     prompt.oninput = () => { form.prompt = prompt.value; keep(); this.error(); };
     this.prompt = prompt;
-    this.mode = el("div", { className: "tabs three", role: "group", "aria-label": tr("Cách tạo") });
+    this.mode = el("div", { className: "tabs four", role: "group", "aria-label": tr("Cách tạo") });
     this.files = el("div", { className: "field" });
     this.options = el("div", { className: "stack" });
     this.foot = el("div", { className: "submit" });
@@ -109,6 +125,7 @@ const create = {
     this.prompt.placeholder = example();
     this.files.hidden = mode() === "text_to_video";
     if (this.files.hidden) return;
+    if (mode() === "copy") { this.renderCopy(); return; }
     const pictures = form.mode === "image_to_video", many = manyPictures(), one = pictures && !many, full = pictures && usedFiles().length >= MAX_PICTURES;
     this.pick.accept = pictures ? "image/png,image/jpeg" : "image/png,image/jpeg,video/mp4,video/quicktime,audio/wav,audio/mpeg";
     this.pick.multiple = true;
@@ -128,6 +145,45 @@ const create = {
     this.files.replaceChildren(...[rows.length ? el("ul", { className: "files" }, rows) : null, full ? null : drop,
       pictures ? el("p", { className: "hint" }, many ? tr("Hãy nói rõ từng ảnh trong mô tả, ví dụ: ảnh 1 là người mẫu, ảnh 2 là sản phẩm. Máy dùng các ảnh làm mẫu, không chắc mở đầu đúng bằng ảnh nào. Giá không đổi.") : model().first_frame ? tr("Một ảnh: video mở đầu đúng bằng ảnh đó. Nhiều ảnh: máy lấy các ảnh làm mẫu.") : tr("Một ảnh: video mở đầu theo ảnh đó, có thể không giống hệt. Nhiều ảnh: máy lấy các ảnh làm mẫu.")) : el("p", { className: "hint" }, tr("Bấm Chèn để nhắc tới file trong mô tả, ví dụ: ảnh 1 là người mẫu, ảnh 2 là sản phẩm. Cần ít nhất một ảnh hoặc video."))].filter(Boolean));
   },
+  renderCopy() {
+    const take = (type) => { this.slot = type; this.pick.accept = type === "image" ? "image/png,image/jpeg" : "video/mp4,video/quicktime"; this.pick.multiple = false; this.pick.click(); };
+    const slot = (type, title, note) => {
+      const f = form.copy?.[type];
+      if (!f) {
+        const drop = el("button", { type: "button", className: "drop", onclick: () => take(type) }, el("b", {}, title), el("span", {}, note));
+        drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+        drop.ondragleave = () => drop.classList.remove("over");
+        drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); this.slot = type; this.add([...e.dataTransfer.files]); };
+        return drop;
+      }
+      return el("ul", { className: "files" }, el("li", {}, type === "image" ? el("img", { src: `/media/uploads/${f.name}`, alt: "" }) : el("span", { className: "kind" }, "Video"),
+        el("div", {}, el("b", {}, type === "image" ? "@image1" : "@video1"), el("p", { className: "hint clip" }, f.seconds ? tr`${f.label}, dài ${f.seconds} giây` : f.label)), el("span"),
+        button(icon("close"), () => { delete form.copy[type]; this.set({}); }, "icon-button", { "aria-label": tr`Bỏ ${f.label}` })));
+    };
+    const sample = async () => {
+      if (form.prompt.trim() && !await confirmBox(tr("Thay mô tả đang viết?"), tr("Mô tả trong ô sẽ được thay bằng prompt mẫu."), tr("Dùng prompt mẫu"))) return;
+      form.prompt = this.prompt.value = SAMPLE; keep(); this.error(); this.prompt.focus();
+    };
+    this.files.replaceChildren(
+      el("p", { className: "hint" }, tr("Cần: ảnh nhân vật 6 góc (rõ mặt, lưng, trang phục) và video mẫu MP4 dài 9–15 giây, ít người, động tác rõ.")),
+      slot("image", tr("Ảnh nhân vật 6 góc"), tr("JPG hoặc PNG")), slot("video", tr("Video mẫu"), tr("MP4 hoặc MOV")),
+      el("p", { className: "hint" }, tr("Chọn độ dài bằng video mẫu, bấm Dùng prompt mẫu rồi sửa chỗ trong ngoặc vuông, bấm tạo.")),
+      el("p", { className: "hint" }, tr("Mẹo để khớp: chia động tác theo từng giây, ghi rõ tay nào cầm gì, đưa từ đâu tới đâu.")),
+      el("div", {}, button(tr("Dùng prompt mẫu"), sample, "ghost")));
+  },
+  async addCopy(file) {
+    const type = this.slot || (file.type.startsWith("video/") ? "video" : "image");
+    const fits = type === "image" ? ["image/png", "image/jpeg"].includes(file.type) : ["video/mp4", "video/quicktime"].includes(file.type);
+    if (!fits) { this.error(type === "image" ? tr("Ô này chỉ nhận ảnh JPG hoặc PNG.") : tr("Ô này chỉ nhận video MP4 hoặc MOV.")); return; }
+    toast(tr`Đang tải lên ${file.name}…`);
+    try {
+      const r = await api("/api/my/uploads", { method: "POST", body: file }), seconds = type === "video" ? await videoLength(`/media/uploads/${r.name}`) : null;
+      form.copy = { ...form.copy, [type]: { name: r.name, label: file.name, seconds } };
+      if (seconds) form.duration = fit(seconds);
+    } catch (e) { this.error(`${file.name}: ${e.message}`); }
+    keep();
+    if (page === this) this.render();
+  },
   renderFoot() {
     const price = model().price_per_second * form.duration, free = home.free.ready && home.free.left > 0 && form.duration <= home.free.seconds && !usedFiles().length, short = price > home.balance && !free, full = home.active >= home.max_active, paused = home.user.status !== "active";
     this.foot.replaceChildren(...[
@@ -140,6 +196,7 @@ const create = {
   },
   async add(files) {
     this.error();
+    if (mode() === "copy") { if (files[0]) await this.addCopy(files[0]); return; }
     if (form.mode === "image_to_video") {
       const room = MAX_PICTURES - usedFiles().length, pictures = files.filter((f) => ["image/png", "image/jpeg"].includes(f.type));
       if (pictures.length < files.length) this.error(tr("Mục này chỉ nhận ảnh JPG hoặc PNG."));
@@ -161,6 +218,8 @@ const create = {
     if (!form.prompt.trim()) { this.error(tr("Hãy viết mô tả trước.")); this.prompt.focus(); return; }
     if (mode() === "image_to_video" && !names("image").length) { this.error(tr("Hãy chọn ít nhất một ảnh.")); return; }
     if (mode() === "reference_to_video" && !names("image").length && !names("video").length) { this.error(tr("Cần ít nhất một ảnh hoặc video mẫu.")); return; }
+    if (mode() === "copy" && !form.copy?.image) { this.error(tr("Hãy tải ảnh nhân vật lên.")); return; }
+    if (mode() === "copy" && !form.copy?.video) { this.error(tr("Hãy tải video mẫu lên.")); return; }
     const go = this.foot.querySelector("button.primary");
     go.disabled = true;
     try {
@@ -168,6 +227,7 @@ const create = {
       if (body.prompt.length > home.max_prompt_chars) throw new Error(tr`Mô tả và phần phụ đề cộng lại dài quá ${count(home.max_prompt_chars)} ký tự. Hãy viết ngắn bớt.`);
       const seen = await api("/api/my/check", { json: body });
       const how = await confirmOrder(seen);
+      if (how === "match") { form.duration = fit(form.copy.video.seconds); keep(); this.render(); await this.submit(); return; }
       if (how) {
         const free = how === "free";
         const job = await api("/api/my/jobs", { json: { ...body, request_id: crypto.randomUUID(), free, confirmed_vnd: free ? 0 : seen.price } });
@@ -193,17 +253,37 @@ function shape(ratio) {
   box.style.height = `${(15 * h) / Math.max(w, h)}px`;
   return box;
 }
+/** Số giây của video mẫu, đọc từ chính file đã tải lên. Trình duyệt không mở được thì là null. */
+function videoLength(src) {
+  return new Promise((resolve) => {
+    const video = document.createElement("video");
+    const done = (s) => { clearTimeout(timer); resolve(Number.isFinite(s) && s > 0 ? Math.round(s * 10) / 10 : null); };
+    const timer = setTimeout(done, 5000);
+    video.onloadedmetadata = () => done(video.duration);
+    video.onerror = () => done();
+    video.preload = "metadata";
+    video.src = src;
+  });
+}
 function confirmOrder(seen) {
   return new Promise((resolve) => {
     let how = null;
     const free = seen.free.ready && seen.free.left > 0 && form.duration <= seen.free.seconds && !usedFiles().length, pick = (v) => () => { how = v; box.close(); };
     const row = (a, b) => el("div", { className: "between" }, el("span", {}, a), el("b", { className: "num" }, b));
     const enough = seen.balance >= seen.price;
-    const box = openDialog(tr("Tạo video này?"), el("p", { className: "two" }, form.prompt), el("p", { className: "hint" }, tr`${MODES[mode()]}${manyPictures() ? tr` (${usedFiles().length} ảnh làm mẫu)` : ""}, ${form.duration} giây, ${!model().sound_choice ? tr("tiếng do máy tự chọn") : form.audio ? tr("có tiếng") : tr("không tiếng")}${form.subs ? tr(", có phụ đề") : tr(", không phụ đề")}`),
+    // Cách "Theo video": hỏi lại độ dài (khách tự quyết), và xác nhận quyền dùng hình người.
+    const copying = mode() === "copy", sec = copying ? form.copy.video.seconds : null, want = sec ? fit(sec) : null;
+    const agree = el("input", { type: "checkbox", onchange: () => { paid.disabled = !agree.checked || !enough || !!seen.problem; } });
+    const paid = button(tr`Tạo video, ${token(seen.price)}`, pick("paid"), free ? "ghost" : "primary", { disabled: copying || !enough || !!seen.problem });
+    const asks = !copying ? [] : [
+      el("p", { className: "notice" }, !sec ? tr("Bạn đã chỉnh thời lượng khớp video mẫu chưa?") : want !== form.duration ? tr`Bạn đã chỉnh thời lượng khớp video mẫu chưa? Video mẫu dài ${sec} giây, bạn đang chọn ${form.duration} giây.` : tr`Video mẫu dài ${sec} giây, bạn chọn ${form.duration} giây: đã khớp.`),
+      /\[[^\]]*\]/.test(form.prompt) ? el("p", { className: "notice" }, tr("Mô tả còn chỗ trong ngoặc vuông chưa sửa.")) : null,
+      el("label", { className: "check" }, agree, el("span", {}, tr("Tôi có quyền dùng ảnh và video này. Người trong đó từ 18 tuổi, đã đồng ý, và tôi không giả mạo ai.")))].filter(Boolean);
+    const box = openDialog(tr("Tạo video này?"), ...asks, el("p", { className: "two" }, form.prompt), el("p", { className: "hint" }, tr`${MODES[mode()]}${manyPictures() ? tr` (${usedFiles().length} ảnh làm mẫu)` : ""}, ${form.duration} giây, ${!model().sound_choice ? tr("tiếng do máy tự chọn") : form.audio ? tr("có tiếng") : tr("không tiếng")}${form.subs ? tr(", có phụ đề") : tr(", không phụ đề")}`),
       seen.warnings.map((w) => el("p", { className: "notice" }, srv(w))), el("div", { className: "total" }, home.models.length > 1 || model().id !== "main" ? row(tr("Mô hình"), model().name) : "", row(tr("Giá"), token(seen.price)), row(tr("Còn lại trong ví"), enough ? token(seen.balance - seen.price) : tr("Không đủ"))),
       el("p", { className: "hint" }, free ? tr`Bạn còn ${seen.free.left} lượt miễn phí. Dùng lượt thì ví không bị trừ. Khi đã bắt đầu tạo thì không huỷ được.` : tr("Video lỗi thì token tự về ví. Khi đã bắt đầu tạo thì không huỷ được.")),
       free && model().sound_choice ? el("p", { className: "hint" }, tr("Video miễn phí: thường chờ vài phút, tiếng do máy tự chọn.")) : "",
-      el("div", { className: "actions end" }, button(tr("Thôi"), () => box.close()), button(tr`Tạo video, ${token(seen.price)}`, pick("paid"), free ? "ghost" : "primary", { disabled: !enough || !!seen.problem }), free ? button(tr("Dùng 1 video Muse 2.0 miễn phí"), pick("free"), "primary") : null));
+      el("div", { className: "actions end" }, button(tr("Thôi"), () => box.close()), want && want !== form.duration ? button(tr`Chỉnh thành ${want} giây`, pick("match"), "ghost") : null, paid, free ? button(tr("Dùng 1 video Muse 2.0 miễn phí"), pick("free"), "primary") : null));
     box.addEventListener("close", () => resolve(how), { once: true });
   });
 }

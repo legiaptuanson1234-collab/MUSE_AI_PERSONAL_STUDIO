@@ -21,6 +21,12 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
+## 31/12/2026: cách tạo "Theo video" cho khách (chỉ Plus)
+- Thẻ thứ tư ở trang Tạo video: một ảnh nhân vật 6 góc (@image1), một video mẫu (@video1), hướng dẫn chữ mờ, nút Dùng prompt mẫu (3 tiếng). Độ dài tự đặt theo video mẫu.
+- Trước khi tạo: hỏi đã chỉnh độ dài khớp chưa (nút chỉnh giúp, vẫn được giữ số tự chọn), và bắt tích xác nhận quyền dùng hình người, đủ 18 tuổi, không giả mạo.
+- Số thật hôm nay: ArgoLink tính đúng số giây video ra, không tính giây của video mẫu.
+- Đủ bộ kiểm thử đạt (máy chủ giả), đi thử bằng Edge. Sao lưu `backups/before_copy_mode`.
+
 ## 31/12/2026: Flash và video tặng chỉ tạo từ mô tả
 - Chủ yêu cầu: ảnh người mẫu, ảnh sản phẩm chỉ có ở Muse 2.0 Plus. Flash và video tặng (cùng nguồn) chỉ nhận chữ, ở trang Tạo video, Hàng loạt và cả máy chủ. "Nối dài", dùng video làm mẫu chuyển sang Plus. Trang của chủ vẫn gửi được ảnh qua APIMax để thử.
 - Thay 2 bài kiểm thử cũ trong `test_apimax.py` (khách gửi ảnh qua Flash) vì luật đổi. Đủ bộ đạt (máy chủ giả), mở thử bằng Edge. Sao lưu `backups/before_flash_text`.
