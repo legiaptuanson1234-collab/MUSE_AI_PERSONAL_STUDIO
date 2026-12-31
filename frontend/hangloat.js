@@ -10,11 +10,19 @@ const SCRIPTS = [
   [tr("Dùng hằng ngày"), tr`Người mẫu trong ${MODEL} dùng sản phẩm trong ${PRODUCT} trong căn nhà ấm cúng buổi sáng, cử chỉ tự nhiên, quay kiểu điện thoại cầm tay. Âm thanh: tiếng sinh hoạt nhẹ trong nhà.`],
 ];
 
+/** Chọn mô hình. Chỉ hiện khi có nhiều hơn một, hoặc khi mô hình duy nhất không phải bản thường. */
+export function modelPicker(models, now, price, set) {
+  if (models.length < 2 && now.id === "main") return "";
+  return el("div", { className: "field" }, el("span", { className: "label" }, tr("Mô hình")), choices(tr("Mô hình"), models.map((m) => [m.id, tr`${m.name}, ${price(m.price_per_second)}/giây`]), now.id, set),
+    el("p", { className: "hint" }, now.first_frame ? tr("Mở đầu được đúng bằng ảnh của bạn, chọn được có tiếng hay không.") : tr("Giá tiết kiệm, thường chờ vài phút. Ảnh được dùng làm mẫu, tiếng do máy tự chọn.")));
+}
+
 export function bulkPage({ main, home, refresh, isOpen, done }) {
-  let form = { model: [], products: [], text: "", perLine: false, together: false, pair: false, lead: null, ratio: "9:16", duration: 5, audio: true, subs: false, subText: null };
+  let form = { model: [], products: [], text: "", perLine: false, together: false, pair: false, lead: null, engine: "main", ratio: "9:16", duration: 5, audio: true, subs: false, subText: null };
   try { form = { ...form, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* dùng mặc định */ }
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(form)); } catch { /* chỉ mất bản nháp */ } };
   const money = (v) => tokens(v, home().token_vnd);  // giá và số dư, hiện bằng token
+  const engine = () => home().models.find((m) => m.id === form.engine) || home().models[0];
   const off = new Set();
   let ui = null, sending = false;
 
@@ -71,13 +79,13 @@ export function bulkPage({ main, home, refresh, isOpen, done }) {
     lead.oninput = () => { form.lead = lead.value; keep(); preview(); };
     ui.extra.replaceChildren(form.model.length || form.products.length ? field(tr("Câu dẫn ghép vào đầu kịch bản chưa nhắc tới ảnh"), lead, tr`${MODEL} và ${PRODUCT} tự đổi thành đúng ảnh của từng video.`) : "",
       form.products.length > 1 && !form.together ? el("div", { className: "field" }, el("span", { className: "label" }, tr("Cách ghép")), choices(tr("Cách ghép"), [[false, tr("Mỗi sản phẩm làm đủ mọi kịch bản")], [true, tr("Ghép lần lượt từng cặp")]], form.pair, (v) => { form.pair = v; keep(); draw(); })) : "");
-    ui.look.replaceChildren(el("h2", {}, tr("3. Khung hình và độ dài")), choices(tr("Khung hình"), [["9:16", tr("Dọc 9:16")], ["16:9", tr("Ngang 16:9")], ["1:1", tr("Vuông 1:1")]], form.ratio, (v) => { form.ratio = v; keep(); draw(); }),
-      choices(tr("Độ dài"), [4, 5, 8, 10, 15, 20, 30].map((n) => [n, tr`${n} giây`]), form.duration, (v) => { form.duration = Number(v); keep(); draw(); }), box(form.audio, tr("Có tiếng (giá như nhau)"), (v) => { form.audio = v; }), subtitleField(form, () => { keep(); preview(); }));
+    ui.look.replaceChildren(el("h2", {}, tr("3. Khung hình và độ dài")), modelPicker(home().models, engine(), money, (v) => { form.engine = v; keep(); draw(); }), choices(tr("Khung hình"), [["9:16", tr("Dọc 9:16")], ["16:9", tr("Ngang 16:9")], ["1:1", tr("Vuông 1:1")]], form.ratio, (v) => { form.ratio = v; keep(); draw(); }),
+      choices(tr("Độ dài"), [4, 5, 8, 10, 15, 20, 30].map((n) => [n, tr`${n} giây`]), form.duration, (v) => { form.duration = Number(v); keep(); draw(); }), engine().sound_choice ? box(form.audio, tr("Có tiếng (giá như nhau)"), (v) => { form.audio = v; }) : "", subtitleField(form, () => { keep(); preview(); }));
     preview();
   }
 
   function preview() {
-    const all = plan(), list = chosen(), h = home(), each = h.price_per_second * form.duration, total = each * list.length, room = h.max_bulk - h.active, short = total > h.balance;
+    const all = plan(), list = chosen(), h = home(), each = engine().price_per_second * form.duration, total = each * list.length, room = h.max_bulk - h.active, short = total > h.balance;
     ui.list.replaceChildren(el("div", { className: "between" }, el("h2", {}, all.length ? tr`Sẽ tạo ${list.length} video` : tr("Xem trước")), list.length < all.length ? button(tr("Lấy lại video đã bỏ"), () => { off.clear(); preview(); }, "text") : ""),
       all.length ? el("ol", { className: "plan" }, list.slice(0, 60).map((v, i) => el("li", {}, el("b", { className: "num" }, i + 1), v.files.length ? el("div", { className: "mini" }, v.files.slice(0, 3).map((f) => el("img", { src: `/media/uploads/${f.name}`, alt: f.label }))) : "",
         el("div", {}, el("p", {}, v.text), v.lost ? el("p", { className: "error" }, tr("Kịch bản này nhắc tới ảnh nhưng bạn chưa thêm ảnh đó.")) : ""), button(icon("close"), () => { off.add(v.key); preview(); }, "icon-button", { "aria-label": tr`Bỏ video ${i + 1}` }))))
@@ -86,18 +94,18 @@ export function bulkPage({ main, home, refresh, isOpen, done }) {
       : list.some((v) => v.lost) ? tr("Có kịch bản nhắc tới ảnh chưa thêm. Hãy thêm ảnh hoặc sửa kịch bản.") : list.some((v) => v.clash) ? list.find((v) => v.clash).clash : list.some((v) => v.prompt.length > h.max_prompt_chars) ? tr`Có mô tả dài quá ${count(h.max_prompt_chars)} ký tự.` : "");
     ui.foot.replaceChildren(...[stop ? el("p", { className: "notice" }, stop) : short ? el("p", { className: "notice" }, tr`Ví còn ${money(h.balance)}, thiếu ${money(total - h.balance)}.`) : null,
       short && !stop ? el("a", { className: "primary big", href: "#vi" }, tr("Nạp tiền")) : el("button", { type: "button", className: "primary big", disabled: !list.length || !!stop || sending, onclick: submit }, list.length ? tr`Tạo ${list.length} video, ${money(total)}` : tr("Tạo hàng loạt")),
-      el("p", { className: "hint" }, list.length ? tr`${list.length} video × ${form.duration} giây × ${money(h.price_per_second)}, ${form.subs ? tr("có") : tr("không")} phụ đề. ` : "", el("span", { className: "safe" }, tr("Video hỏng không mất token, token tự về ví.")))].filter(Boolean));
+      el("p", { className: "hint" }, list.length ? tr`${list.length} video × ${form.duration} giây × ${money(engine().price_per_second)}, ${form.subs ? tr("có") : tr("không")} phụ đề. ` : "", el("span", { className: "safe" }, tr("Video hỏng không mất token, token tự về ví.")))].filter(Boolean));
   }
 
   function submit() {
-    const list = chosen(), h = home(), total = h.price_per_second * form.duration * list.length, pictures = list.some((v) => v.files.length), id = crypto.randomUUID();
+    const list = chosen(), h = home(), kind = engine(), total = kind.price_per_second * form.duration * list.length, pictures = list.some((v) => v.files.length), id = crypto.randomUUID();
     const right = el("input", { type: "checkbox", onchange: () => { go.disabled = !right.checked; } }), problem = el("p", { className: "error", role: "alert", hidden: true });
     const row = (a, b) => el("div", { className: "between" }, el("span", {}, a), el("b", { className: "num" }, b));
     const go = button(tr`Tạo ${list.length} video, ${money(total)}`, async () => {
       go.disabled = sending = true;
       try {
         // Cùng mã cho mọi lần bấm trong hộp này, nên mất mạng rồi bấm lại cũng không tạo trùng.
-        await api("/api/my/bulk", { json: { request_id: id, items: list.map((v) => ({ prompt: v.prompt, images: v.files.map((f) => f.name) })), ratio: form.ratio, duration: form.duration, audio: form.audio, confirmed_vnd: total, has_rights: right.checked } });
+        await api("/api/my/bulk", { json: { request_id: id, items: list.map((v) => ({ prompt: v.prompt, images: v.files.map((f) => f.name) })), ratio: form.ratio, duration: form.duration, audio: form.audio, model: kind.id, confirmed_vnd: total, has_rights: right.checked } });
         box.close();
         toast(tr`Đã nhận ${list.length} video.`);
         done();
@@ -105,7 +113,7 @@ export function bulkPage({ main, home, refresh, isOpen, done }) {
       sending = false;
       if (isOpen()) preview();
     }, "primary", { disabled: pictures });
-    const box = openDialog(tr`Tạo ${list.length} video này?`, el("div", { className: "total" }, row(tr("Mỗi video"), tr`${form.duration} giây, ${money(h.price_per_second * form.duration)}`), row(tr("Tổng cộng"), money(total)), row(tr("Còn lại trong ví"), money(h.balance - total))),
+    const box = openDialog(tr`Tạo ${list.length} video này?`, el("div", { className: "total" }, row(tr("Mỗi video"), tr`${form.duration} giây, ${money(kind.price_per_second * form.duration)}`), row(tr("Tổng cộng"), money(total)), row(tr("Còn lại trong ví"), money(h.balance - total))),
       pictures ? el("label", { className: "check" }, right, el("span", {}, tr("Tôi có quyền dùng các ảnh này. Người trong ảnh từ 18 tuổi và đồng ý xuất hiện trong video quảng cáo."))) : null,
       el("p", { className: "notice good" }, tr("Video nào hỏng thì token của video đó tự về ví. Video chưa bắt đầu thì huỷ được.")),
       el("p", { className: "hint" }, tr`Hệ thống tạo ${h.parallel > 1 ? tr`tối đa ${h.parallel} video cùng lúc` : tr("lần lượt từng video")}. Bạn tắt trang vẫn chạy tiếp. Nên thử 1 video trước khi chạy cả loạt.`), problem,

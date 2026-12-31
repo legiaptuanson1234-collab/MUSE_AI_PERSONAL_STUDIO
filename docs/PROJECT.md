@@ -12,7 +12,7 @@ Repo: `legiaptuanson1234-collab/MUSE_AI_PERSONAL_STUDIO`, nhánh `main`.
 Nguồn tạo video:
 - **Wan 2.2 Local**: chạy trên GPU của máy, miễn phí, không tiếng. Cần ComfyUI ở `D:/AICR`. Chỉ chạy khi mở trực tiếp trên Windows.
 - **Muse Video 2** qua ArgoLink: trả tiền, có tiếng, 4 tới 30 giây, 720p.
-- **Muse Video 2** qua APIMax: nguồn thứ hai, rẻ hơn, đang thử. Chỉ chủ dùng, khách không thấy. Chưa tạo video thật nào.
+- **Muse Video 2** qua APIMax: nguồn rẻ hơn. Khách thấy tên **Muse 1.5** khi chủ mở bán ở trang Giá và nhận tiền (đang tắt, chờ xin phép bán lại).
 - Demo đã ẩn khỏi giao diện, giữ lại để kiểm thử.
 
 ## Chức năng đã có

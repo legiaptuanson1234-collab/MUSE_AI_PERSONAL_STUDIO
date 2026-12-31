@@ -33,6 +33,9 @@ TYPES_IMAGE = re.compile(r"\.(?:png|jpg)$")
 SAMPLE_ID = re.compile(r"[a-z0-9-]{3,40}")
 MAX_SAMPLE_BYTES = 200 * 1024 * 1024
 BUSY = "Hệ thống tạm thời chưa tạo được video. Quản trị viên đã được báo, và bạn chưa bị trừ token."
+# Mô hình khách thấy: mã -> (tên hiện cho khách, nguồn thật). Tên nguồn thật không bao giờ được gửi cho khách.
+MODELS = {"main": ("Muse 2", "argolink"), "lite": ("Muse 1.5", "apimax")}
+SHOWN_AS = {source: kind for kind, (_, source) in MODELS.items()}
 MIN_TOPUP, MAX_TOPUP = 10_000, 50_000_000
 
 Money = Annotated[int, Field(ge=1, le=MAX_TOPUP)]
@@ -69,6 +72,7 @@ class VideoIn(Strict):
     ref_videos: Annotated[list[RefName], Field(max_length=5)] = []
     ref_audios: Annotated[list[RefName], Field(max_length=5)] = []
     audio: bool = True
+    model: Literal[tuple(MODELS)] = "main"
 
 
 class OrderIn(VideoIn):
@@ -89,6 +93,7 @@ class BulkIn(Strict):
     ratio: Literal["9:16", "16:9", "1:1"]
     duration: Annotated[int, Field(ge=4, le=30)]
     audio: bool = True
+    model: Literal[tuple(MODELS)] = "main"
     confirmed_vnd: Annotated[int, Field(ge=0)]  # tổng tiền cả loạt khách đã thấy và đồng ý
     has_rights: bool = False  # có quyền dùng ảnh, và người trong ảnh đồng ý
 
@@ -133,6 +138,8 @@ class Tier(Strict):
 
 class ShopIn(Strict):
     price_vnd_per_second: Annotated[int, Field(ge=0, le=1_000_000)] | None = None
+    lite_price_vnd: Annotated[int, Field(ge=0, le=1_000_000)] | None = None
+    lite_open: bool | None = None
     bonus_tiers: Annotated[list[Tier], Field(max_length=5)] | None = None
     free_every_vnd: Annotated[int, Field(ge=0, le=MAX_TOPUP)] | None = None
     free_min_topup: Annotated[int, Field(ge=MIN_TOPUP, le=MAX_TOPUP)] | None = None
@@ -275,33 +282,49 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
 
     my = APIRouter(prefix="/api/my")
 
-    def not_ready() -> str | None:
+    source = {kind: studio.providers[pid] for kind, (_, pid) in MODELS.items()}
+    PRICE_KEY = {"main": "price_vnd_per_second", "lite": "lite_price_vnd"}
+
+    def clean(exc: Exception) -> str:
+        """Lời báo lỗi cho khách, đã bỏ tên nguồn."""
+        return app.state.neutral(str(exc)).replace(source["lite"].info.name, MODELS["lite"][0]).replace("APIMax", "máy chủ tạo video")
+
+    def not_ready(kind: str = "main") -> str | None:
         """Lý do khách chưa tạo được, viết cho khách đọc. None là sẵn sàng."""
         settings = db.settings()
-        if not settings["price_vnd_per_second"]:
+        if not settings[PRICE_KEY[kind]]:
             return "Quản trị viên chưa đặt giá, nên chưa tạo được video."
-        if studio.manager.blockers(argolink) or settings["argolink_test_mode"]:
+        closed = settings["argolink_test_mode"] if kind == "main" else not settings["lite_open"]
+        if closed or studio.manager.blockers(source[kind]):
             return "Hệ thống đang bảo trì, chưa tạo được video. Bạn quay lại sau nhé."
-        if (base := cost_per_second(settings)) and base >= settings["price_vnd_per_second"]:  # giá gốc vừa tăng: thà ngừng còn hơn bán lỗ
+        if (base := cost_per_second(settings, kind)) and base >= settings[PRICE_KEY[kind]]:  # giá gốc vừa tăng: thà ngừng còn hơn bán lỗ
             return "Hệ thống đang bảo trì, chưa tạo được video. Bạn quay lại sau nhé."
         return None
 
-    def cost_per_second(settings: dict) -> float | None:
-        return argolink.price.usd_per_second * settings["usd_vnd"] if argolink.price else None
+    def cost_per_second(settings: dict, kind: str = "main") -> float | None:
+        return source[kind].price.usd_per_second * settings["usd_vnd"] if source[kind].price else None
 
-    def worst_margin(settings: dict) -> float | None:
+    def offers() -> list[dict]:
+        """Các mô hình khách chọn được. Không có cái nào sẵn sàng thì trả về cái đầu, kèm lý do."""
+        settings = db.settings()
+        found = [{"id": kind, "name": name, "price_per_second": settings[PRICE_KEY[kind]], "problem": not_ready(kind),
+                  "first_frame": kind == "main", "sound_choice": kind == "main"} for kind, (name, _) in MODELS.items() if kind == "main" or settings["lite_open"]]
+        return [m for m in found if not m["problem"]] or found[:1]
+
+    def worst_margin(settings: dict, kind: str = "main") -> float | None:
         """Phần trăm lãi thấp nhất: khách nạp ở mức thưởng cao nhất, rồi dùng hết cả thưởng lẫn lượt miễn phí."""
-        base, sale = cost_per_second(settings), settings["price_vnd_per_second"]
+        base, sale = cost_per_second(settings, kind), settings[PRICE_KEY[kind]]
         if not base or not sale:
             return None
         bonus = max((t["percent"] for t in settings["bonus_tiers"]), default=0)
         gift = settings["free_seconds"] / settings["free_every_vnd"] if settings["free_every_vnd"] else 0
-        return 100 * (1 - base * (1 / sale + gift) * (1 + bonus / 100))
+        dearest = max(base, cost_per_second(settings) or 0)  # lượt miễn phí có thể được dùng cho mô hình đắt hơn
+        return 100 * (1 - (base / sale + dearest * gift) * (1 + bonus / 100))
 
-    def view(job: dict, line: list[str] | None = None) -> dict:
+    def view(job: dict, line: dict[str, int] | None = None) -> dict:
         money, why = accounts.job_money(job["id"]), reasons.of(job)
         waiting = job["status"] == "waiting" or (job["status"] == "processing" and not job["submitted_at"])
-        ahead = line.index(job["id"]) if waiting and line and job["id"] in line else None
+        ahead = line.get(job["id"]) if waiting and line else None
         stage = None
         if job["status"] in ACTIVE:
             stage = ("Hệ thống đang tạm nghỉ, video của bạn vẫn giữ chỗ" if waiting and db.settings()["queue_paused"] else
@@ -310,7 +333,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         done = job["status"] == "completed"
         options, meta, keep = job["options"], job["metadata"], db.settings()["keep_days"]
         return {
-            "id": job["id"], "code": job_code(job["id"]), "status": job["status"], "stage": stage, "progress": job["progress"] if job["submitted_at"] else None,
+            "id": job["id"], "code": job_code(job["id"]), "model": (kind := SHOWN_AS.get(job["provider"], "main")), "model_name": MODELS[kind][0], "status": job["status"], "stage": stage, "progress": job["progress"] if job["submitted_at"] else None,
             "can_cancel": waiting, "mode": job["mode"], "prompt": job["prompt"], "ratio": job["ratio"], "duration": job["duration"], "audio": options.get("audio", True),
             "images": job["images"], "ref_videos": options.get("ref_videos") or [], "ref_audios": options.get("ref_audios") or [],
             "created_at": job["created_at"], "submitted_at": job["submitted_at"], "finished_at": job["finished_at"], **money,
@@ -319,8 +342,9 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
             "width": meta.get("width"), "height": meta.get("height"), "has_audio": meta.get("audio"),
             "video_url": f"/media/videos/{job['id']}" if done else None, "thumb_url": f"/media/thumbs/{job['id']}" if done and job["cloud"].get("decoded") else None}
 
-    def line() -> list[str]:
-        return [j["id"] for j in studio.cloud.queue()]
+    def line() -> dict[str, int]:
+        """Số video đứng trước. Mỗi mô hình có hàng chờ riêng."""
+        return {j["id"]: n for runner in studio.clouds.values() for n, j in enumerate(runner.queue())}
 
     def mine(request: Request, job_id: str) -> dict:
         user, job = me(request), db.get_job(job_id)
@@ -328,8 +352,8 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
             raise AccountError("Không tìm thấy video này.", 404)
         return job
 
-    def price(duration: int) -> int:
-        return db.settings()["price_vnd_per_second"] * duration
+    def price(duration: int, kind: str) -> int:
+        return db.settings()[PRICE_KEY[kind]] * duration
 
     def blocked(user: dict, prompt: str) -> None:
         if user["status"] != "active":
@@ -343,8 +367,8 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
     def home(request: Request):
         user, settings = me(request), db.settings()
         active = [j for j in db.active_jobs() if j["user_id"] == user["id"]]
-        problem = not_ready()
-        return {"user": user, "balance": accounts.balance(user["id"]), "price_per_second": settings["price_vnd_per_second"], "problem": problem,
+        models = offers()
+        return {"user": user, "balance": accounts.balance(user["id"]), "models": models, "price_per_second": models[0]["price_per_second"], "problem": models[0]["problem"],
                 "active": len(active), "max_active": settings["max_active_per_user"], "max_bulk": config.MAX_BULK, "parallel": settings["parallel_videos"], "studio_name": settings["studio_name"], "contact": settings["contact"],
                 "max_prompt_chars": config.MAX_PROMPT_CHARS, "min_topup": MIN_TOPUP, "bonus_tiers": settings["bonus_tiers"], "free": accounts.free(user["id"]), "token_vnd": config.TOKEN_VND,
                 "max_join": config.MAX_JOIN, "max_join_seconds": config.MAX_JOIN_SECONDS, "finished": [{**j, "code": job_code(j["id"])} for j in db.just_finished(user["id"])],
@@ -372,15 +396,15 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         warnings = content_rules.warnings(body.prompt)
         if body.images or body.ref_videos or body.ref_audios:
             warnings.append("Máy không kiểm tra được ảnh và file bạn tải lên. Chỉ tiếp tục nếu chúng không có nội dung bị cấm và bạn có quyền dùng.")
-        return {"price": price(body.duration), "balance": accounts.balance(user["id"]), "warnings": warnings, "problem": not_ready(), "free": accounts.free(user["id"])}
+        return {"price": price(body.duration, body.model), "balance": accounts.balance(user["id"]), "warnings": warnings, "problem": not_ready(body.model), "free": accounts.free(user["id"])}
 
     @my.post("/jobs", status_code=201)
     def order(request: Request, body: OrderIn):
-        user, cost_vnd = me(request), 0 if body.free else price(body.duration)
+        user, cost_vnd = me(request), 0 if body.free else price(body.duration, body.model)
         old = db.get_by_request(body.request_id)  # bấm hai lần thì vẫn là một video
         if old:
             return view(mine(request, old["id"]), line())
-        if problem := not_ready():
+        if problem := not_ready(body.model):
             raise AccountError(problem, 503)
         blocked(user, body.prompt)
         if cost_vnd > body.confirmed_vnd:
@@ -403,15 +427,18 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
             if accounts.balance(user["id"]) < cost_vnd:
                 raise AccountError("Ví không đủ token cho video này. Hãy nạp thêm.", 402)
             try:
-                base = studio.cloud.preflight(body.duration)["cost_usd"]
+                pid = MODELS[body.model][1]
+                base = studio.clouds[pid].preflight(body.duration)["cost_usd"]
+                # Muse 1.5 không hứa mở đầu đúng bằng ảnh, nên một ảnh cũng gửi làm ảnh mẫu.
+                mode = "reference_to_video" if body.model == "lite" and body.mode == "image_to_video" else body.mode
                 job = studio.create_jobs([{
-                    "request_id": body.request_id, "mode": body.mode, "prompt": body.prompt, "ratio": body.ratio, "duration": body.duration, "images": body.images,
-                    "provider_id": "argolink", "confirmed_cost_usd": base,
+                    "request_id": body.request_id, "mode": mode, "prompt": body.prompt, "ratio": body.ratio, "duration": body.duration, "images": body.images,
+                    "provider_id": pid, "confirmed_cost_usd": base,
                     "options": {"audio": body.audio, "ref_videos": body.ref_videos, "ref_audios": body.ref_audios}}], user["id"], cost_vnd)[0]
             except NotEnoughMoney as exc:
                 raise AccountError(f"{exc} Hãy nạp thêm.", 402) from None
             except Unsupported as exc:
-                raise AccountError(app.state.neutral(str(exc)), 422) from None
+                raise AccountError(clean(exc), 422) from None
             except (ProviderError, BudgetExceeded) as exc:  # chi tiết chỉ dành cho chủ
                 ref = accounts.ticket("system", None, str(exc))
                 raise AccountError(f"{BUSY} Mã {ref}.", 503) from None
@@ -420,11 +447,11 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
     @my.post("/bulk", status_code=201)
     def bulk(request: Request, body: BulkIn):
         """Cả loạt được nhận hoặc không video nào. Tiền giữ một lần, video nào hỏng thì hoàn riêng video đó."""
-        user, each = me(request), price(body.duration)
+        user, each = me(request), price(body.duration, body.model)
         ids = [f"{body.request_id}-{n}" for n in range(len(body.items))]
         if db.get_by_request(ids[0]):  # bấm hai lần thì vẫn là một loạt
             return [view(mine(request, old["id"]), line()) for i in ids if (old := db.get_by_request(i))]
-        if problem := not_ready():
+        if problem := not_ready(body.model):
             raise AccountError(problem, 503)
         for n, item in enumerate(body.items, 1):
             if content_rules.check(item.prompt):
@@ -448,16 +475,17 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
             if accounts.balance(user["id"]) < total:
                 raise AccountError("Ví không đủ token cho cả loạt. Hãy nạp thêm hoặc bớt video.", 402)
             try:
-                studio.cloud.preflight(body.duration * len(ids))
-                base = argolink.estimate_cost(body.duration)
+                pid = MODELS[body.model][1]
+                studio.clouds[pid].preflight(body.duration * len(ids))
+                base = source[body.model].estimate_cost(body.duration)
                 jobs = studio.create_jobs([{
                     "request_id": i, "mode": "reference_to_video" if item.images else "text_to_video", "prompt": item.prompt, "ratio": body.ratio,
-                    "duration": body.duration, "images": item.images, "provider_id": "argolink", "confirmed_cost_usd": base,
+                    "duration": body.duration, "images": item.images, "provider_id": pid, "confirmed_cost_usd": base,
                     "options": {"audio": body.audio, "ref_videos": [], "ref_audios": []}} for i, item in zip(ids, body.items)], user["id"], each, bulk=True)
             except NotEnoughMoney:
                 raise AccountError("Ví không đủ token cho cả loạt. Hãy nạp thêm hoặc bớt video.", 402) from None
             except Unsupported as exc:
-                raise AccountError(app.state.neutral(str(exc)), 422) from None
+                raise AccountError(clean(exc), 422) from None
             except (ProviderError, BudgetExceeded) as exc:
                 if user["role"] == "owner":  # chủ được biết lý do thật
                     raise AccountError(str(exc), 503) from None
@@ -674,7 +702,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
     @admin.get("/shop")
     def shop(request: Request):
         me(request)
-        settings, current = db.settings(), argolink.price
+        settings = db.settings()
         with db.connect() as con:
             sold = con.execute("SELECT COALESCE(-SUM(amount), 0) FROM ledger WHERE kind IN ('hold', 'refund')").fetchone()[0]
             cost = con.execute("SELECT COALESCE(SUM(charged_cost_usd), 0) FROM jobs WHERE user_id IS NOT NULL").fetchone()[0]
@@ -682,10 +710,13 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
             paid = con.execute("SELECT COALESCE(SUM(amount), 0) FROM ledger WHERE kind = 'topup'").fetchone()[0]
             free_used, free_usd = con.execute("SELECT COUNT(*), COALESCE(SUM(charged_cost_usd), 0) FROM jobs JOIN ledger ON job_id = jobs.id AND kind = 'hold' AND amount = 0").fetchone()
             given = con.execute("SELECT COALESCE(SUM(amount), 0) FROM ledger WHERE kind = 'adjust' AND note LIKE ?", (f"{BONUS} %",)).fetchone()[0]
-        base, sale = current.usd_per_second * settings["usd_vnd"] if current else None, settings["price_vnd_per_second"]
+        base = cost_per_second(settings)
+        # Khách có thể tiêu số dư vào mô hình ít lãi nhất, nên tính theo mô hình đó.
+        rates = [b / sale for kind in MODELS if (kind == "main" or settings["lite_open"]) and (b := cost_per_second(settings, kind)) and (sale := settings[PRICE_KEY[kind]])]
         # Tiền thật đã nhận, trừ giá gốc đã trả, trừ giá gốc sẽ phải trả khi khách tiêu hết ví (kể cả tiền thưởng).
-        profit = paid - cost * settings["usd_vnd"] - owed / sale * base if base and sale else None
-        return {**{k: settings[k] for k in ShopIn.model_fields}, "has_qr": settings["has_qr"], "problem": not_ready(), "token_vnd": config.TOKEN_VND, "margin_percent": worst_margin(settings), "banks": vietqr.BANKS, "auto_qr": bank_ready(settings),
+        profit = paid - cost * settings["usd_vnd"] - owed * max(rates) if rates else None
+        return {**{k: settings[k] for k in ShopIn.model_fields}, "has_qr": settings["has_qr"], "problem": offers()[0]["problem"], "lite_name": MODELS["lite"][0], "lite_problem": not_ready("lite"),
+                "lite_cost_vnd": cost_per_second(settings, "lite"), "lite_margin_percent": worst_margin(settings, "lite"), "token_vnd": config.TOKEN_VND, "margin_percent": worst_margin(settings), "banks": vietqr.BANKS, "auto_qr": bank_ready(settings),
                 "cost_vnd_per_second": base, "paid_vnd": paid, "profit_vnd": profit,
                 "sold_vnd": sold, "cost_vnd": cost * settings["usd_vnd"], "owed_vnd": owed, "bonus_vnd": given, "free_used": free_used, "free_vnd": free_usd * settings["usd_vnd"]}
 
@@ -703,11 +734,11 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
             tiers.sort(key=lambda t: t["amount"])
             if any(b["amount"] == a["amount"] or b["percent"] <= a["percent"] for a, b in zip(tiers, tiers[1:])):
                 raise AccountError("Mức nạp cao hơn phải được thưởng nhiều hơn mức thấp.", 422)
-        if (changes.get("price_vnd_per_second") or 0) % config.TOKEN_VND:
+        if any((changes.get(k) or 0) % config.TOKEN_VND for k in PRICE_KEY.values()):
             raise AccountError(f"Giá phải chia hết cho {config.TOKEN_VND}₫, để ra số token chẵn.", 422)
         after = {**db.settings(), **changes}
-        margin = worst_margin(after)
-        if margin is not None and margin < after["min_margin_percent"] and {"price_vnd_per_second", "bonus_tiers", "free_every_vnd", "free_seconds", "min_margin_percent"} & changes.keys():
+        margin = min((m for kind in MODELS if (kind == "main" or after["lite_open"]) and (m := worst_margin(after, kind)) is not None), default=None)
+        if margin is not None and margin < after["min_margin_percent"] and {*PRICE_KEY.values(), "lite_open", "bonus_tiers", "free_every_vnd", "free_seconds", "min_margin_percent"} & changes.keys():
             raise AccountError(f"Chưa lưu: lãi thấp nhất chỉ còn {margin:.0f}%, dưới mức {after['min_margin_percent']}% bạn đặt. Hãy tăng giá, giảm thưởng hoặc giảm lượt miễn phí.", 422)
         db.save_settings(changes)
         return shop(request)

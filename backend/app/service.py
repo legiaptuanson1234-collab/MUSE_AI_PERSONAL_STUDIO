@@ -56,7 +56,7 @@ class Studio:
         """
         mine = [i for i in items if self._runs_itself(i.get("provider_id"))]
         runner = self.clouds[mine[0].get("provider_id") or self.db.settings()["provider"]] if mine else None
-        if mine and len(items) > 1 and not (bulk and len(mine) == len(items) and runner is self.cloud):
+        if mine and len(items) > 1 and not (bulk and len(mine) == len(items) and len({i.get("provider_id") for i in items}) == 1):
             raise ProviderError(f"{runner.name} chỉ nhận từng video một. Tạo hàng loạt trả tiền đang bị khoá.")
         if mine and not self.db.get_by_request(items[0]["request_id"]):
             if self.manager.may_call(mine[0].get("provider_id")):

@@ -193,6 +193,7 @@ export const shop = guarded({
     };
     price.oninput = draw;
     draw();
+    const lite = el("input", { type: "text", inputMode: "numeric", value: s.lite_price_vnd || "" });
     const number = (i) => Number(i.value.replace(/\D/g, "")), typed = (value, props) => el("input", { type: "text", inputMode: "numeric", value: value || "", ...props });
     const floor = typed(s.min_margin_percent), every = typed(s.free_every_vnd), least = typed(s.free_min_topup), long = select([4, 5, 6, 8, 10].map((n) => [n, `${n} giây`]), s.free_seconds, () => drawGain());
     const rows = Array.from({ length: Math.max(4, s.bonus_tiers.length) }, (_, i) => ["amount", "percent"].map((k) => typed(s.bonus_tiers[i]?.[k], { "aria-label": `${k === "amount" ? "Nạp từ" : "Thưởng"}, mức ${i + 1}` })));
@@ -235,6 +236,11 @@ export const shop = guarded({
       el("dl", { className: "tiles section" }, [["Khách đã nạp", money(s.paid_vnd)], ["Khách đã tiêu", money(s.sold_vnd)], ["Giá gốc đã trả", money(s.cost_vnd)], ["Đã thưởng", money(s.bonus_vnd)], ["Lượt miễn phí đã dùng", s.free_used ? `${count(s.free_used)}, tốn ${money(s.free_vnd)}` : "0"], ["Còn trong ví khách", money(s.owed_vnd)], ["Lãi tạm tính", s.profit_vnd == null ? "–" : money(s.profit_vnd)]].map(([k, v]) => el("div", { className: "tile" }, el("dt", {}, k), el("dd", {}, v)))), el("p", { className: "hint" }, "Lãi tạm tính = tiền khách đã nạp, trừ giá gốc đã trả, trừ giá gốc cho số tiền còn trong ví khách. Đã gồm thưởng và lượt đã dùng, chưa trừ thuế và phí ngân hàng."),
       el("div", { className: "shop-grid section" },
         el("section", { className: "panel form" }, el("h2", {}, "Giá bán"), field("Giá mỗi giây video (₫)", price), table, el("div", {}, button("Lưu giá", () => save({ price_vnd_per_second: Number(price.value.replace(/\D/g, "")) }), "primary")), el("p", { className: "hint" }, `Tổng chi mỗi ngày vẫn theo giới hạn ${state.settings.daily_limit_usd} USD ở trang Chi phí. Chạm giới hạn thì khách tạm thời không tạo được.`)),
+        el("section", { className: "panel form" }, el("div", { className: "between" }, el("h2", {}, s.lite_name), el("span", { className: "hint" }, s.lite_open && !s.lite_problem ? "Đang bán" : "Chưa bán")),
+          el("p", { className: "hint" }, `Chạy bằng nguồn APIMax, khách chỉ thấy tên ${s.lite_name}. Giá gốc khoảng ${money(s.lite_cost_vnd)} mỗi giây.`), field("Giá mỗi giây video (₫)", lite, `Khách thấy: ${token(s.lite_price_vnd)} mỗi giây. Lãi thấp nhất, tính cả thưởng và lượt miễn phí: ${s.lite_margin_percent == null ? "–" : `${Math.round(s.lite_margin_percent)}%`}.`),
+          el("div", {}, button("Lưu giá", () => save({ lite_price_vnd: number(lite) }), "primary")),
+          el("p", { className: "notice" }, "Điều khoản APIMax (đọc ngày 31/12/2026) cấm bán lại dịch vụ khi chưa được họ cho phép. Hãy xin phép họ trước khi mở bán: bị khoá tài khoản thì khách không tạo được, và tiền đã nạp hầu như không được hoàn."),
+          switchBox(s.lite_open, `Bán ${s.lite_name} cho khách`, (v) => save({ lite_open: v })), s.lite_open && s.lite_problem ? el("p", { className: "error" }, "Đã mở nhưng khách chưa dùng được. Kiểm tra key và công tắc APIMax trong Cài đặt.") : ""),
         offers,
         el("section", { className: "panel form" }, el("h2", {}, "Nhận tiền"), el("p", { className: "hint" }, "Khách nhìn thấy thông tin này khi nạp. Studio không nối với ngân hàng: bạn tự xem tiền về rồi bấm xác nhận."), bank,
           el("div", { className: "actions" }, button("Lưu thông tin", () => save(receive()), "primary"), s.auto_qr ? null : button(s.has_qr ? "Thay mã QR" : "Thêm ảnh mã QR", () => qr.click()), qr),

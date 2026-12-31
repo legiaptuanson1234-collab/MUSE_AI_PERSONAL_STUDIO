@@ -11,7 +11,7 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Gói tuần, tháng, 3 tháng (đã đề xuất, chưa làm).
 - Chạy 3 video cùng lúc (đang để 1).
 
-- Thử APIMax: tự dán key trong Cài đặt, tạo một video ngắn, so chất lượng và số credit bị trừ. Ưng thì mới bàn việc dùng cho khách (phải tính lại lãi và xem điều khoản của họ).
+- Mở bán Muse 1.5: xin phép APIMax bằng văn bản (điều khoản mục 6 cấm bán lại khi chưa được phép), rồi bật ở trang Giá và nhận tiền. Trước đó nâng giới hạn chi mỗi ngày và nạp thêm credit.
 
 **Việc của chủ trước khi bán**: nâng giới hạn chi mỗi ngày và hạn mức key, thêm video mẫu, thử nạp tiền thật, quyết định có đưa web lên mạng không.
 
@@ -23,6 +23,12 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
 ## 31/12/2026
+- Khách chọn được mô hình: **Muse 1.5** (nguồn APIMax, 200₫/giây = 4 token/giây, giá và tên do chủ chốt) bên cạnh **Muse 2** (nguồn cũ, giá giữ nguyên). Có ở Tạo video và Hàng loạt, đủ ba ngôn ngữ. **Đã làm xong nhưng chưa mở bán**: công tắc `lite_open` ở trang Giá và nhận tiền, mặc định tắt, chủ tự bật.
+  - Chủ đã tạo một video thật bằng APIMax (15 giây, 9:16): có tiếng, đúng 720p, chờ hơn 5 phút. Số credit bị trừ khớp giá trong lịch sử giá của họ, nên coi 1 credit là 1 USD và chặn khi số dư không đủ cho video.
+  - Khách chỉ thấy mô hình đang chạy được. Bảng tên và nguồn nằm ở `MODELS` trong `portal.py`; tên nguồn bị gỡ khỏi mọi lời báo cho khách (`clean`). Mỗi mô hình có hàng chờ riêng. Mức lãi thấp nhất cho phép áp dụng cho cả hai.
+  - Hai tên này là tên bán hàng, bên dưới cùng là Muse Video 2. Trang khách chỉ nêu khác biệt có thật (giá, thời gian chờ, ảnh mở đầu, bật tắt tiếng), không nói 1.5 là đời cũ hay kém hơn.
+  - Sửa lỗi: video APIMax hỏng thì token về ví ngay, trước đó phải chờ lượt dọn mỗi giờ (chưa khách nào bị).
+  - Kiểm tra bằng máy chủ giả: 23 bài APIMax và 552 bài cũ đạt; bấm thử trên Edge cả trang chủ, trang khách, ba ngôn ngữ, khổ điện thoại. Chưa có đơn khách thật nào. Bản sao: `backups/before_muse15`.
 - Thêm nguồn thứ hai APIMax (Muse Video 2, chủ yêu cầu để thử). Chỉ trang của chủ thấy: ô dán key ở Cài đặt, chọn nguồn ở Tạo video. Đơn của khách vẫn đi ArgoLink; `ApiMaxRunner` từ chối tác vụ có tên khách.
   - Mã: `providers/apimax.py`, `providers/apimax_client.py`, `ApiMaxRunner` trong `cloud.py`, `frontend/apimax.js`. Mỗi nguồn có một vòng chạy riêng (`studio.clouds`); `studio.cloud` vẫn là nguồn của khách.
   - APIMax không có mã chống trùng: mất câu trả lời lúc gửi thì ghi "chưa rõ" và không gửi lại. Không có địa chỉ đọc giá: giá là hằng số `USD_PER_SECOND` (0,00215, tính dư; trang model ghi 0,002, đọc ngày 31/12/2026). Tiền thật chỉ ghi là ước tính, kèm số credit đã giảm.

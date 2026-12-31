@@ -5,13 +5,15 @@ import time
 import pytest
 from conftest import PNG, body
 from fake_apimax import KEY, FakeApiMax, error
-from test_accounts import order, shop  # noqa: F401 - fixture
+from test_accounts import OWNER, Shop, done, money_back, order, shop  # noqa: F401 - fixture
+from test_argolink import ready as main_ready
 from test_argolink import MemoryKeys, fake, keys, settled, studio, upload  # noqa: F401 - fixture
 
 from app.db import Database
 from app.providers.apimax import ApiMaxProvider
 from app.providers.apimax_client import ApiMaxClient
 from app.providers.argolink import ArgoLinkProvider
+from app.providers.argolink_client import ArgoLinkClient
 from app.providers.base import ProviderError
 from app.providers.mock import MockProvider
 from app.providers.registry import build_providers
@@ -210,3 +212,122 @@ def test_customers_never_reach_it(shop):  # noqa: F811
     assert shop.studio.db.get_job(c.post("/api/my/jobs", json=order()).json()["id"])["provider"] == "argolink"
     with pytest.raises(ProviderError, match="chưa mở cho khách"):
         shop.studio.clouds["apimax"].check_rules({"id": "x", "user_id": c.uid, "status": "waiting"}, 0.01)
+
+
+# --- Muse 1.5: khách dùng nguồn này khi chủ mở bán ------------------------------------------------------------
+
+LITE = 4 * 200
+
+
+@pytest.fixture
+def both(make_client, paths, server, fake):  # noqa: F811
+    """Hai nguồn cùng chạy, đã có tài khoản chủ và giá. Muse 1.5 chưa mở bán."""
+    keys = MemoryKeys()  # noqa: F811
+    c = make_client(providers={**build_providers(paths), "argolink": ArgoLinkProvider(paths, keys, ArgoLinkClient(fake.url, timeout=3, create_timeout=3)),
+                               "apimax": ApiMaxProvider(paths, keys, ApiMaxClient(server.url, timeout=3, create_timeout=3))})
+    for runner in c.app.state.studio.clouds.values():
+        runner.time_scale = 0.004
+    with c:
+        main_ready(c, test_mode=False)
+        ready(c)
+        assert c.post("/api/auth/setup", json=OWNER).status_code == 201
+        assert c.put("/api/admin/shop", json={"price_vnd_per_second": 400}).status_code == 200
+        yield Shop(c, fake)
+
+
+def lite(**over):
+    return order(**{"model": "lite", "confirmed_vnd": LITE, **over})
+
+
+def sell(both, on=True):  # noqa: F811
+    r = both.owner.put("/api/admin/shop", json={"lite_open": on})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_closed_until_the_owner_opens_it(both, server):
+    c = both.customer(money=10000)
+    assert [m["name"] for m in c.get("/api/my").json()["models"]] == ["Muse 2"]
+    assert c.post("/api/my/jobs", json=lite()).status_code == 503 and c.get("/api/my").json()["balance"] == 10000
+    assert sell(both)["lite_problem"] is None
+    assert [(m["name"], m["price_per_second"]) for m in c.get("/api/my").json()["models"]] == [("Muse 2", 400), ("Muse 1.5", 200)]
+    sell(both, False)
+    assert c.post("/api/my/jobs", json=lite()).status_code == 503 and server.posts() == []
+
+
+def test_customer_pays_the_model_price_and_sees_only_its_shop_name(both, server):
+    sell(both)
+    c = both.customer(money=10000)
+    assert c.post("/api/my/check", json={k: v for k, v in lite().items() if k not in ("request_id", "confirmed_vnd")}).json()["price"] == LITE
+    assert c.post("/api/my/jobs", json=lite(confirmed_vnd=LITE - 1)).status_code == 409
+    item = lite()
+    job = c.post("/api/my/jobs", json=item).json()
+    assert c.post("/api/my/jobs", json=item).json()["id"] == job["id"]
+    job = done(c, job["id"])
+    assert job["status"] == "completed" and (job["model"], job["model_name"], job["price_vnd"]) == ("lite", "Muse 1.5", LITE)
+    assert c.get("/api/my").json()["balance"] == 10000 - LITE and len(server.posts()) == 1 and both.fake.posts() == []
+    text = "".join(c.get(p).text for p in ("/api/my", "/api/my/jobs", f"/api/my/jobs/{job['id']}", "/api/my/wallet", "/api/my/tickets")).lower()
+    assert not [w for w in ("apimax", "argolink", "credit", "0.00215", "usd", "task_") if w in text]
+
+
+def test_one_picture_is_sent_as_a_reference(both, server):
+    sell(both)
+    c = both.customer(money=10000)
+    name = c.post("/api/my/uploads", content=PNG).json()["name"]
+    assert done(c, c.post("/api/my/jobs", json=lite(mode="image_to_video", images=[name])).json()["id"])["status"] == "completed"
+    _, files = server.read(server.posts()[0][2], server.posts()[0][3])
+    assert [f[0] for f in files] == ["input_reference"]
+
+
+def test_supplier_name_is_removed_from_refusals(both, server):
+    sell(both)
+    c = both.customer(money=10000)
+    r = c.post("/api/my/jobs", json=lite(ratio="21:9"))
+    assert r.status_code == 422 and "Muse 1.5" in r.text and "APIMax" not in r.text
+    big = c.post("/api/my/uploads", content=PNG + b"0" * (11 * 1024 * 1024)).json()["name"]
+    r = c.post("/api/my/jobs", json=lite(mode="reference_to_video", images=[big]))
+    assert r.status_code == 422 and "máy chủ tạo video" in r.text and "APIMax" not in r.text and server.posts() == []
+
+
+def test_failed_video_is_refunded_and_unclear_one_waits(both, server):
+    sell(both)
+    c = both.customer(money=10000)
+    server.result = "failed"
+    job = done(c, c.post("/api/my/jobs", json=lite()).json()["id"])
+    money_back(c, 10000)
+    assert "model error" not in c.get(f"/api/my/jobs/{job['id']}").text
+    server.create = ["drop"]
+    job = done(c, c.post("/api/my/jobs", json=lite()).json()["id"])
+    time.sleep(0.3)
+    assert job["reason"]["code"] == "RO" and c.get("/api/my").json()["balance"] == 10000 - LITE and len(server.posts()) == 2
+    assert both.owner.post(f"/api/admin/jobs/{job['id']}/refund").status_code == 200 and c.get("/api/my").json()["balance"] == 10000
+
+
+def test_supplier_wallet_empty_charges_nobody(both, server):
+    sell(both)
+    c = both.customer(money=10000)
+    server.credits = 0.005  # chưa đủ cho 4 giây
+    both.studio.providers["apimax"].balance = None
+    r = c.post("/api/my/jobs", json=lite())
+    assert r.status_code == 503 and "APIMax" not in r.text and "credit" not in r.text and c.get("/api/my").json()["balance"] == 10000 and server.posts() == []
+
+
+def test_bulk_and_parallel_videos(both, server):
+    sell(both)
+    assert both.owner.put("/api/admin/shop", json={"parallel_videos": 2}).status_code == 200
+    c = both.customer(money=10000)
+    made = c.post("/api/my/bulk", json={"request_id": "loat-000001", "items": [{"prompt": f"Mèo số {n}"} for n in range(4)], "ratio": "9:16", "duration": 4, "model": "lite", "confirmed_vnd": 4 * LITE})
+    assert made.status_code == 201, made.text
+    assert all(done(c, j["id"])["status"] == "completed" for j in made.json())
+    assert len(server.posts()) == 4 and c.get("/api/my").json()["balance"] == 10000 - 4 * LITE
+
+
+def test_price_and_margin_guards(both):
+    put = lambda **k: both.owner.put("/api/admin/shop", json=k)  # noqa: E731
+    assert put(lite_price_vnd=210).status_code == 422  # không ra token chẵn
+    assert put(min_margin_percent=40).status_code == 200
+    assert put(lite_price_vnd=50).status_code == 200  # chưa mở bán nên chưa xét
+    assert put(lite_open=True).status_code == 422
+    r = put(lite_price_vnd=200, lite_open=True)
+    assert r.status_code == 200 and 70 < r.json()["lite_margin_percent"] < 73  # 1 - 0,00215 * 26300 / 200
+    assert put(lite_price_vnd=50).status_code == 422

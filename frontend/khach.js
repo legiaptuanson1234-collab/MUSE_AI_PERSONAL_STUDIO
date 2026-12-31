@@ -2,7 +2,7 @@
 import { LOCALE, srv, tr } from "./lang.js";
 import { alertSwitch, api, askChange, attempt, BANNED, bonusOf, button, choices, confirmBox, copy, count, el, empty, field, head, icon, joinBox, lastFrame, masked, openDialog, select, shapeOf, shownName, splitSubtitles, subtitleField, tell, toast, tokens, when, withSubtitles } from "./ui.js";
 import { simulation } from "./demo.js";
-import { bulkPage } from "./hangloat.js";
+import { bulkPage, modelPicker } from "./hangloat.js";
 
 const main = document.getElementById("main");
 const FORM = "customer-form";
@@ -16,8 +16,8 @@ const token = (v) => tokens(v, home.token_vnd);  // số trong ví, giá video
 const dot = (status, text) => el("span", { className: `status ${status}` }, text);
 const active = (j) => j.status === "waiting" || j.status === "processing";
 
-let home = null, page = null, timer = null, signature = "";
-let form = { mode: "text_to_video", prompt: "", ratio: "9:16", duration: 4, audio: true, subs: false, subText: null, files: [] };
+let home = null, page = null, timer = null, signature = "", shownModels = "";
+let form = { model: "main", mode: "text_to_video", prompt: "", ratio: "9:16", duration: 4, audio: true, subs: false, subText: null, files: [] };
 try { form = { ...form, ...JSON.parse(localStorage.getItem(FORM)) }; } catch { /* dùng mặc định */ }
 const keep = () => { try { localStorage.setItem(FORM, JSON.stringify(form)); } catch { /* chỉ mất bản nháp */ } };
 
@@ -45,9 +45,11 @@ const LABEL = { image: "Image", video: "Video", audio: "Audio" };
 const MAX_PICTURES = 20;
 const usedFiles = () => form.mode === "text_to_video" ? [] : form.mode === "image_to_video" ? form.files.filter((f) => f.type === "image").slice(0, MAX_PICTURES) : form.files;
 const names = (type) => usedFiles().filter((f) => f.type === type).map((f) => f.name);
-/** Chỉ một ảnh mới làm khung hình đầu được. Từ hai ảnh trở lên thì gửi làm ảnh mẫu. */
-const manyPictures = () => form.mode === "image_to_video" && usedFiles().length > 1;
-const order = () => ({ mode: manyPictures() ? "reference_to_video" : form.mode, prompt: withSubtitles(form.prompt.trim(), form), ratio: form.ratio, duration: form.duration, audio: form.audio, images: names("image"), ref_videos: names("video"), ref_audios: names("audio") });
+/** Mô hình đang chọn. Mô hình đã nghỉ thì lấy cái đầu tiên còn bán. */
+const model = () => home.models.find((m) => m.id === form.model) || home.models[0];
+/** Chỉ một ảnh mới làm khung hình đầu được, và chỉ ở mô hình nhận khung hình đầu. Còn lại thì gửi làm ảnh mẫu. */
+const manyPictures = () => form.mode === "image_to_video" && usedFiles().length > (model().first_frame ? 1 : 0);
+const order = () => ({ model: model().id, mode: manyPictures() ? "reference_to_video" : form.mode, prompt: withSubtitles(form.prompt.trim(), form), ratio: form.ratio, duration: form.duration, audio: form.audio, images: names("image"), ref_videos: names("video"), ref_audios: names("audio") });
 
 /** Chữ mờ trong ô mô tả, đổi theo cách tạo và số ảnh. */
 const example = () => form.mode === "reference_to_video" || manyPictures() ? tr("Ví dụ: Ảnh 1 là người mẫu, ảnh 2 là sản phẩm. Người mẫu ở ảnh 1 cầm sản phẩm ở ảnh 2, mỉm cười nhìn vào máy quay. Bối cảnh quán cà phê sáng, máy quay tiến chậm lại gần.")
@@ -66,7 +68,7 @@ const create = {
     this.list = el("div", { className: "job-grid" });
     this.pick = el("input", { type: "file", hidden: true });
     this.pick.onchange = async () => { const files = [...this.pick.files]; this.pick.value = ""; await this.add(files); };
-    main.append(el("header", { className: "hello" }, el("h1", {}, tr("Hôm nay bạn muốn làm video gì?")), el("p", { className: "hint" }, tr("Viết ý tưởng, chọn khung hình, bấm tạo. Video ngắn thường xong sau 1 tới 2 phút."))), this.perks = el("div", { className: "perks" }),
+    main.append(el("header", { className: "hello" }, el("h1", {}, tr("Hôm nay bạn muốn làm video gì?")), el("p", { className: "hint" }, model().first_frame ? tr("Viết ý tưởng, chọn khung hình, bấm tạo. Video ngắn thường xong sau 1 tới 2 phút.") : tr("Viết ý tưởng, chọn khung hình, bấm tạo. Video thường xong sau vài phút."))), this.perks = el("div", { className: "perks" }),
       el("form", { className: "composer", noValidate: true, onsubmit: (e) => { e.preventDefault(); this.submit(); } }, this.mode, this.files,
         el("div", { className: "field" }, el("label", { className: "label", htmlFor: "prompt" }, tr("Mô tả video")), prompt,
           el("div", { className: "tools" }, el("a", { className: "text", href: "#mau" }, tr("Chọn từ mẫu")), button(tr("Giúp tôi viết"), compose, "text"), button(tr("Viết sao cho hay?"), tips, "text"), button(tr("Xoá"), () => { form.prompt = prompt.value = ""; keep(); prompt.focus(); }, "text"))),
@@ -78,9 +80,10 @@ const create = {
   error(text = "") { this.problem.textContent = text; this.problem.hidden = !text; },
   set(change) { Object.assign(form, change); keep(); this.error(); this.render(); },
   render() {
+    if (!model().first_frame && form.ratio === "adaptive") form.ratio = "9:16";
     this.mode.replaceChildren(...Object.entries(MODES).map(([k, t]) => el("button", { type: "button", "aria-pressed": String(k === form.mode), onclick: () => this.set({ mode: k, ratio: k === "text_to_video" && form.ratio === "adaptive" ? "9:16" : form.ratio }) }, t)));
     this.renderFiles();
-    const ratios = form.mode === "text_to_video" ? RATIOS : [...RATIOS, ["adaptive", tr("Theo ảnh")]];
+    const ratios = form.mode === "text_to_video" || !model().first_frame ? RATIOS : [...RATIOS, ["adaptive", tr("Theo ảnh")]];
     const seconds = el("input", { type: "range", id: "seconds", min: 4, max: 30, step: 1, value: form.duration });
     const shown = el("span", { className: "num" }, tr`${form.duration} giây`);
     const quick = el("div", { className: "choices small", role: "group", "aria-label": tr("Độ dài hay dùng") });
@@ -88,10 +91,10 @@ const create = {
     seconds.oninput = () => { form.duration = Number(seconds.value); shown.textContent = tr`${form.duration} giây`; keep(); drawQuick(); this.renderFoot(); };
     drawQuick();
     const sound = el("input", { type: "checkbox", checked: form.audio, onchange: () => { form.audio = sound.checked; keep(); } });
-    this.options.replaceChildren(
+    this.options.replaceChildren(modelPicker(home.models, model(), token, (v) => this.set({ model: v })),
       el("div", { className: "field" }, el("span", { className: "label" }, tr("Khung hình")), choices(tr("Khung hình"), ratios.map(([v, t]) => [v, [shape(v), t]]), form.ratio, (ratio) => this.set({ ratio }))),
       el("div", { className: "field" }, el("div", { className: "between" }, el("label", { className: "label", htmlFor: "seconds" }, tr("Độ dài")), shown), seconds, quick),
-      el("label", { className: "check" }, sound, el("span", {}, tr("Có tiếng (giá như nhau)"))),
+      model().sound_choice ? el("label", { className: "check" }, sound, el("span", {}, tr("Có tiếng (giá như nhau)"))) : "",
       subtitleField(form, () => { keep(); this.error(); }));
     this.renderFoot();
   },
@@ -104,7 +107,7 @@ const create = {
     this.pick.multiple = true;
     const n = { image: 0, video: 0, audio: 0 };
     const drop = el("button", { type: "button", className: "drop", onclick: () => this.pick.click() }, el("b", {}, pictures ? (usedFiles().length ? tr("Thêm ảnh") : tr("Chọn một hoặc nhiều ảnh")) : tr("Chọn ảnh, video hoặc âm thanh mẫu")),
-      el("span", {}, pictures ? tr`JPG hoặc PNG, mỗi ảnh tới 20 MB, tối đa ${MAX_PICTURES} ảnh` : tr("Ảnh 20 MB, video MP4/MOV 100 MB, âm thanh 15 MB")));
+      el("span", {}, pictures ? tr`JPG hoặc PNG, mỗi ảnh tới ${model().first_frame ? 20 : 10} MB, tối đa ${MAX_PICTURES} ảnh` : model().first_frame ? tr("Ảnh 20 MB, video MP4/MOV 100 MB, âm thanh 15 MB") : tr("Ảnh 10 MB, video MP4/MOV 40 MB, âm thanh 15 MB, tổng tối đa 50 MB")));
     drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
     drop.ondragleave = () => drop.classList.remove("over");
     drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); this.add([...e.dataTransfer.files]); };
@@ -119,14 +122,14 @@ const create = {
       pictures ? el("p", { className: "hint" }, many ? tr("Hãy nói rõ từng ảnh trong mô tả, ví dụ: ảnh 1 là người mẫu, ảnh 2 là sản phẩm. Máy dùng các ảnh làm mẫu, không chắc mở đầu đúng bằng ảnh nào. Giá không đổi.") : tr("Một ảnh: video mở đầu đúng bằng ảnh đó. Nhiều ảnh: máy lấy các ảnh làm mẫu.")) : el("p", { className: "hint" }, tr("Bấm Chèn để nhắc tới file trong mô tả, ví dụ: ảnh 1 là người mẫu, ảnh 2 là sản phẩm. Cần ít nhất một ảnh hoặc video."))].filter(Boolean));
   },
   renderFoot() {
-    const price = home.price_per_second * form.duration, free = home.free.left > 0 && form.duration <= home.free.seconds, short = price > home.balance && !free, full = home.active >= home.max_active, paused = home.user.status !== "active";
+    const price = model().price_per_second * form.duration, free = home.free.left > 0 && form.duration <= home.free.seconds, short = price > home.balance && !free, full = home.active >= home.max_active, paused = home.user.status !== "active";
     this.foot.replaceChildren(...[
       home.problem ? el("p", { className: "notice" }, srv(home.problem)) : paused ? el("p", { className: "notice" }, tr`Tài khoản đang bị tạm dừng tạo video. ${srv(home.user.status_note)} Hãy liên hệ quản trị viên.`)
         : full ? el("p", { className: "notice" }, tr`Bạn đang có ${home.active} video chưa xong. Chờ một video xong rồi tạo tiếp nhé.`)
           : short ? el("p", { className: "notice" }, tr`Ví còn ${token(home.balance)}, thiếu ${token(price - home.balance)}.`) : null,
-      short && !home.problem && !paused ? el("a", { className: "primary big", href: "#vi" }, tr("Nạp tiền")) : el("button", { type: "submit", className: "primary big", disabled: !!home.problem || full || paused }, home.price_per_second && !free ? tr`Tạo video, ${token(price)}` : tr("Tạo video")),
+      short && !home.problem && !paused ? el("a", { className: "primary big", href: "#vi" }, tr("Nạp tiền")) : el("button", { type: "submit", className: "primary big", disabled: !!home.problem || full || paused }, model().price_per_second && !free ? tr`Tạo video, ${token(price)}` : tr("Tạo video")),
       home.free.left ? el("p", { className: "notice" }, free ? tr`Bạn có ${home.free.left} lượt miễn phí, dùng được cho video này.` : tr`Bạn có ${home.free.left} lượt miễn phí cho video tới ${home.free.seconds} giây.`) : null,
-      home.price_per_second ? el("p", { className: "hint" }, tr`Trong ví ${token(home.balance)}. `, el("span", { className: "safe" }, tr("Video hỏng không mất token."))) : null].filter(Boolean));
+      model().price_per_second ? el("p", { className: "hint" }, tr`Trong ví ${token(home.balance)}. `, el("span", { className: "safe" }, tr("Video hỏng không mất token."))) : null].filter(Boolean));
   },
   async add(files) {
     this.error();
@@ -189,8 +192,8 @@ function confirmOrder(seen) {
     const free = seen.free.left > 0 && form.duration <= seen.free.seconds, pick = (v) => () => { how = v; box.close(); };
     const row = (a, b) => el("div", { className: "between" }, el("span", {}, a), el("b", { className: "num" }, b));
     const enough = seen.balance >= seen.price;
-    const box = openDialog(tr("Tạo video này?"), el("p", { className: "two" }, form.prompt), el("p", { className: "hint" }, tr`${MODES[form.mode]}${manyPictures() ? tr` (${usedFiles().length} ảnh làm mẫu)` : ""}, ${form.duration} giây, ${form.audio ? tr("có tiếng") : tr("không tiếng")}${form.subs ? tr(", có phụ đề") : tr(", không phụ đề")}`),
-      seen.warnings.map((w) => el("p", { className: "notice" }, srv(w))), el("div", { className: "total" }, row(tr("Giá"), token(seen.price)), row(tr("Còn lại trong ví"), enough ? token(seen.balance - seen.price) : tr("Không đủ"))),
+    const box = openDialog(tr("Tạo video này?"), el("p", { className: "two" }, form.prompt), el("p", { className: "hint" }, tr`${MODES[form.mode]}${manyPictures() ? tr` (${usedFiles().length} ảnh làm mẫu)` : ""}, ${form.duration} giây, ${!model().sound_choice ? tr("tiếng do máy tự chọn") : form.audio ? tr("có tiếng") : tr("không tiếng")}${form.subs ? tr(", có phụ đề") : tr(", không phụ đề")}`),
+      seen.warnings.map((w) => el("p", { className: "notice" }, srv(w))), el("div", { className: "total" }, home.models.length > 1 || model().id !== "main" ? row(tr("Mô hình"), model().name) : "", row(tr("Giá"), token(seen.price)), row(tr("Còn lại trong ví"), enough ? token(seen.balance - seen.price) : tr("Không đủ"))),
       el("p", { className: "hint" }, free ? tr`Bạn còn ${seen.free.left} lượt miễn phí. Dùng lượt thì ví không bị trừ. Khi đã bắt đầu tạo thì không huỷ được.` : tr("Video lỗi thì token tự về ví. Khi đã bắt đầu tạo thì không huỷ được.")),
       el("div", { className: "actions end" }, button(tr("Thôi"), () => box.close()), button(tr`Tạo video, ${token(seen.price)}`, pick("paid"), free ? "ghost" : "primary", { disabled: !enough || !!seen.problem }), free ? button(tr("Dùng 1 lượt miễn phí"), pick("free"), "primary", { disabled: !!seen.problem }) : null));
     box.addEventListener("close", () => resolve(how), { once: true });
@@ -222,7 +225,7 @@ async function nextScene(j) {
   toast(tr("Đang lấy khung hình cuối…"));
   const r = await attempt(async () => api("/api/my/uploads", { method: "POST", body: await lastFrame(j.video_url) }));
   if (!r) return;
-  Object.assign(form, { mode: "image_to_video", prompt: "", ratio: RATIOS.some(([v]) => v === j.ratio) ? j.ratio : "adaptive", duration: j.duration, audio: j.audio, files: [{ name: r.name, type: "image", label: tr`Cảnh cuối của ${j.code}` }] });
+  Object.assign(form, { model: j.model, mode: "image_to_video", prompt: "", ratio: RATIOS.some(([v]) => v === j.ratio) ? j.ratio : "adaptive", duration: j.duration, audio: j.audio, files: [{ name: r.name, type: "image", label: tr`Cảnh cuối của ${j.code}` }] });
   keep();
   if (page === create) { create.prompt.value = ""; create.set({}); create.prompt.focus(); window.scrollTo(0, 0); } else location.hash = "tao";
   toast(tr("Viết chuyện xảy ra tiếp theo rồi bấm Tạo video."));
@@ -235,7 +238,7 @@ async function change(j) {
   const r = await attempt(async () => { const file = await fetch(j.video_url); if (!file.ok) throw new Error(tr("Không đọc được video này.")); return api("/api/my/uploads", { method: "POST", body: await file.blob() }); });
   if (!r) return;
   const { subs, subText } = splitSubtitles(j.prompt);
-  Object.assign(form, { mode: "reference_to_video", prompt, subs: !!subs, subText: subText ?? form.subText, ratio: j.ratio, duration: j.duration, audio: j.audio, files: [{ name: r.name, type: "video", label: tr`Video ${j.code}` }] });
+  Object.assign(form, { model: j.model, mode: "reference_to_video", prompt, subs: !!subs, subText: subText ?? form.subText, ratio: j.ratio, duration: j.duration, audio: j.audio, files: [{ name: r.name, type: "video", label: tr`Video ${j.code}` }] });
   showForm();
   toast(tr("Đã điền sẵn. Xem lại rồi bấm Tạo video."));
 }
@@ -251,7 +254,7 @@ function variants(j) {
   el("div", { className: "actions end" }, button(tr("Thôi"), () => box.close()), button(tr("Xem trước"), () => {
     const looks = kind ? PARTS.find(([k]) => k === kind)[1] : [], end = /[.!?。！？]$/.test(base) ? " " : ". ";
     const texts = Array.from({ length: many }, (_, i) => kind ? `${base}${end}${FULL[kind](looks[i].charAt(0).toLowerCase() + looks[i].slice(1))}.` : base);
-    bulk.fill({ model: j.images.map((name, i) => ({ name, label: tr`Ảnh ${i + 1}` })), products: [], text: texts.join("\n\n"), perLine: false, lead: "", duration: j.duration, audio: j.audio, ...subs, ...(RATIOS.some(([v]) => v === j.ratio) ? { ratio: j.ratio } : {}) });
+    bulk.fill({ engine: j.model, model: j.images.map((name, i) => ({ name, label: tr`Ảnh ${i + 1}` })), products: [], text: texts.join("\n\n"), perLine: false, lead: "", duration: j.duration, audio: j.audio, ...subs, ...(RATIOS.some(([v]) => v === j.ratio) ? { ratio: j.ratio } : {}) });
     box.close();
     location.hash = "hang-loat";
   }, "primary")));
@@ -287,7 +290,7 @@ function card(j) {
     el("div", { className: "between" }, dot(j.status, STATUS[j.status]), button(tr`Mã ${j.code}`, () => copy(j.code), "text code", { title: tr("Bấm để chép mã") })),
     el("p", { className: "two" }, j.prompt), video, bar,
     j.reason ? el("div", { className: "notice" }, el("b", {}, `${srv(j.reason.title)} (${j.reason.code})`), el("p", {}, srv(j.reason.customer)), el("p", {}, j.refunded ? j.price_vnd ? tr`Đã hoàn ${token(j.price_vnd)} vào ví.` : tr("Lượt miễn phí đã được trả lại.") : j.price_vnd ? tr("Token đang được giữ, quản trị viên sẽ kiểm tra và hoàn lại nếu không có video.") : "")) : null,
-    el("p", { className: "hint" }, [tr`${j.duration} giây`, j.price_vnd ? (j.refunded ? tr("đã hoàn token") : token(j.price_vnd)) : j.price_vnd === 0 ? tr("miễn phí") : null, when(j.created_at), j.keep_until ? tr`giữ tới ${new Date(j.keep_until * 1000).toLocaleDateString(LOCALE)}` : null].filter(Boolean).join(" · ")),
+    el("p", { className: "hint" }, [j.model_name, tr`${j.duration} giây`, j.price_vnd ? (j.refunded ? tr("đã hoàn token") : token(j.price_vnd)) : j.price_vnd === 0 ? tr("miễn phí") : null, when(j.created_at), j.keep_until ? tr`giữ tới ${new Date(j.keep_until * 1000).toLocaleDateString(LOCALE)}` : null].filter(Boolean).join(" · ")),
     el("div", { className: "actions" }, j.video_url ? el("a", { className: "primary", href: `${j.video_url}?download=true` }, tr("Tải về máy")) : null,
       j.video_url ? button(tr("Nối dài"), () => nextScene(j), "ghost", { title: tr("Làm cảnh tiếp theo, bắt đầu từ khung hình cuối của video này") }) : null,
       j.video_url ? button(tr("Sửa video"), () => change(j)) : null, j.video_url && !j.ref_videos.length && !j.ref_audios.length ? button(tr("Tạo biến thể"), () => variants(j)) : null,
@@ -304,7 +307,7 @@ function card(j) {
 }
 function reuse(j) {
   const file = (type) => (name, i) => ({ name, type, label: `${LABEL[type]} ${i + 1}` });
-  Object.assign(form, { mode: j.mode, ...splitSubtitles(j.prompt), ratio: j.ratio, duration: j.duration, audio: j.audio,
+  Object.assign(form, { model: j.model, mode: j.mode, ...splitSubtitles(j.prompt), ratio: j.ratio, duration: j.duration, audio: j.audio,
     files: [...j.images.map(file("image")), ...j.ref_videos.map(file("video")), ...j.ref_audios.map(file("audio"))] });
   keep();
   if (page === create) { create.prompt.value = form.prompt; create.set({}); create.prompt.focus(); } else location.hash = "tao";
@@ -401,7 +404,8 @@ const wallet = {
     own.oninput = () => { amount = Number(own.value.replace(/\D/g, "")) || 0; draw(); };
     draw();
     this.box.replaceChildren(...[
-      head(tr("Ví tiền"), null), el("section", { className: "panel balance" }, el("p", { className: "hint" }, tr("Số dư")), el("p", { className: "big-money" }, token(w.balance)), el("p", { className: "hint" }, home.price_per_second ? tr`Giá ${token(home.price_per_second)} mỗi giây video.` : tr("Quản trị viên chưa đặt giá."))), el("div", { className: "perks" }, perks()),
+      head(tr("Ví tiền"), null), el("section", { className: "panel balance" }, el("p", { className: "hint" }, tr("Số dư")), el("p", { className: "big-money" }, token(w.balance)), ...(home.models.length > 1 || home.models[0].id !== "main" ? home.models.map((m) => el("p", { className: "hint" }, tr`${m.name}: ${token(m.price_per_second)} mỗi giây video.`))
+        : [el("p", { className: "hint" }, home.price_per_second ? tr`Giá ${token(home.price_per_second)} mỗi giây video.` : tr("Quản trị viên chưa đặt giá."))])), el("div", { className: "perks" }, perks()),
       ...waiting.filter((t) => t.phase !== "expired").map((t) => transfer(t, ahead)),
       el("div", { className: "wallet-main" }, live < 3 ? el("section", { className: "panel form" }, el("h2", {}, tr("Nạp tiền")), home.bonus_tiers.length ? el("p", { className: "hint" }, tr`Nạp từ ${money(home.bonus_tiers[0].amount)} một lần được tặng thêm vào ví, nạp càng nhiều tặng càng cao.`) : null, picks, own, about, el("div", {}, button(tr("Tạo mã QR chuyển tiền"), async () => {
         if (amount < home.min_topup) { toast(tr`Nạp ít nhất ${money(home.min_topup)}.`, true); return; }
@@ -543,7 +547,9 @@ async function refresh() {
     home = await api("/api/my");
     frame();
     announce();
-    const now = JSON.stringify([home.balance, home.active, home.problem, home.user.status]);
+    const now = JSON.stringify([home.balance, home.active, home.problem, home.user.status]), offered = JSON.stringify(home.models);
+    if (offered !== shownModels && page === create) create.render();
+    shownModels = offered;
     if (home.active || now !== signature || page === help || page === wallet) await page?.update?.();
     signature = now;
   } catch { /* thông báo mất kết nối đã hiện */ }

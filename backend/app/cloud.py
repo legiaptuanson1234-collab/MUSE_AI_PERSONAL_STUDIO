@@ -452,17 +452,16 @@ class CloudRunner:
 
 
 class ApiMaxRunner(CloudRunner):
-    """APIMax: chỉ chủ Studio, từng video một. Không có mã chống trùng nên mỗi tác vụ chỉ gửi yêu cầu tạo đúng một lần."""
+    """APIMax, khách thấy tên là Muse 1.5. Không có mã chống trùng nên mỗi tác vụ chỉ gửi yêu cầu tạo đúng một lần."""
     kept = "APIMax không nói giữ video bao lâu, nên làm sớm"
 
     def test_state(self) -> dict:
         return {"on": False, "used": False, "passed": True, "limit_usd": None, "job_id": None}
 
     def check_rules(self, job: dict, cost: float) -> None:
-        if job.get("user_id"):
+        if job.get("user_id") and not self.db.settings()["lite_open"] and not job.get("submitted_at"):
             raise ProviderError("Nguồn này đang thử, chưa mở cho khách.")
-        if any(j["id"] != job.get("id") for j in self.jobs()):
-            raise ProviderError("Đang có một video APIMax chưa xong. Mỗi lần chỉ tạo một video.")
+        super().check_rules(job, cost)
 
     def preflight(self, duration: int) -> dict:
         try:
@@ -471,8 +470,10 @@ class ApiMaxRunner(CloudRunner):
             raise ProviderError(f"Chưa tạo được video, chưa mất tiền. {self.provider.explain(exc)[1]}") from None
         if self.provider.empty():
             raise ProviderError("Số dư APIMax đã hết. Chưa gửi gì và chưa mất tiền.")
-        price = self.provider.price
-        return {"cost_usd": self.provider.estimate_cost(duration), "usd_per_second": price.usd_per_second, "price_state": "listed",
+        price, cost = self.provider.price, self.provider.estimate_cost(duration)
+        if balance["available"] < cost:  # video thật đầu tiên bị trừ đúng 0,00214 credit mỗi giây, nên coi 1 credit là 1 USD
+            raise ProviderError(f"Số dư APIMax còn {balance['available']:.4f} credit, không đủ cho {cost:.5f}. Chưa gửi gì và chưa mất tiền.")
+        return {"cost_usd": cost, "usd_per_second": price.usd_per_second, "price_state": "listed",
                 "revision": price.revision, "price_checked_at": None, "balance": balance}
 
     def _read_held(self, job: dict) -> None:
@@ -489,21 +490,21 @@ class ApiMaxRunner(CloudRunner):
     def _settle(self, job: dict) -> None:
         """APIMax không báo số tiền của từng video, nên chỉ ghi số ước tính và số credit đã giảm."""
         c, tries = job["cloud"], self._tries.get(job["id"], 0)
-        failed = c.get("remote_status") == "failed"
+        failed, overlapped = c.get("remote_status") == "failed", self._overlapped(self.db.get_job(job["id"]))
         charge = {"state": "pending"}
         try:
             after = self.provider.refresh_balance(0)
-            charge |= {"wallet_credits": round(c["balance_before"]["total"] - after["total"], 8), "balance_after": after}
+            charge |= {"balance_after": after} | ({} if overlapped else {"wallet_credits": round(c["balance_before"]["total"] - after["total"], 8)})
         except PROBLEMS as exc:
             charge["note"] = self.provider.explain(exc)[1] if not isinstance(exc, ProviderError) else str(exc)
         spent = charge.get("wallet_credits")
-        final = tries >= len(SETTLE_WAIT) - 1
+        final = tries >= len(SETTLE_WAIT) - 1 or (overlapped and "balance_after" in charge)
         if failed:
             charge["billed_usd"] = 0.0
             if spent is not None and spent < 1e-6:
                 charge["state"] = "released"
             elif final:
-                charge |= {"state": "estimated", "note": charge.get("note") or "Video hỏng nhưng số credit chưa về như cũ. Hãy xem lịch sử trên trang APIMax."}
+                charge |= {"state": "estimated", "note": charge.get("note") or ("Có video khác chạy cùng lúc nên không đối chiếu riêng được. Theo tài liệu, video hỏng không bị trừ tiền." if overlapped else "Video hỏng nhưng số credit chưa về như cũ. Hãy xem lịch sử trên trang APIMax.")}
         else:
             charge["billed_usd"] = self.provider.estimate_cost(c["billed_seconds"] if c.get("billed_seconds") is not None else job["duration"])
             # Đọc vài lần vì ví có thể được tính lại sau khi video xong.
@@ -516,6 +517,7 @@ class ApiMaxRunner(CloudRunner):
             self._due.pop(job["id"], None)
             self._tries.pop(job["id"], None)
         self.db.update_job(job["id"], cloud={**c, "charge": charge}, charged_cost_usd=charge["billed_usd"])
+        self.studio.accounts.sweep()  # video hỏng thì token về ví ngay
 
 
 def public(cloud: dict) -> dict | None:

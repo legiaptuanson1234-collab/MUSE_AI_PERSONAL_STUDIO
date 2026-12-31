@@ -1,8 +1,9 @@
-"""APIMax, Muse Video 2: nguồn thứ hai, rẻ hơn, CHỈ chủ Studio dùng để thử.
+"""APIMax, Muse Video 2: nguồn thứ hai, rẻ hơn. Khách thấy tên là "Muse 1.5" khi chủ mở bán.
 
 Dùng lại phần lớn của ArgoLinkProvider. Những chỗ khác, theo tài liệu đọc ngày 31/12/2026:
 - Không có địa chỉ đọc giá, nên giá là hằng số có ghi ngày.
-- Số dư tính bằng credit; tài liệu không nói 1 credit bằng bao nhiêu USD, nên không đổi sang USD.
+- Số dư tính bằng credit. Tài liệu không nói 1 credit bằng bao nhiêu USD; video thật 15 giây ngày 31/12/2026 bị trừ 0,032142 credit,
+  khớp giá 0,00214 USD mỗi giây trong lịch sử giá, nên coi 1 credit là 1 USD.
 - Không có mã chống trùng (xem apimax_client.py và ApiMaxRunner trong app/cloud.py).
 - Tài liệu không nói tới khung hình đầu và bật tắt âm thanh, nên Studio không hứa hai thứ đó.
 """
@@ -21,7 +22,7 @@ from .base import Capabilities, ProviderInfo, Unsupported, VideoProvider, VideoR
 
 PRICE_CHECKED_ON = "31/12/2026"
 LISTED_PRICE = 0.002  # USD mỗi giây ở trang model
-# Lịch sử giá ở trang đó còn ghi 0,00214. Tính dư theo mức cao hơn để số bạn đồng ý không thấp hơn số bị trừ.
+# Video thật bị trừ 0,00214 mỗi giây, đúng mức trong lịch sử giá. Làm tròn lên để số bạn đồng ý không thấp hơn số bị trừ.
 USD_PER_SECOND = 0.00215
 MODEL_URL = "https://apimax.ai/en/models/muse-video-2"
 KEYS_URL = "https://apimax.ai/vi/portal/keys"
@@ -35,9 +36,9 @@ class ApiMaxProvider(ArgoLinkProvider):
     maker = "APIMax"
     _info = ProviderInfo(
         id="apimax", name="Muse Video 2 (APIMax)", is_real_api=True, usd_per_second=USD_PER_SECOND,
-        description="Nguồn thứ hai, rẻ hơn, đang thử. Chỉ chủ Studio dùng, khách không thấy.",
+        description="Nguồn thứ hai, rẻ hơn. Khách thấy tên là Muse 1.5 nếu bạn mở bán.",
         ratios=config.RATIOS, durations=tuple(range(1, 61)), max_images=MAX_REFS["images"], max_parallel=1, poll_seconds=10,
-        limits_note="Đang thử, chỉ bạn dùng được. Prompt và file bạn chọn sẽ được gửi tới APIMax. Tài liệu của họ không nói video có tiếng hay không.")
+        limits_note="Prompt và file bạn chọn sẽ được gửi tới APIMax. Video thử có tiếng, nhưng tài liệu của họ không hứa điều đó.")
 
     def __init__(self, paths: config.Paths, credentials=None, client: ApiMaxClient | None = None):
         super().__init__(paths, credentials, client or ApiMaxClient())
