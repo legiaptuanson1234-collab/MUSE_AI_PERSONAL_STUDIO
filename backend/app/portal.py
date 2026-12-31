@@ -137,6 +137,11 @@ class Tier(Strict):
     percent: Annotated[int, Field(ge=1, le=50)]
 
 
+class Room(Strict):
+    amount: Annotated[int, Field(ge=MIN_TOPUP, le=MAX_TOPUP)]
+    limit: Annotated[int, Field(ge=1, le=10)]
+
+
 class ShopIn(Strict):
     price_vnd_per_second: Annotated[int, Field(ge=0, le=1_000_000)] | None = None
     lite_price_vnd: Annotated[int, Field(ge=0, le=1_000_000)] | None = None
@@ -150,6 +155,7 @@ class ShopIn(Strict):
     signup_open: bool | None = None
     parallel_videos: Annotated[int, Field(ge=1, le=5)] | None = None
     max_active_per_user: Annotated[int, Field(ge=1, le=10)] | None = None
+    active_tiers: Annotated[list[Room], Field(max_length=4)] | None = None
     strike_limit: Annotated[int, Field(ge=1, le=20)] | None = None
     keep_days: Literal[0, 7, 30, 60, 90] | None = None
     backup_dir: Annotated[str, Field(max_length=260)] | None = None
@@ -378,7 +384,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         active = [j for j in db.active_jobs() if j["user_id"] == user["id"]]
         models = offers()
         return {"user": user, "balance": accounts.balance(user["id"]), "models": models, "price_per_second": models[0]["price_per_second"], "problem": models[0]["problem"],
-                "active": len(active), "max_active": settings["max_active_per_user"], "max_bulk": config.MAX_BULK, "parallel": settings["parallel_videos"], "studio_name": settings["studio_name"], "contact": settings["contact"],
+                "active": len(active), "max_active": accounts.max_active(user["id"]), "active_base": settings["max_active_per_user"], "active_tiers": settings["active_tiers"], "max_bulk": config.MAX_BULK, "parallel": settings["parallel_videos"], "studio_name": settings["studio_name"], "contact": settings["contact"],
                 "max_prompt_chars": config.MAX_PROMPT_CHARS, "min_topup": MIN_TOPUP, "bonus_tiers": settings["bonus_tiers"], "free": {**accounts.free(user["id"]), "ready": gift_ready()}, "token_vnd": config.TOKEN_VND,
                 "max_join": config.MAX_JOIN, "max_join_seconds": config.MAX_JOIN_SECONDS, "finished": [{**j, "code": job_code(j["id"])} for j in db.just_finished(user["id"])],
                 "bank": {k: settings[f"bank_{k}"] for k in ("name", "account", "holder")} | {"qr_url": "/api/my/qr" if settings["has_qr"] else None}}
@@ -424,7 +430,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         if body.mode == "text_to_video" and files or body.mode == "image_to_video" and (len(body.images) != 1 or len(files) != 1):
             raise AccountError("Số file không khớp với cách tạo đã chọn.", 422)
         with creating:
-            limit = db.settings()["max_active_per_user"]
+            limit = accounts.max_active(user["id"])
             if sum(j["user_id"] == user["id"] for j in db.active_jobs()) >= limit:
                 raise AccountError(f"Bạn đang có {limit} video chưa xong. Chờ một video xong rồi tạo tiếp nhé.", 409)
             if body.free:
@@ -741,6 +747,10 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
             tiers.sort(key=lambda t: t["amount"])
             if any(b["amount"] == a["amount"] or b["percent"] <= a["percent"] for a, b in zip(tiers, tiers[1:])):
                 raise AccountError("Mức nạp cao hơn phải được thưởng nhiều hơn mức thấp.", 422)
+        if rooms := changes.get("active_tiers"):
+            rooms.sort(key=lambda t: t["amount"])
+            if any(b["amount"] == a["amount"] or b["limit"] <= a["limit"] for a, b in zip(rooms, rooms[1:])):
+                raise AccountError("Mức nạp cao hơn phải được tạo cùng lúc nhiều hơn mức thấp.", 422)
         if any((changes.get(k) or 0) % config.TOKEN_VND for k in PRICE_KEY.values()):
             raise AccountError(f"Giá phải chia hết cho {config.TOKEN_VND}₫, để ra số token chẵn.", 422)
         after = {**db.settings(), **changes}

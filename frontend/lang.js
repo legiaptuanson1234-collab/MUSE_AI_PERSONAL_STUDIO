@@ -248,6 +248,8 @@ const WORDS = {
   "Đã tiêu": ["Spent", "已消费"],
   "{0} {1} trên {2}": ["{0} {1} of {2}", "{0} {1} / {2}"],
   "Nạp được tặng tới {0}%": ["Up to {0}% top-up bonus", "充值最高送 {0}%"],
+  "Bạn đang được tạo cùng lúc {0} video.": ["You can currently create {0} videos at the same time.", "您目前可同时生成 {0} 个视频。"],
+  "Nạp tổng từ {0} được {1} video. ": ["Top up {0} or more in total to get {1}. ", "累计充值满 {0} 可同时生成 {1} 个。"],
   "Tiền tặng vào ví cùng lúc với tiền nạp.": ["The bonus lands in your wallet together with your top-up.", "赠送金额与充值同时到账。"],
   "Video hỏng, không mất token": ["Failed videos cost no tokens", "视频失败不扣代币"],
   "Video không tạo được thì token tự về ví. Trường hợp chưa rõ, quản trị viên kiểm tra rồi hoàn cho bạn.": ["If a video cannot be created, the tokens return to your wallet. If the result is unclear, the admin checks it and refunds you.", "视频无法创建时，代币自动退回钱包。结果不明确时，管理员核实后为您退还。"],

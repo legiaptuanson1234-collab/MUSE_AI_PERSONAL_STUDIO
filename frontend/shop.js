@@ -198,6 +198,7 @@ export const shop = guarded({
     const floor = typed(s.min_margin_percent), every = typed(s.free_every_vnd), least = typed(s.free_min_topup), long = select([5, 8, 10, 12, 15].concat([5, 8, 10, 12, 15].includes(s.free_seconds) ? [] : [s.free_seconds]).sort((a, b) => a - b).map((n) => [n, `${n} giây`]), s.free_seconds, () => drawGain());
     const rows = Array.from({ length: Math.max(4, s.bonus_tiers.length) }, (_, i) => ["amount", "percent"].map((k) => typed(s.bonus_tiers[i]?.[k], { "aria-label": `${k === "amount" ? "Nạp từ" : "Thưởng"}, mức ${i + 1}` })));
     const left = rows.map(() => el("td", { className: "num" })), gets = rows.map(() => el("p", { className: "hint nowrap" })), loss = el("p", { className: "notice", hidden: true });
+    const rooms = Array.from({ length: Math.max(2, s.active_tiers.length) }, (_, i) => ["amount", "limit"].map((k) => typed(s.active_tiers[i]?.[k], { "aria-label": `${k === "amount" ? "Nạp tổng từ" : "Video cùng lúc"}, mức ${i + 1}` })));
     const tiers = () => rows.map(([a, b]) => ({ amount: number(a), percent: number(b) })).filter((t) => t.amount && t.percent);
     /** Lãi khi khách nạp đúng mức này rồi tiêu hết cả thưởng lẫn lượt miễn phí. */
     const gain = (paid, percent) => { const all = paid + Math.floor(paid * percent / 100), turns = number(every) && paid >= number(least) ? Math.floor(all / number(every)) : 0; return paid - all / number(price) * base - turns * Number(long.value) * s.gift_cost_vnd; };
@@ -248,7 +249,11 @@ export const shop = guarded({
           field("Mã QR của khách có hạn", select([5, 10, 15, 30, 60].map((n) => [n, `${n} phút`]), s.topup_minutes, (v) => save({ topup_minutes: Number(v) }))), !s.auto_qr && s.has_qr ? el("img", { className: "qr", src: `/api/my/qr?t=${Date.now()}`, alt: "Mã QR hiện tại" }) : null),
         el("section", { className: "panel form" }, el("h2", {}, "Quy định"), switchBox(s.signup_open, "Cho khách tự tạo tài khoản", (v) => save({ signup_open: v })),
           switchBox(s.one_per_ip, "Mỗi IP chỉ tạo được 1 tài khoản", (v) => save({ one_per_ip: v })), el("p", { className: "hint" }, "Người chung wifi hoặc 4G có thể trùng IP. Khách bị chặn oan thì bạn tạo giúp ở trang Khách hàng. Vào từ chính máy này thì không tính."),
-          field("Mỗi khách được chờ tối đa", select([1, 2, 3, 5, 10].map((n) => [n, `${n} video`]), s.max_active_per_user, (v) => save({ max_active_per_user: Number(v) }))),
+          field("Mỗi khách được tạo cùng lúc", select([1, 2, 3, 5, 10].map((n) => [n, `${n} video`]), s.max_active_per_user, (v) => save({ max_active_per_user: Number(v) })), "Mức cho khách nạp ít."),
+          el("h3", {}, "Nạp nhiều được tạo nhiều hơn"),
+          el("div", { className: "table-wrap" }, el("table", { className: "bonus" }, el("thead", {}, el("tr", {}, el("th", {}, "Nạp tổng từ (₫)"), el("th", {}, "Video cùng lúc"))), el("tbody", {}, rooms.map(([a, b]) => el("tr", {}, el("td", {}, a), el("td", {}, b)))))),
+          el("div", {}, button("Lưu mức", () => save({ active_tiers: rooms.map(([a, b]) => ({ amount: number(a), limit: number(b) })).filter((t) => t.amount && t.limit) }))),
+          el("p", { className: "hint" }, "Tính theo tiền thật khách đã nạp. Tối đa 10. Mỗi mô hình chạy nhiều nhất 5 video cùng lúc, phần dư xếp hàng chờ."),
           field("Số video tạo cùng lúc", select([1, 2, 3, 4, 5].map((n) => [n, n === 1 ? "1, lần lượt từng video" : `${n} video`]), s.parallel_videos, (v) => save({ parallel_videos: Number(v) })), "Nhiều hơn thì khách chờ ít hơn, nhưng không đối chiếu riêng được số dư của từng video."),
           field("Tạm dừng tài khoản sau", select([1, 2, 3, 5, 10].map((n) => [n, `${n} mô tả bị cấm trong 24 giờ`]), s.strike_limit, (v) => save({ strike_limit: Number(v) }))),
           field("Giữ video của khách", select([[0, "Giữ mãi"], [7, "7 ngày"], [30, "30 ngày"], [60, "60 ngày"], [90, "90 ngày"]], s.keep_days, async (v) => {

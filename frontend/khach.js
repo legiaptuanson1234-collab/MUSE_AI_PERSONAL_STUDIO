@@ -402,7 +402,7 @@ export function sampleMedia(s) {
 const wallet = {
   async open() { this.box = el("div", { className: "stack" }); main.append(this.box); await this.update(true); },
   async update(force) {
-    const { now, ...w } = await api("/api/my/wallet"), key = JSON.stringify([w, home.bank, home.bonus_tiers, home.free]);
+    const { now, ...w } = await api("/api/my/wallet"), key = JSON.stringify([w, home.bank, home.bonus_tiers, home.free, home.max_active]);
     if (page !== this || (key === this.key && !force)) return;
     this.key = key;
     const ahead = Date.now() / 1000 - now, fresh = (t) => t.phase !== "expired" || t.created_at > now - 86400;
@@ -419,7 +419,7 @@ const wallet = {
       head(tr("Ví tiền"), null), el("section", { className: "panel balance" }, el("p", { className: "hint" }, tr("Số dư")), el("p", { className: "big-money" }, token(w.balance)), ...(home.models.length > 1 || home.models[0].id !== "main" ? home.models.map((m) => el("p", { className: "hint" }, tr`${m.name}: ${token(m.price_per_second)} mỗi giây video.`))
         : [el("p", { className: "hint" }, home.price_per_second ? tr`Giá ${token(home.price_per_second)} mỗi giây video.` : tr("Quản trị viên chưa đặt giá."))])), el("div", { className: "perks" }, perks()),
       ...waiting.filter((t) => t.phase !== "expired").map((t) => transfer(t, ahead)),
-      el("div", { className: "wallet-main" }, live < 3 ? el("section", { className: "panel form" }, el("h2", {}, tr("Nạp tiền")), home.bonus_tiers.length ? el("p", { className: "hint" }, tr`Nạp từ ${money(home.bonus_tiers[0].amount)} một lần được tặng thêm vào ví, nạp càng nhiều tặng càng cao.`) : null, picks, own, about, el("div", {}, button(tr("Tạo mã QR chuyển tiền"), async () => {
+      el("div", { className: "wallet-main" }, live < 3 ? el("section", { className: "panel form" }, el("h2", {}, tr("Nạp tiền")), home.active_tiers.length ? el("p", { className: "hint" }, tr`Bạn đang được tạo cùng lúc ${home.max_active} video.`, " ", home.active_tiers.filter((t) => t.limit > home.max_active).map((t) => tr`Nạp tổng từ ${money(t.amount)} được ${t.limit} video. `)) : null, home.bonus_tiers.length ? el("p", { className: "hint" }, tr`Nạp từ ${money(home.bonus_tiers[0].amount)} một lần được tặng thêm vào ví, nạp càng nhiều tặng càng cao.`) : null, picks, own, about, el("div", {}, button(tr("Tạo mã QR chuyển tiền"), async () => {
         if (amount < home.min_topup) { toast(tr`Nạp ít nhất ${money(home.min_topup)}.`, true); return; }
         if (amount % 1000) { toast(tr("Số tiền phải tròn nghìn đồng."), true); return; }
         if (await attempt(() => api("/api/my/topups", { json: { amount } }))) this.update(true);

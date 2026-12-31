@@ -286,6 +286,13 @@ class Accounts:
             kinds = {r["kind"]: r["amount"] for r in con.execute("SELECT kind, amount FROM ledger WHERE job_id = ?", (job_id,))}
         return {"price_vnd": -kinds["hold"] if "hold" in kinds else None, "refunded": "refund" in kinds}
 
+    def max_active(self, user_id: str) -> int:
+        """Số video chưa xong một khách được có cùng lúc. Nạp thật càng nhiều càng cao, tiền thưởng không tính."""
+        s = self.db.settings()
+        with self.db.connect() as con:
+            paid = con.execute("SELECT COALESCE(SUM(amount), 0) FROM ledger WHERE user_id = ? AND kind = 'topup'", (user_id,)).fetchone()[0]
+        return max([s["max_active_per_user"], *(t["limit"] for t in s["active_tiers"] if paid >= t["amount"])])
+
     def free(self, user_id: str) -> dict:
         """Lượt miễn phí. Chủ chịu giá gốc, ví khách không bị trừ. Phải nạp thật đủ mức, để lập nhiều tài khoản cũng vô ích.
 

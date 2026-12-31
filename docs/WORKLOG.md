@@ -9,7 +9,6 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Sửa hai phụ đề sai trong video quán cà phê `C6F7659F`: cắt đoạn 15,5 tới 17,6 giây; đoạn 27 giây tới hết phải là "Tới lượt bạn. Bạn uống cà phê thế nào?". Lưu thành file mới, giữ bản gốc. Phần tiếng chưa ai kiểm tra.
 - Tự động nhận tiền qua SePay: đã duyệt, là bước 3. Chủ tự đăng ký và tự dán khoá.
 - Gói tuần, tháng, 3 tháng (đã đề xuất, chưa làm).
-- Chạy 3 video cùng lúc (đang để 1).
 
 - Mở bán Muse 1.5: chủ bật ở trang Giá và nhận tiền. Trước đó nâng giới hạn chi mỗi ngày và nạp thêm credit.
 
@@ -21,6 +20,16 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bản Docker: mục "GPU và model" trong Cài đặt vẫn báo đỏ thiếu GPU và file Wan. Không ảnh hưởng Muse Video 2.
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
+
+## 31/12/2026: tạo cùng lúc, khách nạp nhiều được nhiều hơn
+**Đã làm** (chủ yêu cầu)
+- Đặt trên máy chủ: 5 video cùng lúc mỗi nguồn (tổng 10), mỗi khách 5; nạp tổng từ 200.000₫ được 8, từ 500.000₫ được 10.
+- Mức theo tiền thật đã nạp (`accounts.max_active`, cài đặt `active_tiers`), sửa ở trang Giá và nhận tiền; khách thấy ở trang ví (3 tiếng).
+- Một mô hình vẫn chạy nhiều nhất 5 video cùng lúc; 8 hay 10 của một khách phải dùng cả hai mô hình, phần dư xếp hàng. Tạo hàng loạt vẫn tối đa 30 video chờ.
+
+**Kiểm tra** (máy chủ giả): thêm `tests/test_active_tiers.py`; chạy đủ bộ, trượt 1 bài chập chờn đã ghi ở dưới, chạy lại đạt. Mở thử hai trang bằng Edge, 3 tiếng. Chưa chạy lại trên PostgreSQL. Sao lưu `backups/before_active_tiers`.
+
+**Còn dở**: chưa thử song song thật; giới hạn chi 1 USD/ngày, 10 USD/tháng vẫn chặn sau khoảng chục video.
 
 ## 31/12/2026
 - Lượt tặng (chủ chốt): mỗi lượt một video **tới 15 giây**, khách tự chọn độ dài, dài ngắn đều tính 1 lượt, **chỉ chạy bằng APIMax**. Bỏ đường tự chuyển sang ArgoLink; APIMax tắt hoặc hết số dư thì khách được báo tạm nghỉ và lượt vẫn còn. Lượt tặng dùng được cả khi Muse 2 đang tắt.

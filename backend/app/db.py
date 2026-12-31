@@ -158,6 +158,7 @@ DEFAULT_SETTINGS = {
     "signup_open": True,
     "one_per_ip": True,  # mỗi IP chỉ tự tạo được một tài khoản
     "max_active_per_user": 3,
+    "active_tiers": [],  # [{"amount": 200000, "limit": 8}]: nạp tổng từ mức này thì được tạo cùng lúc nhiều hơn
     "parallel_videos": 1,
     "strike_limit": 3,  # số mô tả bị cấm trong 24 giờ trước khi tạm dừng tài khoản
     "keep_days": 0,  # 0: giữ video của khách mãi

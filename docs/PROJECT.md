@@ -51,3 +51,5 @@ Tạo hàng loạt trả tiền, ảnh người mẫu kèm ảnh sản phẩm, �
 
 ## Tài liệu khác
 `ARCHITECTURE.md`, `ACCOUNTS.md`, `ARGOLINK_API_INTEGRATION.md`, `CONTENT_RULES.md`, `INSTALL_GUIDE.md`. Các file `PHASE_*` là báo cáo cũ.
+
+- Số video cùng lúc (31/12/2026): 5 mỗi nguồn; mỗi khách 5, tăng 8 và 10 theo tổng tiền đã nạp (`active_tiers`). Chưa thử song song thật.
