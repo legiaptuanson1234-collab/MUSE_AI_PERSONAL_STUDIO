@@ -21,6 +21,11 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
+## 31/12/2026: kết quả thật, video APIMax có ảnh bị hỏng
+- Video 15 giây, 2 ảnh, nguồn APIMax: hỏng sau khoảng 25 phút, APIMax chỉ báo "The video generation task failed". Không bị trừ credit (đã đối chiếu số dư).
+- Bản mới (quá tải thì nằm chờ, lời nhắc dùng Plus) đã chạy trên máy chủ.
+- Key APIMax có hạn mức riêng còn 0,15 credit, trong khi tài khoản còn khoảng 0,97.
+
 ## 31/12/2026: nhắc khách dùng Muse 2.0 Plus
 - Trang khách: khi chọn Flash, và trên video Flash đang chờ hay bị lỗi, có lời nhắc dùng Plus (3 tiếng). Video đã gửi thì ghi rõ vẫn tính token trừ khi lỗi.
 - Kiểm tra bằng máy chủ giả: kiểm thử ngôn ngữ và APIMax đạt, mở thử bằng Edge. Sao lưu `backups/before_flash_note`.
