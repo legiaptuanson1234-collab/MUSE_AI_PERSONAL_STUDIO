@@ -3,6 +3,7 @@ import { LOCALE, srv, tr } from "./lang.js";
 import { alertSwitch, api, askChange, attempt, BANNED, bonusOf, button, choices, confirmBox, copy, count, el, empty, field, head, icon, joinBox, lastFrame, masked, openDialog, select, shapeOf, shownName, splitSubtitles, subtitleField, tell, toast, tokens, when, withSubtitles } from "./ui.js";
 import { simulation } from "./demo.js";
 import { bulkPage, modelPicker } from "./hangloat.js";
+import * as flowBoard from "./quytrinh.js";
 
 const main = document.getElementById("main");
 const FORM = "customer-form";
@@ -560,7 +561,59 @@ async function logout() {
 // --- Khung ----------------------------------------------------------------------------------------------------------------------
 
 const bulk = bulkPage({ main, home: () => home, refresh: () => refresh(), isOpen: () => page === bulk, done: () => { videos.filter = { status: "", q: "" }; location.hash = "video"; refresh(); } });
-const PAGES = { tao: [tr("Tạo video"), create, "create"], "hang-loat": [tr("Hàng loạt"), bulk, "queue"], video: [tr("Video của tôi"), videos, "library"], mau: [tr("Video mẫu"), gallery, "star"], vi: [tr("Ví tiền"), wallet, "costs"], "tro-giup": [tr("Trợ giúp"), help, "guide"] };
+// --- Quy trình ----------------------------------------------------------------------------------------------------------------------
+
+/** Bảng kéo thả nối nhiều cảnh. Chỉ dùng Muse 2.0 Plus: nối cảnh cần ảnh nhân vật và ảnh cảnh trước (chủ chốt ngày 01/01/2027). */
+const plus = () => home.models.find((m) => m.id === "main" && !m.problem);
+const refused = new Map();  // mô tả đã bị từ chối: không gửi xét lại, để một mô tả không bị tính vi phạm nhiều lần
+const lookAgain = async () => { home = await api("/api/my"); frame(); };
+const flowHost = {
+  flows: "/api/my/flows", uploads: "/api/my/uploads", jobs: "/api/my/jobs", join: "/api/my/join", first: "main", pickModel: false,
+  none: tr("Muse 2.0 Plus đang bảo trì. Bạn quay lại sau nhé."), consent: tr("Tôi có quyền dùng ảnh và video này. Người trong đó từ 18 tuổi, đã đồng ý, và tôi không giả mạo ai."),
+  maxPrompt: () => home.max_prompt_chars,
+  engines: () => plus() ? [{ id: "main", name: plus().name, durations: Array.from({ length: 27 }, (_, i) => i + 4), ratios: RATIOS.map(([v]) => v), modes: Object.keys(MODES), audio: plus().sound_choice }] : [],
+  price: (_, seconds) => plus() ? `, ${token(plus().price_per_second * seconds)}` : "",
+  status: (j) => active(j) ? el("p", { className: "hint" }, srv(j.stage)) : j.reason ? el("div", { className: "notice" }, el("b", {}, srv(j.reason.title)), el("p", {}, srv(j.reason.customer)), j.refunded ? el("p", {}, tr`Đã hoàn ${token(j.price_vnd)} vào ví.`) : null) : null,
+  async rules({ body, images }) {
+    if (refused.has(body.prompt)) throw new Error(refused.get(body.prompt));
+    const { provider, ...rest } = body;
+    try {
+      const seen = await api("/api/my/check", { json: { ...rest, images: images.filter(Boolean), model: "main" } });
+      if (seen.problem) throw new Error(srv(seen.problem));
+      return seen.warnings.map(srv);
+    } catch (e) { if (e.status === 422) refused.set(body.prompt, e.message); throw e; }
+  },
+  quote: async (_, seconds) => ({ cost: plus().price_per_second * seconds, pool: "wallet", name: tr("Ví tiền"), have: home.balance }),
+  money: (v) => token(v), total: (v) => token(v),
+  limit: (_, scenes) => scenes > home.max_active ? tr`Bạn được tạo cùng lúc ${home.max_active} video. Cảnh còn lại tự gửi khi có chỗ.` : null,
+  async confirm(n, order, summary, notes) {
+    await lookAgain();
+    const price = plus().price_per_second * n.duration, enough = home.balance >= price, files = order.images.length + order.body.ref_videos.length > 0;
+    return new Promise((resolve) => {
+      let answer = null;
+      const row = (a, b) => el("div", { className: "between" }, el("span", {}, a), el("b", { className: "num" }, b));
+      const agree = el("input", { type: "checkbox", onchange: () => { go.disabled = !enough || !agree.checked; } });
+      const go = button(tr`Tạo video, ${token(price)}`, () => { answer = price; box.close(); }, "primary", { disabled: !enough || files });
+      const box = openDialog(tr("Tạo video này?"), el("p", {}, summary), notes.map((w) => el("p", { className: "notice" }, w)), files ? el("label", { className: "check" }, agree, el("span", {}, flowHost.consent)) : null,
+        el("div", { className: "total" }, row(tr("Giá"), token(price)), row(tr("Còn lại trong ví"), enough ? token(home.balance - price) : tr("Không đủ"))), el("p", { className: "hint" }, tr("Video lỗi thì token tự về ví. Khi đã bắt đầu tạo thì không huỷ được.")),
+        el("div", { className: "actions end" }, button(tr("Thôi"), () => box.close()), go));
+      box.addEventListener("close", () => resolve(answer), { once: true });
+    });
+  },
+  async submit({ provider, ...body }, cost) {
+    const job = await api("/api/my/jobs", { json: { ...body, model: "main", confirmed_vnd: cost } });
+    refresh();
+    return job;
+  },
+  ready: lookAgain, today: lookAgain,
+  async room() { await lookAgain(); return home.max_active - home.active; },
+};
+const flowPage = {
+  open: () => flowBoard.open(main, { ...flowHost, key: `customer-flow-${home.user.id}`, before: `customer-flow-before-${home.user.id}` }),
+  update: () => flowBoard.update(), leave: () => flowBoard.leave(),
+};
+
+const PAGES = { tao: [tr("Tạo video"), create, "create"], "hang-loat": [tr("Hàng loạt"), bulk, "queue"], "quy-trinh": [tr("Quy trình"), flowPage, "flow"], video: [tr("Video của tôi"), videos, "library"], mau: [tr("Video mẫu"), gallery, "star"], vi: [tr("Ví tiền"), wallet, "costs"], "tro-giup": [tr("Trợ giúp"), help, "guide"] };
 
 function frame() {
   document.getElementById("wallet-card").replaceChildren(el("span", { className: "hint" }, tr("Trong ví")), el("b", {}, token(home.balance)), el("span", { className: "hint clip" }, shownName(home.user)), el("span", { className: "go" }, tr("Nạp tiền")));
@@ -573,9 +626,10 @@ function frame() {
 }
 async function route() {
   const name = PAGES[location.hash.slice(1)] ? location.hash.slice(1) : "tao";
+  page?.leave?.();
   page = PAGES[name][1];
   main.replaceChildren();
-  main.className = `page page-${name === "tao" || name === "hang-loat" ? "create" : name}`;
+  main.className = `page page-${name === "tao" || name === "hang-loat" ? "create" : name === "quy-trinh" ? "flow" : name}`;
   for (const a of document.querySelectorAll("#nav a")) if (a.hash === `#${name}`) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   window.scrollTo(0, 0);
   await attempt(() => page.open());

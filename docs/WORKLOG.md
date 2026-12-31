@@ -21,6 +21,16 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
+## 01/01/2027: mở trang Quy trình cho khách, chỉ dùng Muse 2.0 Plus
+- Chủ yêu cầu cho khách dùng bảng kéo thả, chỉ với Plus. Trang của khách có mục "Quy trình", không có ô chọn mô hình, mọi cảnh tạo bằng Muse 2.0 Plus.
+- Bảng tách ra `frontend/quytrinh.js` dùng chung, không có tên nhà cung cấp và giá gốc. `flow.js` (chủ) và `khach.js` (khách) chỉ cắm giá, model và cách gửi.
+- Khách thấy giá bằng token, xác nhận tổng rồi mới chạy, phải tích xác nhận quyền dùng ảnh. Vượt số video được tạo cùng lúc thì cảnh còn lại tự chờ chỗ. Video hỏng hoàn token như thường.
+- Đoạn chữ dùng chung bị cấm chỉ tính một lần vi phạm, dù nối vào nhiều cảnh hay mở lại bảng nhiều lần.
+- Mẫu của khách lưu riêng từng người ở `storage/flows/khach/<mã khách>`, tối đa 20 mẫu, qua `/api/my/flows`. Có đủ tiếng Anh và tiếng Trung.
+- Không đổi giá. Không đụng bảng và mẫu của chủ.
+- Sao lưu: `backups/before_customer_flow`.
+- Kiểm tra: Edge với máy chủ giả, cả trang của khách và của chủ. Chưa thử với video thật.
+
 ## 01/01/2027: cảnh nối sau ở trang Quy trình
 - Chủ báo: Cảnh 2 nối sau Cảnh 1 vẫn hiện "xong" ở khối Ghép và không tự gửi khi Cảnh 1 xong.
 - Hiện "xong" là vì video cũ của lượt trước. Giờ cảnh nối sau một cảnh đã tạo lại được ghi "bản cũ", không tự ghép, nhưng vẫn ghép tay được. Khối Ghép ghi rõ: xong, đang tạo, chờ tới lượt, bản cũ, chưa có video.

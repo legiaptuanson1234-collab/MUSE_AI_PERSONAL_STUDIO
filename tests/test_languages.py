@@ -28,7 +28,7 @@ def test_every_translation_is_complete():
             assert set(re.findall(r"\{(\d)", text)) == set(re.findall(r"\{(\d)", key)), key
 
 
-@pytest.mark.parametrize("name", ["khach.js", "hangloat.js", "demo.js", "auth.js"])
+@pytest.mark.parametrize("name", ["khach.js", "hangloat.js", "quytrinh.js", "demo.js", "auth.js"])
 def test_no_untranslated_text_on_customer_pages(name):
     source = (config.FRONTEND_DIR / name).read_text(encoding="utf-8")
     for text in map(json.loads, re.findall(r'\btr\(("(?:[^"\\]|\\.)*")\)', source)):

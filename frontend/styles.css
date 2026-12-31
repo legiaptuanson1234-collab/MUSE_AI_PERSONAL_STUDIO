@@ -316,6 +316,9 @@ input[type=range] { padding: 0; border: 0; background: none; accent-color: var(-
 
 /* Quy trình: bảng kéo thả, khối nối dây. */
 .page-flow { max-width: none; padding: 16px; display: flex; flex-direction: column; gap: 10px; height: 100dvh; min-height: 520px; }
+.customer .page-flow { height: calc(100dvh - 50px); }
+@media (max-width: 860px) { .customer .page-flow { height: calc(100dvh - 116px); min-height: 640px; } .customer #nav a { min-width: 0; } .customer #nav span { white-space: normal; text-align: center; line-height: 1.2; } }
+@media (max-width: 480px) { .customer #nav a { font-size: .64rem; } }
 .fl-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .fl-bar button { padding: 7px 12px; } .fl-gap { flex: 1; }
 .fl-board { position: relative; flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--well) radial-gradient(var(--line) 1.5px, transparent 1.5px); cursor: grab; touch-action: none; } .fl-board:active { cursor: grabbing; }
 .fl-world { position: absolute; inset: 0 auto auto 0; width: 1px; height: 1px; transform-origin: 0 0; }

@@ -120,7 +120,7 @@ export async function api(path, options = {}) {
   if (response.status === 401 && !path.startsWith("/api/auth")) location.replace("/login.html");
   if (!response.ok) {
     const detail = Array.isArray(data.detail) ? data.detail.map((d) => d.msg.replace(/^Value error, /, "")).join(" ") : data.detail;
-    throw new Error(srv(detail) || tr`Lỗi ${response.status}`);
+    throw Object.assign(new Error(srv(detail) || tr`Lỗi ${response.status}`), { status: response.status });
   }
   return data;
 }

@@ -442,7 +442,14 @@ def create_app(paths: config.Paths | None = None, providers: dict | None = None)
     def purge_videos(body: IdsIn):
         return studio.purge_jobs(body.ids)
 
-    app.include_router(flows.router(studio.paths.flows))
+    app.include_router(flows.router(lambda _: studio.paths.flows))
+
+    def own_flows(request: Request):
+        if request.state.user is None:
+            raise HTTPException(409, "Cần tạo tài khoản chủ trước.")
+        return studio.paths.flows / "khach" / request.state.user["id"]
+
+    app.include_router(flows.router(own_flows, "/api/my/flows", most=20, max_bytes=300_000))
 
     @app.get("/api/prompts")
     def prompts():

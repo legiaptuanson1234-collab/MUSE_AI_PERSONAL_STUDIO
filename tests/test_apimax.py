@@ -219,7 +219,7 @@ def test_customers_never_reach_it(shop):  # noqa: F811
     c = shop.customer(money=100000)
     for method, path in (("GET", ""), ("POST", "/refresh"), ("PUT", "/key"), ("DELETE", "/key"), ("POST", "/quote?duration=4")):
         assert c.request(method, f"/api/apimax{path}").status_code == 403
-    pages = "".join(c.get(p).text for p in ("/app.html", "/khach.js", "/hangloat.js", "/demo.js", "/ui.js", "/lang.js", "/auth.js", "/styles.css", "/login.html", "/api/my", "/apimax.js", "/settings.js"))
+    pages = "".join(c.get(p).text for p in ("/app.html", "/khach.js", "/hangloat.js", "/quytrinh.js", "/demo.js", "/ui.js", "/lang.js", "/auth.js", "/styles.css", "/login.html", "/api/my", "/apimax.js", "/settings.js"))
     assert "apimax" not in pages.lower()
     assert shop.studio.db.get_job(c.post("/api/my/jobs", json=order()).json()["id"])["provider"] == "argolink"
     with pytest.raises(ProviderError, match="chưa mở cho khách"):

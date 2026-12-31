@@ -1,6 +1,6 @@
-"""Mẫu quy trình của chủ: mỗi mẫu là một file JSON trong storage/flows, cạnh ảnh đã tải lên mà nó dùng.
+"""Mẫu quy trình: mỗi mẫu là một file JSON trong storage/flows. Mẫu của khách nằm ở thư mục con riêng của từng người.
 
-Địa chỉ nằm ngoài /api/my nên chỉ chủ mở được. Mở hay lưu mẫu không tạo video nào.
+/api/flows nằm ngoài /api/my nên chỉ chủ mở được; khách dùng /api/my/flows. Mở hay lưu mẫu không tạo video nào.
 """
 from __future__ import annotations
 
@@ -8,10 +8,11 @@ import json
 import os
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi import Path as InPath
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -39,8 +40,9 @@ class FlowEdit(BaseModel):
     graph: Graph | None = None
 
 
-def router(folder: Path) -> APIRouter:
-    api = APIRouter(prefix="/api/flows")
+def router(folder_of: Callable[[Request], Path], prefix: str = "/api/flows", most: int = MAX_FLOWS, max_bytes: int = MAX_BYTES) -> APIRouter:
+    """folder_of trả về thư mục của người đang gọi, nên không ai chạm được mẫu của người khác."""
+    api = APIRouter(prefix=prefix)
 
     def read(path: Path) -> dict | None:
         try:
@@ -48,15 +50,16 @@ def router(folder: Path) -> APIRouter:
         except (OSError, ValueError):
             return None
 
-    def load(flow_id: str) -> dict:
+    def load(folder: Path, flow_id: str) -> dict:
         if (flow := read(folder / f"{flow_id}.json")) is None:
             raise HTTPException(404, "Không tìm thấy mẫu quy trình này.")
         return flow
 
-    def save(flow: dict) -> dict:
+    def save(folder: Path, flow: dict) -> dict:
         data = json.dumps(flow, ensure_ascii=False).encode()
-        if len(data) > MAX_BYTES:
+        if len(data) > max_bytes:
             raise HTTPException(413, "Bảng này quá lớn để lưu thành mẫu.")
+        folder.mkdir(parents=True, exist_ok=True)
         temporary = folder / f"{uuid.uuid4().hex}.tmp"
         temporary.write_bytes(data)
         os.replace(temporary, folder / f"{flow['id']}.json")  # ghi xong mới thay, mất điện giữa chừng không hỏng mẫu cũ
@@ -67,27 +70,30 @@ def router(folder: Path) -> APIRouter:
                 "scenes": sum(n.get("type") == "video" for n in flow["graph"]["nodes"])}
 
     @api.get("")
-    def flows():
-        return sorted((brief(f) for p in folder.glob("*.json") if (f := read(p))), key=lambda f: -f["updated_at"])
+    def flows(request: Request):
+        return sorted((brief(f) for p in folder_of(request).glob("*.json") if (f := read(p))), key=lambda f: -f["updated_at"])
 
     @api.get("/{flow_id}")
-    def flow(flow_id: FlowId):
-        return load(flow_id)
+    def flow(request: Request, flow_id: FlowId):
+        return load(folder_of(request), flow_id)
 
     @api.post("", status_code=201)
-    def add(body: FlowIn):
-        if sum(1 for _ in folder.glob("*.json")) >= MAX_FLOWS:
-            raise HTTPException(409, f"Đã có {MAX_FLOWS} mẫu. Hãy xoá bớt mẫu cũ.")
+    def add(request: Request, body: FlowIn):
+        folder = folder_of(request)
+        if sum(1 for _ in folder.glob("*.json")) >= most:
+            raise HTTPException(409, f"Đã có {most} mẫu. Hãy xoá bớt mẫu cũ.")
         now = time.time()
-        return save({"id": uuid.uuid4().hex, **body.model_dump(), "created_at": now, "updated_at": now})
+        return save(folder, {"id": uuid.uuid4().hex, **body.model_dump(), "created_at": now, "updated_at": now})
 
     @api.put("/{flow_id}")
-    def edit(flow_id: FlowId, body: FlowEdit):
-        return save({**load(flow_id), **body.model_dump(exclude_none=True), "updated_at": time.time()})
+    def edit(request: Request, flow_id: FlowId, body: FlowEdit):
+        folder = folder_of(request)
+        return save(folder, {**load(folder, flow_id), **body.model_dump(exclude_none=True), "updated_at": time.time()})
 
     @api.delete("/{flow_id}")
-    def delete(flow_id: FlowId):
-        load(flow_id)
+    def delete(request: Request, flow_id: FlowId):
+        folder = folder_of(request)
+        load(folder, flow_id)
         (folder / f"{flow_id}.json").unlink(missing_ok=True)
         return {"deleted": flow_id}
 

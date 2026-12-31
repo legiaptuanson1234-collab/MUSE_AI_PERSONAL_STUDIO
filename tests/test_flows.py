@@ -36,3 +36,27 @@ def test_customers_cannot_open_flows(client):
     assert other.post("/api/auth/signup", json={"username": "lan", "password": "mat-khau-khach", "accepted_rules": True}).status_code == 201
     assert other.get("/api/flows").status_code == 403
     assert other.post("/api/flows", json={"name": "x", "graph": GRAPH}).status_code == 403
+
+
+def test_each_customer_has_their_own_flows(client, paths):
+    client.post("/api/auth/setup", json={"username": "chu", "password": "mat-khau-chu-1"})
+    lan, hoa = (TestClient(client.app, base_url="http://127.0.0.1") for _ in range(2))
+    assert lan.get("/api/my/flows").status_code == 401
+    for who, name in ((lan, "lan"), (hoa, "hoa")):
+        who.post("/api/auth/signup", json={"username": name, "password": "mat-khau-khach", "accepted_rules": True})
+    at = f"/api/my/flows/{lan.post('/api/my/flows', json={'name': 'Của Lan', 'graph': GRAPH}).json()['id']}"
+    assert lan.get(at).json()["graph"] == GRAPH
+    assert hoa.get("/api/my/flows").json() == [] and hoa.get(at).status_code == 404
+    assert hoa.put(at, json={"name": "lấy"}).status_code == 404 and hoa.delete(at).status_code == 404
+    assert client.get("/api/flows").json() == [] and lan.get("/api/flows").status_code == 403  # mẫu của khách không lẫn vào mẫu của chủ
+    big = {**GRAPH, "nodes": [{"text": "x" * 310_000}]}
+    assert lan.post("/api/my/flows", json={"name": "x", "graph": big}).status_code == 413
+    for n in range(19):
+        assert lan.post("/api/my/flows", json={"name": f"m{n}", "graph": GRAPH}).status_code == 201
+    assert lan.post("/api/my/flows", json={"name": "thừa", "graph": GRAPH}).status_code == 409
+    assert lan.delete(at).status_code == 200 and len(lan.get("/api/my/flows").json()) == 19
+
+
+def test_shared_board_names_no_supplier(client):
+    text = client.get("/quytrinh.js").text.lower()
+    assert "argolink" not in text and "apimax" not in text and "usd" not in text
