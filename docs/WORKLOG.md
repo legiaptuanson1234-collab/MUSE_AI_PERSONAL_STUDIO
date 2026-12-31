@@ -21,6 +21,15 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
+## 31/12/2026: đưa video và prompt thật của chủ vào "Video mẫu"
+
+- Thêm thẳng vào dữ liệu đang chạy (chép video đã tạo, không tạo video mới): Đồ ăn, Hoạt hình (thay prompt cũ bằng prompt đã tạo ra video), thêm "Theo video: selfie ở quán", "Theo video: tập gym", "Tiểu phẩm dạy tiếng Anh". Năm mẫu này đứng đầu trang.
+- Để **ẩn** chờ chủ quyết: "Quảng cáo sách" (bìa sách Global English) và "Quảng cáo son" (thương hiệu YSL).
+- Bảng mẫu cũ lưu ở `backups/before_samples/samples.csv`.
+- Nút "Dùng mẫu này": prompt có `@video1` mở cách "Theo video", có `@image1` mở cách tạo kèm ảnh (đều chọn Plus). Ô số giây của mẫu ở trang chủ thêm mức 9.
+- Kiểm tra: 594 bài đạt (máy chủ giả); bấm thử trên Edge ba loại mẫu đều mở đúng chế độ, prompt, số giây. Đã triển khai lên Docker. Chủ chưa xem lại trên trang thật.
+- Còn: 6 mẫu (sản phẩm, du lịch, thời trang, bất động sản, thú cưng, điện ảnh) chưa có video.
+
 ## 31/12/2026: cách tạo "Theo video" cho khách (chỉ Plus)
 - Thẻ thứ tư ở trang Tạo video: một ảnh nhân vật 6 góc (@image1), một video mẫu (@video1), hướng dẫn chữ mờ, nút Dùng prompt mẫu (3 tiếng). Độ dài tự đặt theo video mẫu.
 - Trước khi tạo: hỏi đã chỉnh độ dài khớp chưa (nút chỉnh giúp, vẫn được giữ số tự chọn), và bắt tích xác nhận quyền dùng hình người, đủ 18 tuổi, không giả mạo.

@@ -463,6 +463,14 @@ async function cancelWaiting() {
   refresh();
 }
 
+// Mẫu có @video1 mở cách "Theo video", có @image1 mở cách tạo kèm ảnh; hai cách này chỉ Plus làm được.
+const useSample = (s) => {
+  const way = /@video1\b/i.test(s.prompt) ? "copy" : /@image1\b/i.test(s.prompt) ? "reference_to_video" : "text_to_video";
+  Object.assign(form, { mode: way, prompt: s.prompt, ratio: s.ratio, duration: s.duration });
+  if (way !== "text_to_video") form.model = "main";
+  keep(); location.hash = "tao";
+};
+
 // --- Video mẫu --------------------------------------------------------------------------------------------------
 
 const gallery = {
@@ -470,7 +478,7 @@ const gallery = {
     const items = (await api("/api/samples")).filter((s) => !s.is_guide && !s.hidden).map((s) => ({ ...s, title: srv(s.title), note: srv(s.note), prompt: srv(s.prompt) }));
     main.append(head(tr("Video mẫu"), tr("Chọn một loại gần với ý bạn, bấm Dùng mẫu này rồi sửa lại cho đúng.")),
       items.length ? el("div", { className: "cards" }, items.map((s) => el("article", { className: "panel job-card" }, sampleMedia(s), el("h2", {}, s.title), el("p", { className: "hint" }, s.note), el("p", { className: "four" }, s.prompt),
-        el("div", { className: "actions" }, button(tr("Dùng mẫu này"), () => { Object.assign(form, { mode: "text_to_video", prompt: s.prompt, ratio: s.ratio, duration: s.duration }); keep(); location.hash = "tao"; }, "primary"))))) : empty(tr("Chưa có mẫu nào"), ""));
+        el("div", { className: "actions" }, button(tr("Dùng mẫu này"), () => useSample(s), "primary"))))) : empty(tr("Chưa có mẫu nào"), ""));
   },
 };
 export function sampleMedia(s) {

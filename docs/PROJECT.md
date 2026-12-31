@@ -61,3 +61,5 @@ Tạo hàng loạt trả tiền, ảnh người mẫu kèm ảnh sản phẩm, �
 - Khách: Plus nhận ảnh người mẫu, ảnh sản phẩm; Flash và video tặng chỉ tạo từ mô tả.
 
 - Khách có cách tạo "Theo video" (Plus): ảnh nhân vật 6 góc + video mẫu + prompt mẫu.
+
+- "Video mẫu" đã có 5 mẫu kèm video thật của chủ, 2 mẫu dính thương hiệu đang ẩn, 6 loại còn chờ video.

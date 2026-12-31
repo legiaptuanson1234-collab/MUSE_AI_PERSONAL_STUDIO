@@ -166,7 +166,7 @@ function editSample(s, again) {
   const title = el("input", { type: "text", value: s?.title || "", maxLength: 80 }), note = el("input", { type: "text", value: s?.note || "", maxLength: 160 }), prompt = el("textarea", { rows: 6, value: s?.prompt || "" });
   const now = { ratio: s?.ratio || "9:16", duration: s?.duration || 4, hidden: s?.hidden || false };
   const dialog = openDialog(s ? "Sửa mục mẫu" : "Thêm loại mới", el("div", { className: "form" }, field("Tên loại", title), field("Mô tả ngắn", note), field("Prompt mẫu cho khách", prompt),
-    field("Khung hình", select([["9:16", "Dọc 9:16"], ["16:9", "Ngang 16:9"], ["1:1", "Vuông 1:1"]], now.ratio, (v) => { now.ratio = v; })), field("Số giây", select([4, 5, 6, 8, 10, 15].map((n) => [n, `${n} giây`]), now.duration, (v) => { now.duration = Number(v); })),
+    field("Khung hình", select([["9:16", "Dọc 9:16"], ["16:9", "Ngang 16:9"], ["1:1", "Vuông 1:1"]], now.ratio, (v) => { now.ratio = v; })), field("Số giây", select([4, 5, 6, 8, 9, 10, 15].map((n) => [n, `${n} giây`]), now.duration, (v) => { now.duration = Number(v); })),
     switchBox(now.hidden, "Ẩn khỏi trang của khách", (v) => { now.hidden = v; })),
   el("div", { className: "actions end" }, button("Thôi", () => dialog.close()), button("Lưu", async () => {
     if (await attempt(() => api(`/api/admin/samples${s ? `/${s.id}` : ""}`, { method: s ? "PUT" : "POST", json: { title: title.value, note: note.value, prompt: prompt.value, ...now } }), "Đã lưu.")) { dialog.close(); again(); }
