@@ -74,8 +74,13 @@ class Paths:
         """Video mẫu và ảnh QR do chủ Studio tải lên."""
         return self.storage / "samples"
 
+    @property
+    def flows(self) -> Path:
+        """Mẫu quy trình của chủ, mỗi mẫu một file JSON."""
+        return self.storage / "flows"
+
     def ensure(self) -> None:
-        for folder in (self.storage, self.videos, self.uploads, self.trash, self.thumbs, self.samples):
+        for folder in (self.storage, self.videos, self.uploads, self.trash, self.thumbs, self.samples, self.flows):
             folder.mkdir(parents=True, exist_ok=True)
 
 

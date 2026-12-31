@@ -21,6 +21,14 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
+## 01/01/2027: lưu mẫu quy trình, ảnh trong khối Bối cảnh
+
+- "Lưu thành mẫu" và "Mẫu của tôi" (mở, lưu đè, đổi tên, xoá). Mẫu nằm ở máy chủ: `storage/flows/<mã>.json`, API `/api/flows` trong `backend/app/flows.py`, chỉ chủ mở được. Mẫu không giữ video đã tạo.
+- Dùng file thay vì bảng dữ liệu mới vì nâng phiên bản database sẽ đụng phần xuất bản sao lưu và nhiều kiểm thử cũ. Vì vậy bản sao lưu database KHÔNG có các mẫu này; chúng nằm trong ổ `data` của Docker.
+- Khoá `studio-flow` trong trình duyệt giữ nguyên, bảng đang làm dở mở lên như cũ. Trước khi đổi bảng, bảng cũ được cất vào `studio-flow-before` (10 bảng gần nhất, còn cả video).
+- Khối Bối cảnh nhận thêm một ảnh, gửi làm ảnh mẫu kèm lời dặn không lấy người trong ảnh.
+- Kiểm tra (máy chủ giả): 597 bài đạt, có `tests/test_flows.py` mới; bấm thử trên Edge với bảng kiểu cũ. Đã triển khai lên Docker.
+
 ## 01/01/2027: trang "Quy trình" kéo thả cho chủ (bản thử)
 
 - Mục riêng trên menu của chủ, file `frontend/flow.js`: bảng kéo thả kiểu ComfyUI. Khối: Nhân vật, Ảnh khác, Video mẫu, Bối cảnh, Tạo video, Ghép video. Bảng được lưu trong trình duyệt, chưa lưu ở máy chủ.

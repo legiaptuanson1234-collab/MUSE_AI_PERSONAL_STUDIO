@@ -1,15 +1,16 @@
 // Quy trình (chỉ trang của chủ): bảng kéo thả, nối dây giữa các khối, đầu ra là video.
 // Khối "Tạo video" gửi từng video một, sau khi chủ xem giá và đồng ý. Không có nút chạy trả tiền cả bảng.
-import { api, attempt, button, confirmBox, el, field, icon, isActive, lastFrame, progress, provider, reason, select, selectable, state, statusTag, toast, usable, vnd } from "./ui.js";
+import { api, attempt, button, confirmBox, el, field, icon, isActive, lastFrame, openDialog, progress, provider, reason, select, selectable, state, statusTag, toast, usable, vnd, when } from "./ui.js";
 import { argo, confirmPaid, refresh as refreshArgo } from "./argolink.js";
 import * as apimax from "./apimax.js";
 
 const KEY = "studio-flow";
+const BEFORE = "studio-flow-before";  // các bảng bị thay, để lấy lại được
 const TYPES = {
   character: { name: "Nhân vật", out: "ảnh", make: () => ({ file: null, title: "", text: "" }) },
   image: { name: "Ảnh khác", out: "ảnh", make: () => ({ file: null, text: "" }) },
   clip: { name: "Video mẫu", out: "video mẫu", make: () => ({ file: null }) },
-  text: { name: "Bối cảnh", out: "chữ", make: () => ({ text: "" }) },
+  text: { name: "Bối cảnh", out: "bối cảnh", make: () => ({ file: null, text: "" }) },
   video: { name: "Tạo video", out: "video", takes: ["character", "image", "clip", "text", "video"], make: () => ({ text: "", provider: state.settings.provider, duration: 8, ratio: "9:16", audio: true, job: null }) },
   join: { name: "Ghép video", takes: ["video"], make: () => ({}) },
 };
@@ -53,10 +54,7 @@ export async function open(main) {
   });
   main.append(el("h1", { className: "sr" }, "Quy trình"),
     el("div", { className: "fl-bar" }, Object.keys(TYPES).map(add), el("span", { className: "fl-gap" }), button("−", () => zoom(1 / 1.2), "ghost", { "aria-label": "Thu nhỏ" }), button("+", () => zoom(1.2), "ghost", { "aria-label": "Phóng to" }), button("Vừa màn hình", fit),
-      button("Bảng mẫu", async () => {
-        if (graph.nodes.length && !await confirmBox("Thay bằng bảng mẫu?", "Các khối đang có sẽ mất. Video đã tạo vẫn còn trong Thư viện.", "Thay", true)) return;
-        graph = sample(); keep(); drawAll(); fit();
-      })),
+      button("Mẫu của tôi", showFlows), button("Lưu thành mẫu", saveFlow, "primary")),
     el("p", { className: "hint" }, "Kéo chấm bên phải khối này thả vào khối kia để nối. Bấm vào dây để gỡ. Kéo nền để di chuyển, lăn chuột để phóng to."), board);
   board.addEventListener("pointerdown", pan);
   board.addEventListener("wheel", (e) => { if (e.target.closest("textarea, select")) return; e.preventDefault(); zoom(e.deltaY < 0 ? 1.1 : 1 / 1.1, e); }, { passive: false });
@@ -79,6 +77,58 @@ async function load(all) {
     if (job?.deleted_at) { n.job = null; keep(); } else if (job) jobs.set(job.id, job);
   }));
   if (ui) drawJoins();
+}
+
+// --- Mẫu quy trình -----------------------------------------------------------------------------------
+
+const stash = () => { try { return JSON.parse(localStorage.getItem(BEFORE)) || []; } catch { return []; } };
+/** Đổi sang bảng khác. Bảng đang làm được cất lại trước, kể cả video đã tạo; không cất được thì không đổi. */
+function replace(next) {
+  if (graph.nodes.length) {
+    const now = JSON.stringify(graph), old = stash().filter((s) => JSON.stringify(s.graph) !== now);
+    try { localStorage.setItem(BEFORE, JSON.stringify([{ at: Date.now() / 1000, graph }, ...old].slice(0, 10))); }
+    catch { toast("Trình duyệt hết chỗ nên chưa cất được bảng đang làm. Hãy bấm Lưu thành mẫu trước.", true); return; }
+  }
+  graph = next;
+  errors.clear();
+  keep(); drawAll(); fit();
+  load(true).then(() => { if (ui) videos().forEach(drawResult); });
+}
+/** Mẫu giữ mọi thứ trừ video đã tạo, để mở ra là tạo video mới. */
+const bare = () => ({ ...graph, nodes: graph.nodes.map(({ request, dragged, ...n }) => n.type === "video" ? { ...n, job: null } : n) });
+const scenes = (n) => `${n} cảnh`;
+function askName(title, value) {
+  return new Promise((resolve) => {
+    let name = null;
+    const input = el("input", { type: "text", value, maxLength: 80, placeholder: "Ví dụ: Lan, quán cà phê 2 cảnh" });
+    const box = openDialog(title, el("form", { className: "form", onsubmit: (e) => { e.preventDefault(); if (!input.value.trim()) { input.focus(); return; } name = input.value.trim(); box.close(); } },
+      field("Tên mẫu", input), el("div", { className: "actions end" }, button("Thôi", () => box.close()), el("button", { type: "submit", className: "primary" }, "Lưu"))));
+    box.addEventListener("close", () => resolve(name), { once: true });
+    input.select();
+  });
+}
+async function saveFlow() {
+  if (!graph.nodes.length) { toast("Bảng đang trống.", true); return; }
+  const name = await askName("Lưu thành mẫu", "");
+  if (name) await attempt(() => api("/api/flows", { json: { name, graph: bare() } }), "Đã lưu mẫu. Bảng đang làm giữ nguyên.");
+}
+async function showFlows() {
+  if (busy) { toast("Đang gửi một video. Chờ gửi xong rồi mở mẫu nhé.", true); return; }
+  const saved = await attempt(() => api("/api/flows"));
+  if (!saved || !ui) return;
+  let box = null;
+  const row = (name, note, ...actions) => el("li", { className: "fl-saved" }, el("div", {}, el("b", {}, name), el("p", { className: "hint" }, note)), el("div", { className: "tools" }, actions));
+  const use = (next) => { box.close(); replace(next); toast("Đã mở. Bảng trước đó nằm trong Mẫu của tôi."); };
+  const change = (f, json, done) => attempt(() => api(`/api/flows/${f.id}`, { method: "PUT", json }), done);
+  box = openDialog("Mẫu của tôi", el("p", { className: "hint" }, "Mở mẫu không tạo video. Bảng đang làm được cất lại bên dưới."),
+    el("ul", { className: "picks" }, saved.map((f) => row(f.name, `${scenes(f.scenes)}, lưu ${when(f.updated_at)}`,
+      button("Mở", async () => { const full = await attempt(() => api(`/api/flows/${f.id}`)); if (full && ui) use(full.graph); }, "text"),
+      button("Lưu đè", async () => { if (await confirmBox("Lưu đè mẫu này?", `Nội dung mẫu "${f.name}" sẽ được thay bằng bảng đang mở.`, "Lưu đè", true)) await change(f, { graph: bare() }, "Đã lưu đè."); showFlows(); }, "text"),
+      button("Đổi tên", async () => { const name = await askName("Đổi tên mẫu", f.name); if (name) await change(f, { name }, "Đã đổi tên."); showFlows(); }, "text"),
+      button("Xoá", async () => { if (await confirmBox("Xoá mẫu này?", `Mẫu "${f.name}" sẽ mất. Video đã tạo và bảng đang mở không bị ảnh hưởng.`, "Xoá", true)) await attempt(() => api(`/api/flows/${f.id}`, { method: "DELETE" }), "Đã xoá mẫu."); showFlows(); }, "text"))),
+      row("Ví dụ có sẵn", "2 cảnh, một nhân vật, ghép lại", button("Mở", () => use(sample()), "text"))),
+    ...(stash().length ? [el("h3", {}, "Bảng đã làm trước đó"), el("p", { className: "hint" }, "10 bảng gần nhất, còn cả video. Chỉ có trong trình duyệt này."),
+      el("ul", { className: "picks" }, stash().map((s) => row(scenes(s.graph.nodes.filter((n) => n.type === "video").length), `cất ${when(s.at)}`, button("Mở lại", () => use(s.graph), "text"))))] : []));
 }
 
 // --- Bảng: kéo, phóng, nối dây ----------------------------------------------------------------------
@@ -228,7 +278,7 @@ const BODY = {
     return [filePick(n, "image/png,image/jpeg", "Chọn ảnh nhân vật 6 góc"), name, area(n, 3, "Đặc điểm phải giữ: tóc nâu dài buộc thấp, áo sơ mi trắng, quần jean xanh…")]; },
   image: (n) => [filePick(n, "image/png,image/jpeg", "Chọn ảnh"), area(n, 2, "Ảnh này là gì? Ví dụ: thỏi son cô ấy cầm trên tay")],
   clip: (n) => [filePick(n, "video/mp4,video/quicktime", "Chọn video mẫu"), el("p", { className: "hint" }, "Video tạo ra làm theo động tác và góc máy của file này.")],
-  text: (n) => area(n, 5, "Bối cảnh, ánh sáng, phong cách dùng chung. Ví dụ: quán cà phê sáng, nắng dịu, quay bằng điện thoại thật."),
+  text: (n) => [filePick(n, "image/png,image/jpeg", "Thêm ảnh bối cảnh (không bắt buộc)"), n.file ? button("Bỏ ảnh", () => { n.file = null; keep(); mount(n); }, "text") : null, area(n, 5, "Bối cảnh, ánh sáng, phong cách dùng chung. Ví dụ: quán cà phê sáng, nắng dịu, quay bằng điện thoại thật.")],
   video: (n) => {
     const p = engine(n);
     if (!p) return el("p", { className: "notice" }, "Chưa có model nào sẵn sàng. Mở Cài đặt để nhập key và bật.");
@@ -283,8 +333,13 @@ function plan(n, p) {
     } else if (x.type === "clip") {
       clips.push(x.file.name);
       lines.push(`@video${clips.length} là video mẫu: làm theo động tác, góc máy và nhịp của video này, không lấy khuôn mặt hay trang phục của người trong đó.`);
-    } else if (x.type === "text") { if (x.text.trim()) traits.push(`Bối cảnh và phong cách: ${x.text.trim()}`); }
-    else {
+    } else if (x.type === "text") {
+      if (x.file) {
+        images.push(x.file.name);
+        lines.push(`@image${images.length} là ảnh bối cảnh: giữ đúng địa điểm, cách bày trí và ánh sáng. Không lấy người có trong ảnh này.`);
+      }
+      if (x.text.trim()) traits.push(`Bối cảnh và phong cách: ${x.text.trim()}`);
+    } else {
       if (!jobOf(x)?.video_url) throw new Error(`Cảnh ${videos().indexOf(x) + 1} nối vào đây chưa xong.`);
       before.push(jobOf(x));
       images.push(null);  // khung hình cuối, lấy sau

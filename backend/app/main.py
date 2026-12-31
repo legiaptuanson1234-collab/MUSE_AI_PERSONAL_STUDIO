@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import config, content_rules, gpu, netguard, portal, reasons, system
+from . import config, content_rules, flows, gpu, netguard, portal, reasons, system
 from . import stats as numbers
 from .accounts import job_code
 from .cloud import public as public_cloud
@@ -441,6 +441,8 @@ def create_app(paths: config.Paths | None = None, providers: dict | None = None)
     @app.post("/api/library/purge")
     def purge_videos(body: IdsIn):
         return studio.purge_jobs(body.ids)
+
+    app.include_router(flows.router(studio.paths.flows))
 
     @app.get("/api/prompts")
     def prompts():
