@@ -61,5 +61,5 @@ Tạo hàng loạt trả tiền, ảnh người mẫu kèm ảnh sản phẩm, �
 - Khách: Plus nhận ảnh người mẫu, ảnh sản phẩm; Flash và video tặng chỉ tạo từ mô tả.
 
 - Khách đổi nhân vật theo video bằng "Theo mẫu" (Plus): ảnh nhân vật + video mẫu + prompt có `@image1`, `@video1`. Tab "Theo video" riêng đã bỏ.
-- Chủ có trang "Quy trình" (bản thử): bảng kéo thả nối khối để làm nhiều cảnh cùng một nhân vật rồi ghép. Từng video xác nhận giá riêng. Bảng đang làm lưu trong trình duyệt, mẫu đã đặt tên lưu ở `storage/flows`.
+- Chủ có trang "Quy trình" (bản thử): bảng kéo thả nối khối để làm nhiều cảnh cùng một nhân vật rồi ghép. Bấm từng cảnh, hoặc nút "Chạy" để chọn nhiều cảnh và xác nhận tổng tiền một lần. Bảng đang làm lưu trong trình duyệt, mẫu đã đặt tên lưu ở `storage/flows`.
 - "Video mẫu" có 4 mẫu kèm video thật của chủ; 2 mẫu dính thương hiệu và mẫu Hoạt hình đang ẩn; 6 loại còn chờ video.

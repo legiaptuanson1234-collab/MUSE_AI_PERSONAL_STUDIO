@@ -21,6 +21,15 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
+## 01/01/2027: nút "Chạy" nhiều cảnh ở trang Quy trình
+
+- Chủ yêu cầu chạy nhiều cảnh một lần, không bấm từng cái. Nút "Chạy" mở bảng chọn cảnh có dấu tích, giá từng cảnh và tổng tiền; đồng ý rồi mới gửi. Đã sửa luật tương ứng trong `CLAUDE.md`.
+- Cảnh rời gửi cùng lúc (máy chủ chia theo `parallel_videos`). Cảnh nối từ cảnh trước thì chờ cảnh trước xong mới gửi; cảnh trước hỏng thì không gửi. Bỏ tích cảnh trước thì cảnh nối sau tự bỏ theo.
+- Cảnh đã có video hoặc lần trước lỗi không tự tích. Có nút dừng phần chưa gửi. Nội dung được chốt lúc xem giá.
+- Điều phối nằm ở trình duyệt (`frontend/flow.js`), gửi từng video qua `POST /api/jobs`; `POST /api/jobs/batch` vẫn không nhận tác vụ trả tiền. Đóng hoặc tải lại trang thì các cảnh chưa gửi dừng lại, không tự chạy tiếp.
+- Đủ cảnh thì tự ghép; thiếu thì khối Ghép chờ, xong nốt rồi bấm. Bảng báo cảnh nào chưa nối vào khối Ghép.
+- Kiểm tra (máy chủ giả): 597 bài đạt; bấm thử trên Edge các tình huống bỏ tích, chạy, rời trang, cảnh hỏng, dừng, tải lại trang. Đã triển khai lên Docker. Chưa thử bằng video thật.
+
 ## 01/01/2027: lưu mẫu quy trình, ảnh trong khối Bối cảnh
 
 - "Lưu thành mẫu" và "Mẫu của tôi" (mở, lưu đè, đổi tên, xoá). Mẫu nằm ở máy chủ: `storage/flows/<mã>.json`, API `/api/flows` trong `backend/app/flows.py`, chỉ chủ mở được. Mẫu không giữ video đã tạo.

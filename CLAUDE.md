@@ -20,7 +20,7 @@ Thêm vào đầu `docs/WORKLOG.md` một mục theo ngày: đã làm gì, kiể
 - Chỉ chủ hoặc khách bấm mới được tạo video trả tiền. Agent không tự tạo, kể cả để thử. Thử bằng máy chủ giả.
 - Gửi lại yêu cầu tạo phải cùng mã chống trùng và cùng khoá. Video lỗi không tự chạy lại.
 - Không bật tự nạp tiền, không đổi thanh toán hay hạn mức bên nhà cung cấp. Mở Studio không được tự tạo video.
-- Tạo hàng loạt trả tiền chỉ ở trang Hàng loạt, sau khi xác nhận tổng tiền. `POST /api/jobs/batch` không nhận tác vụ trả tiền.
+- Tạo hàng loạt trả tiền chỉ ở trang Hàng loạt và nút Chạy của trang Quy trình (chủ dự án yêu cầu ngày 01/01/2027), sau khi xác nhận tổng tiền. `POST /api/jobs/batch` không nhận tác vụ trả tiền.
 - Đổi giá hay khuyến mãi phải tính lại lãi.
 
 **Khách hàng**

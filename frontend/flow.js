@@ -1,6 +1,7 @@
 // Quy trình (chỉ trang của chủ): bảng kéo thả, nối dây giữa các khối, đầu ra là video.
-// Khối "Tạo video" gửi từng video một, sau khi chủ xem giá và đồng ý. Không có nút chạy trả tiền cả bảng.
-import { api, attempt, button, confirmBox, el, field, icon, isActive, lastFrame, openDialog, progress, provider, reason, select, selectable, state, statusTag, toast, usable, vnd, when } from "./ui.js";
+// Bấm ở từng khối thì hỏi giá từng video. Nút "Chạy" gửi nhiều cảnh sau khi chủ chọn cảnh và đồng ý tổng tiền.
+// Mở trang không bao giờ tự chạy tiếp: tải lại trang thì các cảnh chưa gửi dừng ở đó, chưa mất tiền.
+import { api, attempt, button, confirmBox, el, field, icon, isActive, lastFrame, openDialog, progress, provider, reason, select, selectable, state, statusTag, toast, usable, usd, vnd, when } from "./ui.js";
 import { argo, confirmPaid, refresh as refreshArgo } from "./argolink.js";
 import * as apimax from "./apimax.js";
 
@@ -23,8 +24,13 @@ const inputs = (n) => graph.wires.filter((w) => w.to === n.id).map((w) => find(w
 const videos = () => graph.nodes.filter((n) => n.type === "video");
 
 let ui = null, busy = null, armed = null;
+let run = null;  // lượt chạy nhiều cảnh: { orders: [{n, order, cost, prev, state}] }
 const jobs = new Map(), boxes = new Map(), errors = new Map();
 const jobOf = (n) => n.job ? jobs.get(n.job) : null;
+const label = (n) => `Cảnh ${videos().indexOf(n) + 1}`;
+const waits = (n) => run?.orders.find((o) => o.n === n && o.state === "wait");
+const unsent = () => run?.orders.filter((o) => o.state === "wait").length || 0;
+window.addEventListener("beforeunload", (e) => { if (unsent()) e.preventDefault(); });
 
 /** Bảng mẫu: một nhân vật và một bối cảnh đi vào hai cảnh, cảnh 2 nối cảnh 1, rồi ghép. */
 function sample() {
@@ -47,18 +53,19 @@ export async function open(main) {
   wires.setAttribute("class", "fl-wires");
   const world = el("div", { className: "fl-world" }), board = el("div", { className: "fl-board" }, world);
   world.append(wires);
-  const mine = ui = { board, world, wires, sizes: new ResizeObserver(() => drawWires()) };
+  const mine = ui = { board, world, wires, run: el("span", { className: "fl-run", role: "status" }), sizes: new ResizeObserver(() => drawWires()) };
   const add = (type) => button(`+ ${TYPES[type].name}`, () => {
     const { x, y, z } = graph.view, n = node(type, Math.round((board.clientWidth / 2 - x) / z - 150), Math.round((board.clientHeight / 2 - y) / z - 120));
     graph.nodes.push(n); keep(); mount(n);
   });
   main.append(el("h1", { className: "sr" }, "Quy trình"),
     el("div", { className: "fl-bar" }, Object.keys(TYPES).map(add), el("span", { className: "fl-gap" }), button("−", () => zoom(1 / 1.2), "ghost", { "aria-label": "Thu nhỏ" }), button("+", () => zoom(1.2), "ghost", { "aria-label": "Phóng to" }), button("Vừa màn hình", fit),
-      button("Mẫu của tôi", showFlows), button("Lưu thành mẫu", saveFlow, "primary")),
+      button("Mẫu của tôi", showFlows), button("Lưu thành mẫu", saveFlow), mine.run),
     el("p", { className: "hint" }, "Kéo chấm bên phải khối này thả vào khối kia để nối. Bấm vào dây để gỡ. Kéo nền để di chuyển, lăn chuột để phóng to."), board);
   board.addEventListener("pointerdown", pan);
   board.addEventListener("wheel", (e) => { if (e.target.closest("textarea, select")) return; e.preventDefault(); zoom(e.deltaY < 0 ? 1.1 : 1 / 1.1, e); }, { passive: false });
   drawAll();
+  drawRun();
   await load(true);
   if (ui !== mine) return;
   videos().forEach(drawResult);
@@ -113,7 +120,7 @@ async function saveFlow() {
   if (name) await attempt(() => api("/api/flows", { json: { name, graph: bare() } }), "Đã lưu mẫu. Bảng đang làm giữ nguyên.");
 }
 async function showFlows() {
-  if (busy) { toast("Đang gửi một video. Chờ gửi xong rồi mở mẫu nhé.", true); return; }
+  if (busy || unsent()) { toast("Còn cảnh đang chờ gửi. Chờ gửi xong, hoặc bấm Dừng, rồi mở mẫu nhé.", true); return; }
   const saved = await attempt(() => api("/api/flows"));
   if (!saved || !ui) return;
   let box = null;
@@ -250,6 +257,8 @@ function mount(n) {
 async function remove(n) {
   if ((n.file || n.text || n.job) && !await confirmBox("Xoá khối này?", n.job ? "Video đã tạo vẫn còn trong Thư viện." : "Nội dung trong khối sẽ mất.", "Xoá", true)) return;
   if (!ui) return;
+  const waiting = waits(n);
+  if (waiting) waiting.state = "skipped";
   graph.nodes = graph.nodes.filter((x) => x !== n);
   graph.wires = graph.wires.filter((w) => w.from !== n.id && w.to !== n.id);
   keep(); drawAll();
@@ -305,14 +314,15 @@ function drawResult(n) {
   if (!slot || !p) return;
   const job = jobOf(n), each = rate(p), error = errors.get(n.id) || "";
   // Chỉ vẽ lại khi có gì đổi, để video đang xem không bị ngắt.
-  const mark = JSON.stringify([job?.id, job?.status, job?.progress, job?.stage, busy, n.duration, each, error]);
+  const mark = JSON.stringify([job?.id, job?.status, job?.progress, job?.stage, busy, n.duration, each, error, !!waits(n)]);
   if (slot.dataset.mark === mark) return;
   slot.dataset.mark = mark;
   const price = each === 0 ? ", 0₫" : each ? `, khoảng ${vnd(each * n.duration)}` : "";
   const film = job?.video_url && slot.querySelector("video")?.dataset.job === job.id ? slot.querySelector("video") : job?.video_url ? el("video", { src: job.video_url, controls: true, preload: "metadata", playsInline: true }) : null;
   if (film) film.dataset.job = job.id;
-  const make = button(busy === n.id ? "Đang chuẩn bị…" : `${job ? "Tạo lại" : "Tạo video"}${price}`, () => create(n), job?.video_url ? "ghost" : "primary", { disabled: !!busy || !!job && isActive(job) });
-  const parts = [job && !film ? statusTag(job.status) : null, job?.status === "processing" ? progress(job) : null, job?.status === "failed" ? reason(job) : null, error ? el("p", { className: "error", role: "alert" }, error) : null, make].filter(Boolean);
+  const make = button(busy === n.id ? "Đang chuẩn bị…" : `${job ? "Tạo lại" : "Tạo video"}${price}`, () => create(n), job?.video_url ? "ghost" : "primary", { disabled: !!busy || !!waits(n) || !!job && isActive(job) });
+  const queued = waits(n);
+  const parts = [queued ? el("p", { className: "notice" }, queued.prev ? `Chờ ${label(queued.prev)} xong rồi tự gửi.` : "Sắp gửi…") : null, job && !film && !queued ? statusTag(job.status) : null, job?.status === "processing" ? progress(job) : null, job?.status === "failed" ? reason(job) : null, error ? el("p", { className: "error", role: "alert" }, error) : null, make].filter(Boolean);
   if (film && film.parentNode === slot) { while (slot.lastChild !== film) slot.lastChild.remove(); while (slot.firstChild !== film) slot.firstChild.remove(); slot.append(...parts); }
   else slot.replaceChildren(...[film, ...parts].filter(Boolean));
 }
@@ -340,8 +350,7 @@ function plan(n, p) {
       }
       if (x.text.trim()) traits.push(`Bối cảnh và phong cách: ${x.text.trim()}`);
     } else {
-      if (!jobOf(x)?.video_url) throw new Error(`Cảnh ${videos().indexOf(x) + 1} nối vào đây chưa xong.`);
-      before.push(jobOf(x));
+      before.push(x);
       images.push(null);  // khung hình cuối, lấy sau
       lines.push(`@image${images.length} là khung hình cuối của cảnh trước: bắt đầu tiếp từ đó, giữ bối cảnh, ánh sáng và vị trí.`);
     }
@@ -354,39 +363,169 @@ function plan(n, p) {
   return { mode, images, clips, before: before[0], prompt: [...(mode === "reference_to_video" ? lines : []), ...traits, traits.length || lines.length ? `Hành động: ${n.text.trim()}` : n.text.trim()].join("\n") };
 }
 
+/** Chốt lại mọi thứ của một cảnh lúc chủ xem giá. Sửa bảng sau đó không làm đổi thứ đã đồng ý trả tiền. */
+function orderOf(n) {
+  const p = engine(n);
+  if (!p) throw new Error("Chưa có model nào sẵn sàng. Mở Cài đặt để nhập key và bật.");
+  const { mode, images, clips, before, prompt } = plan(n, p);
+  if (prompt.length > state.config.max_prompt_chars) throw new Error(`Các phần chữ cộng lại dài hơn ${state.config.max_prompt_chars.toLocaleString("vi-VN")} ký tự.`);
+  return { p, before, images, body: { mode, prompt, ratio: n.ratio, duration: n.duration, provider: p.id, ref_videos: clips, ...(p.capabilities.audio ? { audio: n.audio } : {}) } };
+}
+async function rulesOf(order) {
+  if (order.p.kind !== "cloud") return [];
+  const { warnings } = await api("/api/content-check", { json: { prompt: order.body.prompt } });
+  if (order.images.length || order.body.ref_videos.length) warnings.push("Máy không kiểm tra được ảnh và file bạn tải lên. Chỉ tiếp tục nếu không có nội dung bị cấm và bạn có quyền dùng chúng.");
+  return warnings;
+}
+/** Gửi một cảnh đã được đồng ý giá. */
+async function send(n, order, cost) {
+  const images = [...order.images];
+  if (order.before) images[images.indexOf(null)] = (await api("/api/uploads?reference=true", { method: "POST", body: await lastFrame(jobOf(order.before).video_url) })).name;
+  // Giữ mã chống trùng tới khi máy chủ nhận: bấm lại sau khi đứt mạng không tạo thêm video thứ hai.
+  n.request ||= crypto.randomUUID();
+  keep();
+  const job = await api("/api/jobs", { json: { request_id: n.request, ...order.body, images, ...(order.p.kind === "cloud" ? { confirmed_cost_usd: cost } : {}) } });
+  delete n.request;
+  n.job = job.id;
+  jobs.set(job.id, job);
+  keep();
+  document.dispatchEvent(new Event("jobs-changed"));
+}
+
 async function create(n) {
-  const p = engine(n), paid = p.kind === "cloud";
   errors.delete(n.id);
   busy = n.id;
   videos().forEach(drawResult);
   try {
-    const { mode, images, clips, before, prompt } = plan(n, p);
-    if (prompt.length > state.config.max_prompt_chars) throw new Error(`Các phần chữ cộng lại dài hơn ${state.config.max_prompt_chars.toLocaleString("vi-VN")} ký tự.`);
-    if (before) images[images.indexOf(null)] = (await api("/api/uploads?reference=true", { method: "POST", body: await lastFrame(before.video_url) })).name;
+    const order = orderOf(n), { p } = order;
+    if (order.before && !jobOf(order.before)?.video_url) throw new Error(`${label(order.before)} nối vào đây chưa xong.`);
     let cost = null;
-    if (paid) {
-      const { warnings } = await api("/api/content-check", { json: { prompt } });
-      if (images.length || clips.length) warnings.push("Máy không kiểm tra được ảnh và file bạn tải lên. Chỉ tiếp tục nếu không có nội dung bị cấm và bạn có quyền dùng chúng.");
-      cost = await (p.id === "apimax" ? apimax.confirmPaid : confirmPaid)(n.duration, `Cảnh ${videos().indexOf(n) + 1}, ${p.name}, ${n.duration} giây, ${n.ratio}, ${images.length} ảnh, ${clips.length} video mẫu`, warnings);
+    if (p.kind === "cloud") {
+      cost = await (p.id === "apimax" ? apimax.confirmPaid : confirmPaid)(n.duration, `${label(n)}, ${p.name}, ${n.duration} giây, ${n.ratio}, ${order.images.length} ảnh, ${order.body.ref_videos.length} video mẫu`, await rulesOf(order));
       if (cost === null) return;
     }
-    // Giữ mã chống trùng tới khi máy chủ trả lời: bấm lại sau khi đứt mạng không tạo thêm video thứ hai.
-    n.request ||= crypto.randomUUID();
-    keep();
-    const job = await api("/api/jobs", { json: { request_id: n.request, mode, prompt, ratio: n.ratio, duration: n.duration, provider: p.id, images, ref_videos: clips, ...(p.capabilities.audio ? { audio: n.audio } : {}), ...(paid ? { confirmed_cost_usd: cost } : {}) } });
-    delete n.request;
-    n.job = job.id;
-    jobs.set(job.id, job);
-    keep();
-    document.dispatchEvent(new Event("jobs-changed"));
+    await send(n, order, cost);
   } catch (e) { errors.set(n.id, e.message); } finally {
     busy = null;
-    if (ui) { videos().forEach(drawResult); drawJoins(); }
+    redraw();
   }
+}
+function redraw() {
+  if (!ui) return;
+  videos().forEach(drawResult);
+  drawJoins(); drawRun();
+}
+
+// --- Chạy nhiều cảnh ----------------------------------------------------------------------------------
+
+function drawRun() {
+  if (!ui) return;
+  const left = unsent(), sent = run?.orders.filter((o) => o.state === "sent").length || 0, done = run?.orders.filter((o) => o.state === "done").length || 0;
+  const mark = JSON.stringify([left, sent, done, run?.orders.length, busy]);
+  if (ui.run.dataset.mark === mark) return;
+  ui.run.dataset.mark = mark;
+  ui.run.replaceChildren(...(left || sent ? [el("span", { className: "hint" }, `Xong ${done}/${run.orders.length}, đang tạo ${sent}${left ? `, chờ gửi ${left}` : ""}`), left ? button("Dừng phần chưa gửi", () => { settleWaiting("Đã dừng trước khi gửi, chưa mất tiền."); }, "danger") : null].filter(Boolean)
+    : [button("Chạy", chooseRun, "primary", { disabled: !!busy })]));
+}
+function settleWaiting(why) {
+  for (const o of run.orders.filter((x) => x.state === "wait")) { o.state = "skipped"; errors.set(o.n.id, why); }
+  redraw();
+}
+
+/** Bảng chọn cảnh: tích cảnh muốn chạy, xem tổng tiền rồi mới gửi. */
+async function chooseRun() {
+  if (!videos().length) { toast("Chưa có khối Tạo video nào.", true); return; }
+  busy = "run";
+  redraw();
+  const rows = [], notes = new Set(), quotes = new Map(), balances = new Map();
+  let spent = 0;
+  try {
+    await load(true);
+    spent = (await api("/api/stats")).today.charged_usd;
+    for (const n of videos()) {
+      const row = { n, job: jobOf(n), problem: "", cost: 0, on: false };
+      rows.push(row);
+      if (row.job && isActive(row.job)) { row.problem = "đang tạo"; continue; }
+      try {
+        row.order = orderOf(n);
+        (await rulesOf(row.order)).forEach((w) => notes.add(w));
+        const { p } = row.order, key = `${p.id}/${n.duration}`;
+        if (p.kind === "cloud") {
+          if (!quotes.has(key)) quotes.set(key, await api(`/api/${p.id}/quote?duration=${n.duration}`, { method: "POST" }));
+          row.cost = quotes.get(key).cost_usd;
+          balances.set(p.id, quotes.get(key).balance.available);
+        }
+        row.on = !row.job;  // cảnh đã có video hoặc lần trước bị lỗi thì chủ tự tích nếu muốn tạo lại
+      } catch (e) { row.problem = e.message; }
+    }
+  } catch (e) { toast(e.message, true); return; } finally { busy = null; redraw(); }
+  if (!ui) return;
+
+  const list = el("ul", { className: "picks fl-choose" }), sum = el("div", { className: "total" }), warn = el("div", { className: "stack tight" });
+  const rowOf = (n) => rows.find((r) => r.n === n);
+  /** Vì sao chưa chạy được theo các dấu tích hiện tại. Rỗng là chạy được. */
+  const stuck = (r) => {
+    if (r.problem) return r.problem;
+    const prev = r.order.before, from = prev && rowOf(prev);
+    return !prev || from.on || jobOf(prev)?.video_url || jobOf(prev) && isActive(jobOf(prev)) ? "" : `cần ${label(prev)} trước`;
+  };
+  const chosen = () => rows.filter((r) => r.on);
+  const go = button("", () => { const picked = chosen(); box.close(); start(picked); }, "primary");
+  const draw = () => {
+    for (let changed = true; changed;) { changed = false; for (const r of rows) if (r.on && stuck(r)) { r.on = false; changed = true; } }  // bỏ một cảnh thì các cảnh nối sau nó cũng bỏ
+    list.replaceChildren(...rows.map((r) => {
+      const why = stuck(r), prev = r.order?.before, tick = el("input", { type: "checkbox", checked: r.on, disabled: !!why, onchange: () => { r.on = tick.checked; draw(); } });
+      const note = why ? `Chưa chạy được: ${why}` : prev && (rowOf(prev).on || !jobOf(prev)?.video_url) ? `Tự gửi sau khi ${label(prev)} xong` : r.job?.video_url ? "Đã có video, tích để tạo lại" : r.job ? "Lần trước chưa thành công, tích để tạo lại" : "Chưa tạo";
+      return el("li", {}, el("label", { className: "fl-pick" }, tick, el("span", {}, el("b", {}, `${label(r.n)}. `), r.n.text.trim().slice(0, 70) || "(chưa viết hành động)", el("span", { className: "hint" }, `${r.order ? `${r.order.p.name}, ${r.n.duration} giây. ` : ""}${note}`)), el("b", { className: "num" }, r.order ? vnd(r.cost) : "")));
+    }));
+    const picked = chosen(), total = picked.reduce((t, r) => t + r.cost, 0), seconds = picked.reduce((t, r) => t + r.n.duration, 0);
+    const short = [...balances].filter(([id, have]) => picked.filter((r) => r.order.p.id === id).reduce((t, r) => t + r.cost, 0) > have + 1e-9);
+    const joins = graph.nodes.filter((x) => x.type === "join"), loose = joins.length ? rows.filter((r) => !graph.wires.some((w) => w.from === r.n.id && joins.some((j) => j.id === w.to))) : [];
+    sum.replaceChildren(el("div", { className: "between" }, el("span", {}, `Tổng ${picked.length} cảnh, ${seconds} giây`), el("b", { className: "num" }, `${vnd(total)} (${usd(total)})`)));
+    warn.replaceChildren(...[...notes, ...short.map(([id, have]) => `${provider(id).name} còn ${usd(have)}, không đủ cho các cảnh đã chọn. Bỏ bớt hoặc nạp thêm.`),
+      total && spent + total > state.settings.daily_limit_usd ? `Có thể vượt giới hạn ngày ${usd(state.settings.daily_limit_usd)} (hôm nay đã dùng ${usd(spent)}). Cảnh nào vượt sẽ bị từ chối và không mất tiền.` : null,
+      loose.length ? `${loose.map((r) => label(r.n)).join(", ")} chưa nối vào khối Ghép video nên sẽ không có trong video cuối.` : null].filter(Boolean).map((t) => el("p", { className: "notice" }, t)));
+    go.textContent = total ? `Trả khoảng ${vnd(total)} và chạy ${picked.length} cảnh` : `Chạy ${picked.length} cảnh`;
+    go.disabled = !picked.length || short.length > 0;
+  };
+  const box = openDialog("Chạy các cảnh", el("p", { className: "hint" }, "Bỏ dấu cảnh chưa muốn chạy; sau này vẫn bấm riêng ở khối đó được."), list, sum, warn,
+    el("p", { className: "hint" }, "Các cảnh rời chạy cùng lúc. Giữ trang mở tới khi gửi hết. Video hỏng không tự chạy lại. Đã gửi thì không huỷ được."), el("div", { className: "actions end" }, button("Thôi", () => box.close()), go));
+  draw();
+}
+
+async function start(rows) {
+  if (unsent()) return;
+  const mine = run = { orders: rows.map((r) => ({ n: r.n, order: r.order, cost: r.cost, prev: r.order.before, state: "wait" })) };
+  rows.forEach((r) => errors.delete(r.n.id));
+  redraw();
+  const live = (o) => o.state === "wait" || o.state === "sent";
+  while (mine.orders.some(live)) {
+    for (const o of mine.orders) {
+      if (o.state !== "wait") continue;
+      if (o.prev) {
+        const from = mine.orders.find((x) => x.n === o.prev);
+        if (from ? live(from) : jobOf(o.prev) && isActive(jobOf(o.prev))) continue;
+        if (from && from.state !== "done" || !jobOf(o.prev)?.video_url) { o.state = "skipped"; errors.set(o.n.id, "Cảnh trước chưa thành công nên cảnh này chưa gửi, chưa mất tiền."); continue; }
+      }
+      o.state = "sent";  // từ đây không dừng được nữa
+      try { await send(o.n, o.order, o.cost); } catch (e) { o.state = "failed"; errors.set(o.n.id, e.message); }
+      redraw();
+    }
+    await new Promise((ok) => setTimeout(ok, 1500));
+    const watch = mine.orders.filter(live).flatMap((o) => o.state === "sent" ? [o.n] : o.prev && !mine.orders.some((x) => x.n === o.prev) ? [o.prev] : []);
+    await Promise.all(watch.map(async (n) => { const job = await api(`/api/jobs/${n.job}`).catch(() => null); if (job) jobs.set(job.id, job); }));
+    for (const o of mine.orders) if (o.state === "sent" && !isActive(jobOf(o.n))) o.state = jobOf(o.n).video_url ? "done" : "failed";
+    redraw();
+  }
+  const good = mine.orders.filter((o) => o.state === "done").length;
+  toast(good === mine.orders.length ? `Đã chạy xong ${good} cảnh.` : `Xong ${good} trên ${mine.orders.length} cảnh. Xem lý do ở từng khối.`, good < mine.orders.length);
+  // Đủ mọi cảnh thì ghép luôn, vì ghép không mất tiền. Thiếu cảnh thì để đó, xong nốt rồi bấm ghép.
+  for (const j of graph.nodes.filter((x) => x.type === "join" && inputs(x).some((v) => mine.orders.some((o) => o.n === v && o.state === "done")))) if (ui) await joiners.get(j.id)?.();
 }
 
 // --- Ghép ---------------------------------------------------------------------------------------------
 
+const joiners = new Map();  // khối ghép đã đủ cảnh -> hàm ghép
 const drawJoins = () => graph.nodes.filter((n) => n.type === "join").forEach(drawJoin);
 function drawJoin(n) {
   const slot = boxes.get(n.id)?.querySelector(".fl-result");
@@ -396,7 +535,7 @@ function drawJoin(n) {
   if (slot.dataset.mark === mark) return;
   slot.dataset.mark = mark;
   const problem = el("p", { className: "error", role: "alert", hidden: true }), film = el("div");
-  const go = button("Ghép thành một video", async () => {
+  const join = async () => {
     go.disabled = true;
     problem.hidden = true;
     try {
@@ -406,7 +545,9 @@ function drawJoin(n) {
       film.replaceChildren(el("video", { src, controls: true, playsInline: true }), el("a", { className: "ghost", href: src, download: `quy-trinh-${parts.length}-canh.mp4` }, "Tải MP4"));
     } catch (e) { problem.textContent = e.message; problem.hidden = false; }
     go.disabled = false;
-  }, "primary", { disabled: !all });
+  };
+  const go = button("Ghép thành một video", join, "primary", { disabled: !all });
+  if (all) joiners.set(n.id, join); else joiners.delete(n.id);
   slot.replaceChildren(parts.length ? el("ol", { className: "fl-order" }, parts.map((x, i) => el("li", {}, `${i + 1}. Cảnh ${videos().indexOf(x) + 1}: ${jobOf(x)?.video_url ? "xong" : "chưa xong"}`))) : el("p", { className: "hint" }, "Nối các cảnh vào đây theo thứ tự muốn ghép."),
-    el("p", { className: "hint" }, "Ghép không mất tiền. Cảnh nối vào trước đứng trước."), go, problem, film);
+    el("p", { className: "hint" }, parts.length > 1 && !all ? `Còn thiếu ${parts.length - ready.length} cảnh. Đủ cảnh thì ghép được, không mất tiền.` : "Ghép không mất tiền. Cảnh nối vào trước đứng trước."), go, problem, film);
 }
