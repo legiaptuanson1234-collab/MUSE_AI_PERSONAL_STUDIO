@@ -21,6 +21,14 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
+## 01/01/2027: cảnh nối sau ở trang Quy trình
+- Chủ báo: Cảnh 2 nối sau Cảnh 1 vẫn hiện "xong" ở khối Ghép và không tự gửi khi Cảnh 1 xong.
+- Hiện "xong" là vì video cũ của lượt trước. Giờ cảnh nối sau một cảnh đã tạo lại được ghi "bản cũ", không tự ghép, nhưng vẫn ghép tay được. Khối Ghép ghi rõ: xong, đang tạo, chờ tới lượt, bản cũ, chưa có video.
+- Không tự gửi: máy chủ không nhận lệnh nào cho Cảnh 2 tới khi chủ bấm lúc 02:02. Khả năng cao là trang bị tải lại làm mất hàng chờ (chưa chứng minh được, máy chủ không ghi lượt mở trang). Giờ hàng chờ được lưu cùng bảng; tải lại trang thì có nút "Chạy tiếp", không tự gửi.
+- Bấm tạo riêng một cảnh khi cảnh trước đang chạy: hỏi giá rồi xếp chờ, thay vì báo lỗi.
+- Kiểm tra: Edge với máy chủ giả (tạo lại, xếp chờ, tải lại giữa chừng, chạy tiếp, dừng, gỡ dây) và toàn bộ 597 bài. Chưa thử với video thật.
+- Còn hạn chế: các cảnh nối nhau do trang gửi, nên phải giữ trang mở.
+
 ## 01/01/2027: ô Chọn hết ở bảng Chạy các cảnh
 - Trang Quy trình, bảng "Chạy các cảnh" có ô "Chọn hết (3/4 cảnh)": bấm để chọn hoặc bỏ hết. Cảnh không chạy được không bị chọn theo. Tổng tiền đổi theo ngay.
 - Kiểm tra: Edge với máy chủ giả (chọn hết, bỏ hết, bỏ một cảnh, có cảnh thiếu nội dung) và 60 bài `test_flows`, `test_studio` đạt.

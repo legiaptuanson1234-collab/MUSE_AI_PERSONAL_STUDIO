@@ -28,7 +28,16 @@ let run = null;  // lượt chạy nhiều cảnh: { orders: [{n, order, cost, p
 const jobs = new Map(), boxes = new Map(), errors = new Map();
 const jobOf = (n) => n.job ? jobs.get(n.job) : null;
 const label = (n) => `Cảnh ${videos().indexOf(n) + 1}`;
+const live = (o) => o.state === "wait" || o.state === "sent";
+/** Cảnh nối sau một cảnh đã được tạo lại (hoặc mới nối vào) thì video đang có là bản cũ, không còn khớp. */
+function stale(n) {
+  const prev = inputs(n).find((x) => x.type === "video"), job = jobOf(n);
+  if (!prev?.job || !job?.video_url) return false;
+  return stale(prev) || (n.after === undefined ? jobOf(prev)?.created_at > job.created_at : n.after !== prev.job);
+}
 const waits = (n) => run?.orders.find((o) => o.n === n && o.state === "wait");
+/** Đã đồng ý trả tiền nhưng trang bị tải lại trước khi gửi. Không tự gửi: chủ bấm "Chạy tiếp". */
+const lost = (n) => !!n.pending && !waits(n);
 const unsent = () => run?.orders.filter((o) => o.state === "wait").length || 0;
 window.addEventListener("beforeunload", (e) => { if (unsent()) e.preventDefault(); });
 
@@ -102,7 +111,7 @@ function replace(next) {
   load(true).then(() => { if (ui) videos().forEach(drawResult); });
 }
 /** Mẫu giữ mọi thứ trừ video đã tạo, để mở ra là tạo video mới. */
-const bare = () => ({ ...graph, nodes: graph.nodes.map(({ request, dragged, ...n }) => n.type === "video" ? { ...n, job: null } : n) });
+const bare = () => ({ ...graph, nodes: graph.nodes.map(({ request, dragged, after, pending, ...n }) => n.type === "video" ? { ...n, job: null } : n) });
 const scenes = (n) => `${n} cảnh`;
 function askName(title, value) {
   return new Promise((resolve) => {
@@ -215,7 +224,7 @@ function connect(from, to) {
     else if (leads(to.id, from.id)) toast("Nối như vậy sẽ thành vòng lặp.", true);
     else if (!graph.wires.some((w) => w.from === from.id && w.to === to.id)) { graph.wires.push({ from: from.id, to: to.id }); keep(); }
   }
-  drawWires(); drawJoins();
+  drawWires(); drawJoins(); videos().forEach(drawResult);
 }
 function port(n, side) {
   const box = boxes.get(n.id), dot = box.querySelector(`.fl-port.${side}`);
@@ -239,7 +248,7 @@ function drawWires(loose) {
     let g = ui.links.get(w);
     if (!g) {
       g = link(find(w.from).type);
-      g.firstChild.addEventListener("click", () => { graph.wires = graph.wires.filter((x) => x !== w); keep(); drawWires(); drawJoins(); });
+      g.firstChild.addEventListener("click", () => { graph.wires = graph.wires.filter((x) => x !== w); keep(); drawWires(); drawJoins(); videos().forEach(drawResult); });
       ui.links.set(w, g);
       ui.wires.append(g);
     }
@@ -261,7 +270,7 @@ function mood(n) {
   if (order?.state === "wait" || order?.sending || job?.status === "waiting") return "wait";
   if (job && isActive(job)) return "live";
   if (job?.status === "failed" || errors.has(n.id) && order?.state !== "skipped") return "fail";
-  return job?.video_url ? "done" : "";
+  return job?.video_url && !stale(n) ? "done" : "";
 }
 function glow() {
   if (!ui) return;
@@ -367,7 +376,7 @@ function drawResult(n) {
   if (!slot || !p) return;
   const job = jobOf(n), each = rate(p), error = errors.get(n.id) || "";
   // Chỉ vẽ lại khi có gì đổi, để video đang xem không bị ngắt.
-  const mark = JSON.stringify([job?.id, job?.status, job?.progress, job?.stage, busy, n.duration, each, error, !!waits(n)]);
+  const mark = JSON.stringify([job?.id, job?.status, job?.progress, job?.stage, busy, n.duration, each, error, !!waits(n), stale(n), lost(n)]);
   if (slot.dataset.mark === mark) return;
   slot.dataset.mark = mark;
   const price = each === 0 ? ", 0₫" : each ? `, khoảng ${vnd(each * n.duration)}` : "";
@@ -375,7 +384,9 @@ function drawResult(n) {
   if (film) film.dataset.job = job.id;
   const make = button(busy === n.id ? "Đang chuẩn bị…" : `${job ? "Tạo lại" : "Tạo video"}${price}`, () => create(n), job?.video_url ? "ghost" : "primary", { disabled: !!busy || !!waits(n) || !!job && isActive(job) });
   const queued = waits(n);
-  const parts = [queued ? el("p", { className: "notice" }, queued.prev ? `Chờ ${label(queued.prev)} xong rồi tự gửi.` : "Sắp gửi…") : null, job && !film && !queued ? statusTag(job.status) : null, job?.status === "processing" ? progress(job) : null, job?.status === "failed" ? reason(job) : null, error ? el("p", { className: "error", role: "alert" }, error) : null, make].filter(Boolean);
+  const old = !queued && stale(n) ? el("p", { className: "notice" }, `Bản cũ: ${label(inputs(n).find((x) => x.type === "video"))} đã đổi nên cảnh này không còn nối khớp. Tạo lại để khớp.`) : null;
+  const left = lost(n) ? el("p", { className: "notice" }, "Cảnh này đang chờ gửi thì trang bị tải lại, nên chưa gửi và chưa mất tiền. Bấm Chạy tiếp ở góc trên.") : null;
+  const parts = [left, old, queued ? el("p", { className: "notice" }, queued.prev ? `Chờ ${label(queued.prev)} xong rồi tự gửi.` : "Sắp gửi…") : null, job && !film && !queued ? statusTag(job.status) : null, job?.status === "processing" ? progress(job) : null, job?.status === "failed" ? reason(job) : null, error ? el("p", { className: "error", role: "alert" }, error) : null, make].filter(Boolean);
   if (film && film.parentNode === slot) { while (slot.lastChild !== film) slot.lastChild.remove(); while (slot.firstChild !== film) slot.firstChild.remove(); slot.append(...parts); }
   else slot.replaceChildren(...[film, ...parts].filter(Boolean));
 }
@@ -440,6 +451,7 @@ async function send(n, order, cost) {
   const job = await api("/api/jobs", { json: { request_id: n.request, ...order.body, images, ...(order.p.kind === "cloud" ? { confirmed_cost_usd: cost } : {}) } });
   delete n.request;
   n.job = job.id;
+  n.after = order.before?.job || null;  // video này nối theo bản nào của cảnh trước
   jobs.set(job.id, job);
   keep();
   document.dispatchEvent(new Event("jobs-changed"));
@@ -451,12 +463,16 @@ async function create(n) {
   videos().forEach(drawResult);
   try {
     const order = orderOf(n), { p } = order;
-    if (order.before && !jobOf(order.before)?.video_url) throw new Error(`${label(order.before)} nối vào đây chưa xong.`);
+    const prev = order.before, later = !!prev && (!!waits(prev) || !!jobOf(prev) && isActive(jobOf(prev)));
+    if (prev && !later && !jobOf(prev)?.video_url) throw new Error(`${label(prev)} nối vào đây chưa có video. Tạo ${label(prev)} trước.`);
     let cost = null;
     if (p.kind === "cloud") {
-      cost = await (p.id === "apimax" ? apimax.confirmPaid : confirmPaid)(n.duration, `${label(n)}, ${p.name}, ${n.duration} giây, ${n.ratio}, ${order.images.length} ảnh, ${order.body.ref_videos.length} video mẫu`, await rulesOf(order));
+      cost = await (p.id === "apimax" ? apimax.confirmPaid : confirmPaid)(n.duration, `${label(n)}, ${p.name}, ${n.duration} giây, ${n.ratio}, ${order.images.length} ảnh, ${order.body.ref_videos.length} video mẫu${later ? `. Tự gửi khi ${label(prev)} xong, nhớ giữ trang mở` : ""}`, await rulesOf(order));
       if (cost === null) return;
     }
+    if (later) { queue({ n, order, cost: cost ?? 0 }); return; }
+    if (run) run.orders = run.orders.filter((o) => o.n !== n || live(o));
+    delete n.pending;
     await send(n, order, cost);
   } catch (e) { errors.set(n.id, e.message); } finally {
     busy = null;
@@ -474,14 +490,15 @@ function redraw() {
 function drawRun() {
   if (!ui) return;
   const left = unsent(), sent = run?.orders.filter((o) => o.state === "sent").length || 0, done = run?.orders.filter((o) => o.state === "done").length || 0;
-  const mark = JSON.stringify([left, sent, done, run?.orders.length, busy]);
+  const mark = JSON.stringify([left, sent, done, run?.orders.length, busy, videos().filter(lost).length]);
   if (ui.run.dataset.mark === mark) return;
   ui.run.dataset.mark = mark;
   ui.run.replaceChildren(...(left || sent ? [el("span", { className: "hint" }, `Xong ${done}/${run.orders.length}, đang tạo ${sent}${left ? `, chờ gửi ${left}` : ""}`), left ? button("Dừng phần chưa gửi", () => { settleWaiting("Đã dừng trước khi gửi, chưa mất tiền."); }, "danger") : null].filter(Boolean)
-    : [button("Chạy", chooseRun, "primary", { disabled: !!busy })]));
+    : [button(videos().some(lost) ? `Chạy tiếp ${videos().filter(lost).length} cảnh` : "Chạy", chooseRun, "primary", { disabled: !!busy })]));
 }
 function settleWaiting(why) {
-  for (const o of run.orders.filter((x) => x.state === "wait")) { o.state = "skipped"; errors.set(o.n.id, why); }
+  for (const o of run.orders.filter((x) => x.state === "wait")) { o.state = "skipped"; delete o.n.pending; errors.set(o.n.id, why); }
+  keep();
   redraw();
 }
 
@@ -508,7 +525,7 @@ async function chooseRun() {
           row.cost = quotes.get(key).cost_usd;
           balances.set(p.id, quotes.get(key).balance.available);
         }
-        row.on = !row.job;  // cảnh đã có video hoặc lần trước bị lỗi thì chủ tự tích nếu muốn tạo lại
+        row.on = videos().some(lost) ? lost(n) : !row.job;  // cảnh đã có video hoặc lần trước bị lỗi thì chủ tự tích nếu muốn tạo lại
       } catch (e) { row.problem = e.message; }
     }
   } catch (e) { toast(e.message, true); return; } finally { busy = null; redraw(); }
@@ -556,22 +573,33 @@ async function chooseRun() {
   draw();
 }
 
+/** Thêm một cảnh vào lượt đang chạy, hoặc mở lượt mới nếu không có. */
+function queue(row) {
+  if (!run?.orders.some(live)) { start([row]); return; }
+  errors.delete(row.n.id);
+  row.n.pending = true;
+  keep();
+  run.orders = [...run.orders.filter((o) => o.n !== row.n), { ...row, prev: row.order.before, state: "wait" }];
+}
 async function start(rows) {
   if (unsent()) return;
   const mine = run = { orders: rows.map((r) => ({ n: r.n, order: r.order, cost: r.cost, prev: r.order.before, state: "wait" })) };
-  rows.forEach((r) => errors.delete(r.n.id));
+  for (const n of videos()) delete n.pending;
+  for (const r of rows) { errors.delete(r.n.id); r.n.pending = true; }
+  keep();
   redraw();
-  const live = (o) => o.state === "wait" || o.state === "sent";
   while (mine.orders.some(live)) {
     for (const o of mine.orders) {
       if (o.state !== "wait") continue;
       if (o.prev) {
         const from = mine.orders.find((x) => x.n === o.prev);
-        if (from ? live(from) : jobOf(o.prev) && isActive(jobOf(o.prev))) continue;
-        if (from && from.state !== "done" || !jobOf(o.prev)?.video_url) { o.state = "skipped"; errors.set(o.n.id, "Cảnh trước chưa thành công nên cảnh này chưa gửi, chưa mất tiền."); continue; }
+        if (from && live(from) || jobOf(o.prev) && isActive(jobOf(o.prev))) continue;
+        if (from && from.state !== "done" || !jobOf(o.prev)?.video_url) { o.state = "skipped"; delete o.n.pending; keep(); errors.set(o.n.id, "Cảnh trước chưa thành công nên cảnh này chưa gửi, chưa mất tiền."); continue; }
       }
       o.state = "sent";  // từ đây không dừng được nữa
       o.sending = true;
+      delete o.n.pending;
+      keep();
       try { await send(o.n, o.order, o.cost); } catch (e) { o.state = "failed"; errors.set(o.n.id, e.message); }
       o.sending = false;
       redraw();
@@ -596,8 +624,9 @@ const drawJoins = () => { graph.nodes.filter((n) => n.type === "join").forEach(d
 function drawJoin(n) {
   const slot = boxes.get(n.id)?.querySelector(".fl-result");
   if (!slot) return;
-  const parts = inputs(n), ready = parts.filter((x) => jobOf(x)?.video_url), all = parts.length > 1 && ready.length === parts.length;
-  const mark = JSON.stringify(parts.map((x) => [x.id, x.job, !!jobOf(x)?.video_url]));
+  const parts = inputs(n), coming = (x) => !!waits(x) || !!jobOf(x) && isActive(jobOf(x)), ready = parts.filter((x) => jobOf(x)?.video_url && !coming(x)), all = parts.length > 1 && ready.length === parts.length;
+  const old = ready.filter(stale), says = (x) => waits(x) ? "chờ tới lượt" : coming(x) ? "đang tạo" : old.includes(x) ? "bản cũ, nên tạo lại" : ready.includes(x) ? "xong" : "chưa có video";
+  const mark = JSON.stringify(parts.map((x) => [x.id, x.job, label(x), says(x)]));
   if (slot.dataset.mark === mark) return;
   slot.dataset.mark = mark;
   const problem = el("p", { className: "error", role: "alert", hidden: true }), film = el("div");
@@ -614,8 +643,8 @@ function drawJoin(n) {
     go.disabled = false;
     joining.delete(n.id); glow();
   };
-  const go = button("Ghép thành một video", join, "primary", { disabled: !all });
-  if (all) joiners.set(n.id, join); else joiners.delete(n.id);
-  slot.replaceChildren(parts.length ? el("ol", { className: "fl-order" }, parts.map((x, i) => el("li", {}, `${i + 1}. Cảnh ${videos().indexOf(x) + 1}: ${jobOf(x)?.video_url ? "xong" : "chưa xong"}`))) : el("p", { className: "hint" }, "Nối các cảnh vào đây theo thứ tự muốn ghép."),
+  const go = button(old.length ? "Vẫn ghép với bản cũ" : "Ghép thành một video", join, "primary", { disabled: !all });
+  if (all && !old.length) joiners.set(n.id, join); else joiners.delete(n.id);
+  slot.replaceChildren(parts.length ? el("ol", { className: "fl-order" }, parts.map((x, i) => el("li", {}, `${i + 1}. Cảnh ${videos().indexOf(x) + 1}: ${says(x)}`))) : el("p", { className: "hint" }, "Nối các cảnh vào đây theo thứ tự muốn ghép."),
     el("p", { className: "hint" }, parts.length > 1 && !all ? `Còn thiếu ${parts.length - ready.length} cảnh. Đủ cảnh thì ghép được, không mất tiền.` : "Ghép không mất tiền. Cảnh nối vào trước đứng trước."), go, problem, film);
 }
