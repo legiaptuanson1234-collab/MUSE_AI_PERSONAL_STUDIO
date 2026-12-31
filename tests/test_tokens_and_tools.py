@@ -88,9 +88,10 @@ def test_price_or_bonus_below_the_margin_is_not_saved(shop):  # noqa: F811
     base = now["cost_vnd_per_second"]
     assert now["margin_percent"] == pytest.approx(100 * (1 - base / PRICE))
     assert put(price_vnd_per_second=300).status_code == 422 and put(bonus_tiers=[{"amount": 200000, "percent": 50}]).status_code == 422
-    assert put(free_every_vnd=5000, free_seconds=5).status_code == 422
+    assert put(free_every_vnd=1000, free_seconds=5).status_code == 422
     after = put(bonus_tiers=[{"amount": 100000, "percent": 5}, {"amount": 500000, "percent": 10}], free_every_vnd=50000, free_seconds=5).json()
-    assert after["price_vnd_per_second"] == PRICE and after["margin_percent"] == pytest.approx(100 * (1 - base * (1 / PRICE + 5 / 50000) * 1.1))
+    gift = 0.00215 * shop.studio.db.settings()["usd_vnd"]  # lượt tặng chỉ chạy bằng nguồn rẻ
+    assert after["price_vnd_per_second"] == PRICE and after["margin_percent"] == pytest.approx(100 * (1 - (base / PRICE + gift * 5 / 50000) * 1.1))
     assert put(price_vnd_per_second=425).status_code == 422  # không chia hết cho 50₫
 
 

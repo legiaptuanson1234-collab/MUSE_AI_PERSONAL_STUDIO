@@ -123,13 +123,13 @@ const create = {
       pictures ? el("p", { className: "hint" }, many ? tr("Hãy nói rõ từng ảnh trong mô tả, ví dụ: ảnh 1 là người mẫu, ảnh 2 là sản phẩm. Máy dùng các ảnh làm mẫu, không chắc mở đầu đúng bằng ảnh nào. Giá không đổi.") : model().first_frame ? tr("Một ảnh: video mở đầu đúng bằng ảnh đó. Nhiều ảnh: máy lấy các ảnh làm mẫu.") : tr("Một ảnh: video mở đầu theo ảnh đó, có thể không giống hệt. Nhiều ảnh: máy lấy các ảnh làm mẫu.")) : el("p", { className: "hint" }, tr("Bấm Chèn để nhắc tới file trong mô tả, ví dụ: ảnh 1 là người mẫu, ảnh 2 là sản phẩm. Cần ít nhất một ảnh hoặc video."))].filter(Boolean));
   },
   renderFoot() {
-    const price = model().price_per_second * form.duration, free = home.free.left > 0 && form.duration <= home.free.seconds, short = price > home.balance && !free, full = home.active >= home.max_active, paused = home.user.status !== "active";
+    const price = model().price_per_second * form.duration, free = home.free.ready && home.free.left > 0 && form.duration <= home.free.seconds, short = price > home.balance && !free, full = home.active >= home.max_active, paused = home.user.status !== "active";
     this.foot.replaceChildren(...[
-      home.problem ? el("p", { className: "notice" }, srv(home.problem)) : paused ? el("p", { className: "notice" }, tr`Tài khoản đang bị tạm dừng tạo video. ${srv(home.user.status_note)} Hãy liên hệ quản trị viên.`)
+      home.problem && !free ? el("p", { className: "notice" }, srv(home.problem)) : paused ? el("p", { className: "notice" }, tr`Tài khoản đang bị tạm dừng tạo video. ${srv(home.user.status_note)} Hãy liên hệ quản trị viên.`)
         : full ? el("p", { className: "notice" }, tr`Bạn đang có ${home.active} video chưa xong. Chờ một video xong rồi tạo tiếp nhé.`)
           : short ? el("p", { className: "notice" }, tr`Ví còn ${token(home.balance)}, thiếu ${token(price - home.balance)}.`) : null,
-      short && !home.problem && !paused ? el("a", { className: "primary big", href: "#vi" }, tr("Nạp tiền")) : el("button", { type: "submit", className: "primary big", disabled: !!home.problem || full || paused }, model().price_per_second && !free ? tr`Tạo video, ${token(price)}` : tr("Tạo video")),
-      home.free.left ? el("p", { className: "notice" }, free ? tr`Bạn có ${home.free.left} lượt miễn phí, dùng được cho video này.` : tr`Bạn có ${home.free.left} lượt miễn phí cho video tới ${home.free.seconds} giây.`) : null,
+      short && !home.problem && !paused ? el("a", { className: "primary big", href: "#vi" }, tr("Nạp tiền")) : el("button", { type: "submit", className: "primary big", disabled: !!home.problem && !free || full || paused }, model().price_per_second && !free ? tr`Tạo video, ${token(price)}` : tr("Tạo video")),
+      home.free.left ? el("p", { className: "notice" }, !home.free.ready ? tr("Video miễn phí đang tạm nghỉ. Lượt của bạn vẫn còn, bạn quay lại sau nhé.") : free ? tr`Bạn có ${home.free.left} lượt miễn phí. Video này dùng được, kéo dài tới ${home.free.seconds} giây vẫn tính 1 lượt.` : tr`Bạn có ${home.free.left} lượt miễn phí cho video tới ${home.free.seconds} giây.`) : null,
       model().price_per_second ? el("p", { className: "hint" }, tr`Trong ví ${token(home.balance)}. `, el("span", { className: "safe" }, tr("Video hỏng không mất token."))) : null].filter(Boolean));
   },
   async add(files) {
@@ -168,7 +168,7 @@ const create = {
       const how = await confirmOrder(seen);
       if (how) {
         const free = how === "free";
-        const job = await api("/api/my/jobs", { json: { ...body, ...(free && seen.free.simple && body.ratio === "adaptive" ? { ratio: await pictureRatio(body.images[0]) } : {}), request_id: crypto.randomUUID(), free, confirmed_vnd: free ? 0 : seen.price } });
+        const job = await api("/api/my/jobs", { json: { ...body, ...(free && body.ratio === "adaptive" ? { ratio: await pictureRatio(body.images[0]) } : {}), request_id: crypto.randomUUID(), free, confirmed_vnd: free ? 0 : seen.price } });
         toast(tr`Đã nhận video ${job.code}.`);
         await refresh();
       }
@@ -200,14 +200,14 @@ async function pictureRatio(name) {
 function confirmOrder(seen) {
   return new Promise((resolve) => {
     let how = null;
-    const free = seen.free.left > 0 && form.duration <= seen.free.seconds, pick = (v) => () => { how = v; box.close(); };
+    const free = seen.free.ready && seen.free.left > 0 && form.duration <= seen.free.seconds, pick = (v) => () => { how = v; box.close(); };
     const row = (a, b) => el("div", { className: "between" }, el("span", {}, a), el("b", { className: "num" }, b));
     const enough = seen.balance >= seen.price;
     const box = openDialog(tr("Tạo video này?"), el("p", { className: "two" }, form.prompt), el("p", { className: "hint" }, tr`${MODES[form.mode]}${manyPictures() ? tr` (${usedFiles().length} ảnh làm mẫu)` : ""}, ${form.duration} giây, ${!model().sound_choice ? tr("tiếng do máy tự chọn") : form.audio ? tr("có tiếng") : tr("không tiếng")}${form.subs ? tr(", có phụ đề") : tr(", không phụ đề")}`),
       seen.warnings.map((w) => el("p", { className: "notice" }, srv(w))), el("div", { className: "total" }, home.models.length > 1 || model().id !== "main" ? row(tr("Mô hình"), model().name) : "", row(tr("Giá"), token(seen.price)), row(tr("Còn lại trong ví"), enough ? token(seen.balance - seen.price) : tr("Không đủ"))),
       el("p", { className: "hint" }, free ? tr`Bạn còn ${seen.free.left} lượt miễn phí. Dùng lượt thì ví không bị trừ. Khi đã bắt đầu tạo thì không huỷ được.` : tr("Video lỗi thì token tự về ví. Khi đã bắt đầu tạo thì không huỷ được.")),
-      free && seen.free.simple && model().sound_choice ? el("p", { className: "hint" }, tr("Video miễn phí: thường chờ vài phút, tiếng do máy tự chọn, có ảnh thì mở đầu gần giống ảnh.")) : "",
-      el("div", { className: "actions end" }, button(tr("Thôi"), () => box.close()), button(tr`Tạo video, ${token(seen.price)}`, pick("paid"), free ? "ghost" : "primary", { disabled: !enough || !!seen.problem }), free ? button(tr("Dùng 1 video Muse 2 miễn phí"), pick("free"), "primary", { disabled: !!seen.problem }) : null));
+      free && model().sound_choice ? el("p", { className: "hint" }, tr("Video miễn phí: thường chờ vài phút, tiếng do máy tự chọn, có ảnh thì mở đầu gần giống ảnh.")) : "",
+      el("div", { className: "actions end" }, button(tr("Thôi"), () => box.close()), button(tr`Tạo video, ${token(seen.price)}`, pick("paid"), free ? "ghost" : "primary", { disabled: !enough || !!seen.problem }), free ? button(tr("Dùng 1 video Muse 2 miễn phí"), pick("free"), "primary") : null));
     box.addEventListener("close", () => resolve(how), { once: true });
   });
 }

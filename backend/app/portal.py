@@ -5,7 +5,6 @@ nhà cung cấp, giá gốc, số dư hay lỗi kỹ thuật; những thứ đó
 """
 from __future__ import annotations
 
-import logging
 import os
 import re
 import threading
@@ -33,6 +32,7 @@ UPLOAD_MEDIA = re.compile(r"/media/uploads/[0-9a-f]{32}\.[a-z0-9]{3,4}")
 TYPES_IMAGE = re.compile(r"\.(?:png|jpg)$")
 SAMPLE_ID = re.compile(r"[a-z0-9-]{3,40}")
 MAX_SAMPLE_BYTES = 200 * 1024 * 1024
+GIFT_PAUSED = "Video miễn phí đang tạm nghỉ. Lượt của bạn vẫn còn, bạn quay lại sau nhé."
 BUSY = "Hệ thống tạm thời chưa tạo được video. Quản trị viên đã được báo, và bạn chưa bị trừ token."
 # Mô hình khách thấy: mã -> (tên hiện cho khách, nguồn thật). Tên nguồn thật không bao giờ được gửi cho khách.
 MODELS = {"main": ("Muse 2", "argolink"), "lite": ("Muse 1.5", "apimax")}
@@ -146,7 +146,7 @@ class ShopIn(Strict):
     free_min_topup: Annotated[int, Field(ge=MIN_TOPUP, le=MAX_TOPUP)] | None = None
     min_margin_percent: Annotated[int, Field(ge=0, le=80)] | None = None
     one_per_ip: bool | None = None
-    free_seconds: Annotated[int, Field(ge=4, le=10)] | None = None
+    free_seconds: Annotated[int, Field(ge=4, le=15)] | None = None
     signup_open: bool | None = None
     parallel_videos: Annotated[int, Field(ge=1, le=5)] | None = None
     max_active_per_user: Annotated[int, Field(ge=1, le=10)] | None = None
@@ -306,12 +306,12 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         return source[kind].price.usd_per_second * settings["usd_vnd"] if source[kind].price else None
 
     def gift_ready() -> bool:
-        """Lượt tặng chạy qua nguồn rẻ của Muse 1.5 và hiện là Muse 2: hai nguồn cùng là model Muse Video 2 nên tên đó đúng."""
+        """Lượt tặng chỉ chạy qua nguồn rẻ của Muse 1.5 và hiện là Muse 2: hai nguồn cùng là model Muse Video 2 nên tên đó đúng."""
         return not studio.manager.blockers(source["lite"])
 
     def gift_cost(settings: dict) -> float:
-        """Giá gốc mỗi giây của video tặng, theo nguồn đang dùng để tặng."""
-        return cost_per_second(settings, "lite" if gift_ready() else "main") or 0
+        """Giá gốc mỗi giây của video tặng."""
+        return cost_per_second(settings, "lite") or 0
 
     def offers() -> list[dict]:
         """Các mô hình khách chọn được. Không có cái nào sẵn sàng thì trả về cái đầu, kèm lý do."""
@@ -379,7 +379,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         models = offers()
         return {"user": user, "balance": accounts.balance(user["id"]), "models": models, "price_per_second": models[0]["price_per_second"], "problem": models[0]["problem"],
                 "active": len(active), "max_active": settings["max_active_per_user"], "max_bulk": config.MAX_BULK, "parallel": settings["parallel_videos"], "studio_name": settings["studio_name"], "contact": settings["contact"],
-                "max_prompt_chars": config.MAX_PROMPT_CHARS, "min_topup": MIN_TOPUP, "bonus_tiers": settings["bonus_tiers"], "free": {**accounts.free(user["id"]), "simple": gift_ready()}, "token_vnd": config.TOKEN_VND,
+                "max_prompt_chars": config.MAX_PROMPT_CHARS, "min_topup": MIN_TOPUP, "bonus_tiers": settings["bonus_tiers"], "free": {**accounts.free(user["id"]), "ready": gift_ready()}, "token_vnd": config.TOKEN_VND,
                 "max_join": config.MAX_JOIN, "max_join_seconds": config.MAX_JOIN_SECONDS, "finished": [{**j, "code": job_code(j["id"])} for j in db.just_finished(user["id"])],
                 "bank": {k: settings[f"bank_{k}"] for k in ("name", "account", "holder")} | {"qr_url": "/api/my/qr" if settings["has_qr"] else None}}
 
@@ -405,7 +405,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         warnings = content_rules.warnings(body.prompt)
         if body.images or body.ref_videos or body.ref_audios:
             warnings.append("Máy không kiểm tra được ảnh và file bạn tải lên. Chỉ tiếp tục nếu chúng không có nội dung bị cấm và bạn có quyền dùng.")
-        return {"price": price(body.duration, body.model), "balance": accounts.balance(user["id"]), "warnings": warnings, "problem": not_ready(body.model), "free": {**accounts.free(user["id"]), "simple": gift_ready()}}
+        return {"price": price(body.duration, body.model), "balance": accounts.balance(user["id"]), "warnings": warnings, "problem": not_ready(body.model), "free": {**accounts.free(user["id"]), "ready": gift_ready()}}
 
     @my.post("/jobs", status_code=201)
     def order(request: Request, body: OrderIn):
@@ -413,7 +413,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         old = db.get_by_request(body.request_id)  # bấm hai lần thì vẫn là một video
         if old:
             return view(mine(request, old["id"]), line())
-        if problem := not_ready(body.model):
+        if problem := (None if gift_ready() else GIFT_PAUSED) if body.free else not_ready(body.model):
             raise AccountError(problem, 503)
         blocked(user, body.prompt)
         if cost_vnd > body.confirmed_vnd:
@@ -435,24 +435,13 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
                     raise AccountError("Bạn đã dùng hết lượt miễn phí.", 409)
             if accounts.balance(user["id"]) < cost_vnd:
                 raise AccountError("Ví không đủ token cho video này. Hãy nạp thêm.", 402)
-            def place(kind: str, gift: bool) -> dict:
-                pid = MODELS[kind][1]
+            try:
+                pid = MODELS["lite" if body.free else body.model][1]
                 base = studio.clouds[pid].preflight(body.duration)["cost_usd"]
-                return studio.create_jobs([{
+                job = studio.create_jobs([{
                     "request_id": body.request_id, "mode": body.mode, "prompt": body.prompt, "ratio": body.ratio, "duration": body.duration, "images": body.images,
                     "provider_id": pid, "confirmed_cost_usd": base,
-                    "options": {"audio": body.audio, "ref_videos": body.ref_videos, "ref_audios": body.ref_audios, **({"gift": True} if gift else {})}}], user["id"], cost_vnd)[0]
-
-            try:
-                job = None
-                if body.free and gift_ready():
-                    try:
-                        job = place("lite", True)
-                    except (Unsupported, ProviderError) as exc:  # chưa gửi gì: file quá lớn, hết số dư... thì dùng mô hình khách chọn
-                        if body.model == "lite":
-                            raise
-                        logging.getLogger(__name__).info("Lượt tặng chuyển sang nguồn chính: %s", exc)
-                job = job or place(body.model, False)
+                    "options": {"audio": body.audio, "ref_videos": body.ref_videos, "ref_audios": body.ref_audios, **({"gift": True} if body.free else {})}}], user["id"], cost_vnd)[0]
             except NotEnoughMoney as exc:
                 raise AccountError(f"{exc} Hãy nạp thêm.", 402) from None
             except Unsupported as exc:

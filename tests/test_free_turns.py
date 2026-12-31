@@ -1,9 +1,18 @@
 """Lượt miễn phí: ví không bị trừ, chỉ người đã nạp mới có, dùng quá thì bị từ chối."""
-from test_accounts import PRICE, done, order, shop  # noqa: F401
+import pytest
+from test_accounts import PRICE, done, order  # noqa: F401
+from test_apimax import both, server  # noqa: F401
 from test_argolink import argo, fake, keys, ready, settled, studio  # noqa: F401
 
 UNIT = 4 * PRICE  # giá một video 4 giây
 GIFT = {"free_every_vnd": UNIT, "free_min_topup": 20000, "free_seconds": 5}
+
+
+@pytest.fixture
+def shop(both):  # noqa: F811
+    """Lượt tặng chỉ chạy bằng nguồn rẻ, nên phải có đủ hai nguồn."""
+    assert both.owner.put("/api/admin/shop", json={"price_vnd_per_second": PRICE}).status_code == 200
+    return both
 
 
 def topup(shop, c, amount=20000):  # noqa: F811

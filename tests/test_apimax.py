@@ -386,32 +386,36 @@ def test_failed_gift_comes_back(both, server):
     assert c.get("/api/my").json()["free"]["left"] == 1
 
 
-@pytest.mark.parametrize("why", ["off", "empty", "ratio"])
-def test_gift_uses_the_main_source_when_the_cheap_one_cannot(both, server, why):
+@pytest.mark.parametrize("why", ["off", "empty"])
+def test_gift_never_moves_to_the_dear_source(both, server, why):
     c = gifted(both)
-    extra = {}
+    before = len(both.fake.posts())
     if why == "off":
         both.owner.post("/api/providers/apimax/enabled", json={"enabled": False})
-    elif why == "empty":
+        assert c.get("/api/my").json()["free"]["ready"] is False
+    else:
         server.credits = 0
         both.studio.providers["apimax"].balance = None
-    else:
-        extra = {"mode": "image_to_video", "ratio": "adaptive", "images": [c.post("/api/my/uploads", content=PNG).json()["name"]]}
-    r = c.post("/api/my/jobs", json=gift(**extra))
-    assert r.status_code == 201, r.text
-    assert done(c, r.json()["id"])["model_name"] == "Muse 2" and server.posts() == []
-    assert both.studio.db.get_job(r.json()["id"])["provider"] == "argolink" and c.get("/api/my").json()["free"]["left"] == 0
+    r = c.post("/api/my/jobs", json=gift())
+    assert r.status_code == 503 and "apimax" not in r.text.lower()
+    assert c.get("/api/my").json()["free"]["left"] == 1 and server.posts() == [] and len(both.fake.posts()) == before
 
 
-def test_margin_counts_gifts_at_the_source_that_makes_them(both):
-    offer = {"free_every_vnd": 25000, "free_min_topup": 100000, "free_seconds": 10}
-    cheap = both.owner.put("/api/admin/shop", json=offer).json()["margin_percent"]
-    both.owner.post("/api/providers/apimax/enabled", json={"enabled": False})
-    s = both.owner.get("/api/admin/shop").json()
-    assert not s["gift_lite"] and s["margin_percent"] < cheap  # tắt nguồn rẻ thì tính lại theo nguồn chính
-    floor = round((s["margin_percent"] + cheap) / 2)
-    assert s["margin_percent"] < floor < cheap
-    both.studio.db.save_settings({"min_margin_percent": floor})
+def test_any_length_up_to_the_limit_is_one_turn(both, server):
+    c = gifted(both)
+    both.studio.db.save_settings({"free_seconds": 15})
+    both.owner.post("/api/providers/argolink/enabled", json={"enabled": False})  # nguồn chính tắt vẫn dùng được lượt tặng
+    assert c.post("/api/my/jobs", json=gift(duration=16)).status_code == 422
+    assert done(c, c.post("/api/my/jobs", json=gift(duration=15)).json()["id"])["status"] == "completed"
+    assert c.get("/api/my").json()["free"]["used"] == 1 and json.loads(server.posts()[0][3])["seconds"] == 15
+
+
+def test_margin_counts_gifts_at_the_cheap_price(both):
+    offer = {"free_every_vnd": 25000, "free_min_topup": 100000, "free_seconds": 15}
+    without = both.owner.put("/api/admin/shop", json={"free_every_vnd": 0}).json()["margin_percent"]
+    s = both.owner.put("/api/admin/shop", json=offer).json()
+    each = 100 * s["gift_cost_vnd"] * 15 / 25000
+    assert s["gift_cost_vnd"] == s["lite_cost_vnd"] and without - s["margin_percent"] == pytest.approx(each)
+    assert both.owner.put("/api/admin/shop", json={"free_seconds": 16}).status_code == 422
+    both.studio.db.save_settings({"min_margin_percent": round(s["margin_percent"]) + 1})
     assert both.owner.put("/api/admin/shop", json=offer).status_code == 422
-    both.owner.post("/api/providers/apimax/enabled", json={"enabled": True})
-    assert both.owner.put("/api/admin/shop", json=offer).status_code == 200
