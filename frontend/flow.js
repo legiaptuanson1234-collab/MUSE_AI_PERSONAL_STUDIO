@@ -523,14 +523,24 @@ async function chooseRun() {
     return !prev || from.on || jobOf(prev)?.video_url || jobOf(prev) && isActive(jobOf(prev)) ? "" : `cần ${label(prev)} trước`;
   };
   const chosen = () => rows.filter((r) => r.on);
+  const prune = () => { for (let changed = true; changed;) { changed = false; for (const r of rows) if (r.on && stuck(r)) { r.on = false; changed = true; } } };  // bỏ một cảnh thì các cảnh nối sau nó cũng bỏ
+  const pickAll = () => { for (const r of rows) r.on = !r.problem; prune(); return chosen().length; };
+  const first = rows.map((r) => r.on), can = pickAll();  // số cảnh chạy được nếu chọn hết
+  rows.forEach((r, i) => { r.on = first[i]; });
+  const every = el("input", { type: "checkbox", onchange: () => { if (every.checked) pickAll(); else rows.forEach((r) => { r.on = false; }); draw(); } }), everyText = el("b");
   const go = button("", () => { const picked = chosen(); box.close(); start(picked); }, "primary");
   const draw = () => {
-    for (let changed = true; changed;) { changed = false; for (const r of rows) if (r.on && stuck(r)) { r.on = false; changed = true; } }  // bỏ một cảnh thì các cảnh nối sau nó cũng bỏ
+    prune();
     list.replaceChildren(...rows.map((r) => {
       const why = stuck(r), prev = r.order?.before, tick = el("input", { type: "checkbox", checked: r.on, disabled: !!why, onchange: () => { r.on = tick.checked; draw(); } });
       const note = why ? `Chưa chạy được: ${why}` : prev && (rowOf(prev).on || !jobOf(prev)?.video_url) ? `Tự gửi sau khi ${label(prev)} xong` : r.job?.video_url ? "Đã có video, tích để tạo lại" : r.job ? "Lần trước chưa thành công, tích để tạo lại" : "Chưa tạo";
       return el("li", {}, el("label", { className: "fl-pick" }, tick, el("span", {}, el("b", {}, `${label(r.n)}. `), r.n.text.trim().slice(0, 70) || "(chưa viết hành động)", el("span", { className: "hint" }, `${r.order ? `${r.order.p.name}, ${r.n.duration} giây. ` : ""}${note}`)), el("b", { className: "num" }, r.order ? vnd(r.cost) : "")));
     }));
+    const on = chosen().length;
+    every.checked = on > 0 && on === can;
+    every.indeterminate = on > 0 && on < can;
+    every.disabled = !can;
+    everyText.textContent = `Chọn hết (${on}/${rows.length} cảnh)`;
     const picked = chosen(), total = picked.reduce((t, r) => t + r.cost, 0), seconds = picked.reduce((t, r) => t + r.n.duration, 0);
     const short = [...balances].filter(([id, have]) => picked.filter((r) => r.order.p.id === id).reduce((t, r) => t + r.cost, 0) > have + 1e-9);
     const joins = graph.nodes.filter((x) => x.type === "join"), loose = joins.length ? rows.filter((r) => !graph.wires.some((w) => w.from === r.n.id && joins.some((j) => j.id === w.to))) : [];
@@ -541,7 +551,7 @@ async function chooseRun() {
     go.textContent = total ? `Trả khoảng ${vnd(total)} và chạy ${picked.length} cảnh` : `Chạy ${picked.length} cảnh`;
     go.disabled = !picked.length || short.length > 0;
   };
-  const box = openDialog("Chạy các cảnh", el("p", { className: "hint" }, "Bỏ dấu cảnh chưa muốn chạy; sau này vẫn bấm riêng ở khối đó được."), list, sum, warn,
+  const box = openDialog("Chạy các cảnh", el("p", { className: "hint" }, "Bỏ dấu cảnh chưa muốn chạy; sau này vẫn bấm riêng ở khối đó được."), el("label", { className: "fl-pick fl-every" }, every, everyText), list, sum, warn,
     el("p", { className: "hint" }, "Các cảnh rời chạy cùng lúc. Giữ trang mở tới khi gửi hết. Video hỏng không tự chạy lại. Đã gửi thì không huỷ được."), el("div", { className: "actions end" }, button("Thôi", () => box.close()), go));
   draw();
 }

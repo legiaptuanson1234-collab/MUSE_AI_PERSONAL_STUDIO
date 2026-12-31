@@ -21,6 +21,10 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
+## 01/01/2027: ô Chọn hết ở bảng Chạy các cảnh
+- Trang Quy trình, bảng "Chạy các cảnh" có ô "Chọn hết (3/4 cảnh)": bấm để chọn hoặc bỏ hết. Cảnh không chạy được không bị chọn theo. Tổng tiền đổi theo ngay.
+- Kiểm tra: Edge với máy chủ giả (chọn hết, bỏ hết, bỏ một cảnh, có cảnh thiếu nội dung) và 60 bài `test_flows`, `test_studio` đạt.
+
 ## 01/01/2027: hiệu ứng khi chạy ở trang Quy trình
 - Dây nối: đang tạo thì có đốm sáng chạy từ khối nguồn sang cảnh, chờ tới lượt thì chạy chậm, cảnh xong thì dây vào khối Ghép video sáng lên.
 - Khối: viền sáng quay quanh cảnh đang tạo (xanh tím), chờ (vàng), đang ghép (cam hồng); xong loé xanh lá một lần, lỗi viền đỏ. Khối góp vào cảnh đang tạo sáng nhẹ. Cầm dây thì chấm của các khối nhận được sẽ nháy.
