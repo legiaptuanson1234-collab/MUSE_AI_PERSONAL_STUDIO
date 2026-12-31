@@ -32,7 +32,7 @@ UPLOAD_MEDIA = re.compile(r"/media/uploads/[0-9a-f]{32}\.[a-z0-9]{3,4}")
 TYPES_IMAGE = re.compile(r"\.(?:png|jpg)$")
 SAMPLE_ID = re.compile(r"[a-z0-9-]{3,40}")
 MAX_SAMPLE_BYTES = 200 * 1024 * 1024
-BUSY = "Hệ thống tạm thời chưa tạo được video. Quản trị viên đã được báo, và bạn chưa bị trừ tiền."
+BUSY = "Hệ thống tạm thời chưa tạo được video. Quản trị viên đã được báo, và bạn chưa bị trừ token."
 MIN_TOPUP, MAX_TOPUP = 10_000, 50_000_000
 
 Money = Annotated[int, Field(ge=1, le=MAX_TOPUP)]
@@ -336,7 +336,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
             raise AccountError("Tài khoản đang bị tạm dừng tạo video. " + (user["status_note"] or "") + " Hãy liên hệ quản trị viên.", 403)
         if broken := content_rules.check(prompt):
             left = accounts.strike(user, prompt, broken.title, db.settings()["strike_limit"])
-            raise AccountError(broken.message + (f" Còn {left} lần nữa là tài khoản bị tạm dừng." if left and user["role"] != "owner" else
+            raise AccountError(broken.message.replace("chưa mất tiền", "chưa trừ token") + (f" Còn {left} lần nữa là tài khoản bị tạm dừng." if left and user["role"] != "owner" else
                                                 "" if user["role"] == "owner" else " Tài khoản đã bị tạm dừng, hãy liên hệ quản trị viên."), 422)
 
     @my.get("")
@@ -401,7 +401,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
                 if not free["left"]:
                     raise AccountError("Bạn đã dùng hết lượt miễn phí.", 409)
             if accounts.balance(user["id"]) < cost_vnd:
-                raise AccountError("Ví không đủ tiền cho video này. Hãy nạp thêm.", 402)
+                raise AccountError("Ví không đủ token cho video này. Hãy nạp thêm.", 402)
             try:
                 base = studio.cloud.preflight(body.duration)["cost_usd"]
                 job = studio.create_jobs([{
@@ -446,7 +446,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
             if len(ids) > room:
                 raise AccountError(f"Bạn chỉ thêm được {max(0, room)} video nữa lúc này. Chờ bớt video đang chạy rồi thêm tiếp nhé.", 409)
             if accounts.balance(user["id"]) < total:
-                raise AccountError("Ví không đủ tiền cho cả loạt. Hãy nạp thêm hoặc bớt video.", 402)
+                raise AccountError("Ví không đủ token cho cả loạt. Hãy nạp thêm hoặc bớt video.", 402)
             try:
                 studio.cloud.preflight(body.duration * len(ids))
                 base = argolink.estimate_cost(body.duration)
@@ -455,7 +455,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
                     "duration": body.duration, "images": item.images, "provider_id": "argolink", "confirmed_cost_usd": base,
                     "options": {"audio": body.audio, "ref_videos": [], "ref_audios": []}} for i, item in zip(ids, body.items)], user["id"], each, bulk=True)
             except NotEnoughMoney:
-                raise AccountError("Ví không đủ tiền cho cả loạt. Hãy nạp thêm hoặc bớt video.", 402) from None
+                raise AccountError("Ví không đủ token cho cả loạt. Hãy nạp thêm hoặc bớt video.", 402) from None
             except Unsupported as exc:
                 raise AccountError(app.state.neutral(str(exc)), 422) from None
             except (ProviderError, BudgetExceeded) as exc:
@@ -632,7 +632,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
             raise AccountError("Không tìm thấy video này.", 404)
         if job["status"] in ACTIVE:
             raise AccountError("Video chưa xong nên chưa hoàn tiền được.", 409)
-        if not accounts.refund(job, "Quản trị viên hoàn tiền", user["id"]):
+        if not accounts.refund(job, "Quản trị viên hoàn token", user["id"]):
             raise AccountError("Video này không có tiền để hoàn, hoặc đã hoàn rồi.", 409)
         return accounts.job_money(job_id)
 

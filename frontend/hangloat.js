@@ -86,7 +86,7 @@ export function bulkPage({ main, home, refresh, isOpen, done }) {
       : list.some((v) => v.lost) ? tr("Có kịch bản nhắc tới ảnh chưa thêm. Hãy thêm ảnh hoặc sửa kịch bản.") : list.some((v) => v.clash) ? list.find((v) => v.clash).clash : list.some((v) => v.prompt.length > h.max_prompt_chars) ? tr`Có mô tả dài quá ${count(h.max_prompt_chars)} ký tự.` : "");
     ui.foot.replaceChildren(...[stop ? el("p", { className: "notice" }, stop) : short ? el("p", { className: "notice" }, tr`Ví còn ${money(h.balance)}, thiếu ${money(total - h.balance)}.`) : null,
       short && !stop ? el("a", { className: "primary big", href: "#vi" }, tr("Nạp tiền")) : el("button", { type: "button", className: "primary big", disabled: !list.length || !!stop || sending, onclick: submit }, list.length ? tr`Tạo ${list.length} video, ${money(total)}` : tr("Tạo hàng loạt")),
-      el("p", { className: "hint" }, list.length ? tr`${list.length} video × ${form.duration} giây × ${money(h.price_per_second)}, ${form.subs ? tr("có") : tr("không")} phụ đề. ` : "", el("span", { className: "safe" }, tr("Video hỏng không mất tiền, tiền tự về ví.")))].filter(Boolean));
+      el("p", { className: "hint" }, list.length ? tr`${list.length} video × ${form.duration} giây × ${money(h.price_per_second)}, ${form.subs ? tr("có") : tr("không")} phụ đề. ` : "", el("span", { className: "safe" }, tr("Video hỏng không mất token, token tự về ví.")))].filter(Boolean));
   }
 
   function submit() {
@@ -107,7 +107,7 @@ export function bulkPage({ main, home, refresh, isOpen, done }) {
     }, "primary", { disabled: pictures });
     const box = openDialog(tr`Tạo ${list.length} video này?`, el("div", { className: "total" }, row(tr("Mỗi video"), tr`${form.duration} giây, ${money(h.price_per_second * form.duration)}`), row(tr("Tổng cộng"), money(total)), row(tr("Còn lại trong ví"), money(h.balance - total))),
       pictures ? el("label", { className: "check" }, right, el("span", {}, tr("Tôi có quyền dùng các ảnh này. Người trong ảnh từ 18 tuổi và đồng ý xuất hiện trong video quảng cáo."))) : null,
-      el("p", { className: "notice good" }, tr("Video nào hỏng thì tiền của video đó tự về ví. Video chưa bắt đầu thì huỷ được.")),
+      el("p", { className: "notice good" }, tr("Video nào hỏng thì token của video đó tự về ví. Video chưa bắt đầu thì huỷ được.")),
       el("p", { className: "hint" }, tr`Hệ thống tạo ${h.parallel > 1 ? tr`tối đa ${h.parallel} video cùng lúc` : tr("lần lượt từng video")}. Bạn tắt trang vẫn chạy tiếp. Nên thử 1 video trước khi chạy cả loạt.`), problem,
       el("div", { className: "actions end" }, button(tr("Thôi"), () => box.close()), go));
   }

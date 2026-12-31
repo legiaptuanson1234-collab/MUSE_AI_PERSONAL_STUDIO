@@ -318,7 +318,7 @@ class Accounts:
                    (SELECT 1 FROM tickets WHERE job_id = jobs.id AND kind = 'auto')""", (self.since,))]
         for job in owed:
             if self._surely_free(job):
-                self.refund(job, "Hoàn tiền: bạn đã huỷ" if job["status"] == "cancelled" and "khởi động lại" not in (job["error"] or "") else "Hoàn tiền: video không tạo được")
+                self.refund(job, "Hoàn token: bạn đã huỷ" if job["status"] == "cancelled" and "khởi động lại" not in (job["error"] or "") else "Hoàn token: video không tạo được")
         for job in broken:
             self.ticket("auto", job["user_id"], job["error"] or "", job["id"])
 

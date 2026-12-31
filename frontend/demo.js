@@ -18,8 +18,8 @@ const TOURS = {
       [tr("Bấm vào ô mô tả và viết điều bạn muốn thấy. Tả cả âm thanh nếu cần."), "prompt", (s) => s.type("prompt", PROMPT)],
       [tr("Chọn Dọc 9:16 cho TikTok, Reels. Chọn Ngang 16:9 cho YouTube."), "doc", (s) => { s.on("ngang", false); s.on("doc", true); }],
       [tr("Kéo độ dài. Nên thử 4 giây trước cho rẻ, ưng rồi mới làm dài."), "slider", (s) => { s.get("slider").classList.add("short"); s.get("slider").lastChild.textContent = tr("4 giây"); }],
-      [tr("Bấm Tạo video. Chưa mất tiền ngay đâu."), "go", (s) => s.get("dialog").classList.add("show")],
-      [tr("Xem giá rồi bấm đồng ý. Lúc này tiền mới được giữ."), "yes", (s) => { s.get("dialog").classList.remove("show"); s.job(tr("Đang chờ"), "wait"); }],
+      [tr("Bấm Tạo video. Chưa trừ token ngay đâu."), "go", (s) => s.get("dialog").classList.add("show")],
+      [tr("Xem giá rồi bấm đồng ý. Lúc này token mới được giữ."), "yes", (s) => { s.get("dialog").classList.remove("show"); s.job(tr("Đang chờ"), "wait"); }],
       [tr("Video vào danh sách, có mã riêng. Bạn tắt trang cũng không sao."), "list", (s) => s.job(tr("Đang tạo"), "run")],
       [tr("Xong rồi! Xem thử, rồi bấm Tải về máy."), "list", (s) => s.job(tr("Xong"), "ok")],
     ],
@@ -106,7 +106,7 @@ export function simulation() {
     tour = name;
     at = -1;
     reset();
-    caption.textContent = tr("Màn hình mẫu tự chạy từng bước. Không tạo video thật và không trừ tiền.");
+    caption.textContent = tr("Màn hình mẫu tự chạy từng bước. Không tạo video thật và không trừ token.");
     tabs.replaceChildren(...Object.keys(TOURS).map((t) => button(t, () => pick(t), "", { "aria-pressed": String(t === tour) })));
     label();
   }

@@ -10,7 +10,7 @@ Chủ đã quyết: 1 token = **50₫** (gấp đôi số token so với bản n
 | 100.000₫ | 2.100 (gồm 100 tặng) |
 | 500.000₫ | 11.000 (gồm 1.000 tặng) |
 
-Giá video: 8 token mỗi giây. Trang ví luôn ghi giá này và tỷ lệ 1 token = 50₫ cạnh các gói.
+Giá video: 8 token mỗi giây. Trang ví ghi giá này; các gói chỉ ghi token và giá tiền, không ghi số giây video (chủ yêu cầu 31/12/2026).
 
 Viết lại từ bản yêu cầu gốc "Bổ sung Tài khoản, Phân quyền, Nạp tiền và Token", sau khi đối chiếu với mã đang chạy. Nguyên tắc: có rồi thì giữ, chưa đủ thì nâng cấp, thiếu thì thêm. Không viết lại từ đầu, không đổi tên bảng đang chạy tốt.
 

@@ -43,7 +43,7 @@ function signup(state, owner = false) {
   const contact = input("contact", "text", "tel", { maxLength: 120 });
   const [pass, passField] = secret(tr("Mật khẩu"), "new-password", tr("Từ 8 ký tự."));
   const agree = el("input", { type: "checkbox" });
-  form(owner ? tr("Tạo tài khoản chủ") : tr("Tạo tài khoản"), owner ? tr("Chỉ làm một lần. Sau bước này, ai mở Studio cũng phải đăng nhập.") : tr("Miễn phí. Chỉ trả tiền khi tạo video."),
+  form(owner ? tr("Tạo tài khoản chủ") : tr("Tạo tài khoản"), owner ? tr("Chỉ làm một lần. Sau bước này, ai mở Studio cũng phải đăng nhập.") : tr("Miễn phí. Chỉ trừ token khi tạo video."),
     [field(tr("Tên đăng nhập"), user, tr("Chữ không dấu và số, viết liền.")), passField, field(tr("Tên hiển thị"), name),
       owner ? null : field(tr("Số điện thoại hoặc Zalo (không bắt buộc)"), contact, tr("Để quản trị viên liên hệ khi video hoặc tiền nạp có vấn đề.")),
       owner ? null : el("div", { className: "stack tight" }, el("details", {}, el("summary", {}, tr("Những gì không được tạo")), el("ul", { className: "banned" }, BANNED.map((r) => el("li", {}, r)))),

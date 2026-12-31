@@ -21,6 +21,7 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
 ## 31/12/2026
+- Trang khách: bỏ số giây video ở các gói nạp và số dư. Mọi câu về tạo video, hoàn, video lỗi đều nói bằng token, đủ ba ngôn ngữ; chữ "tiền" chỉ còn ở phần chuyển khoản. Trang quản lý vẫn tính bằng đồng. Kiểm thử Windows 552 đạt, 0 trượt; bấm thử trên Edge bằng máy chủ giả.
 - Kế hoạch token, bước 1 và 2 (chủ duyệt, đổi thành 1 token = 50₫):
   - Database có cơ chế nâng cấp theo số phiên bản cho cả SQLite và PostgreSQL. Chưa có bản nâng nào nên database vẫn ở bản 8.
   - Ví, giá và lịch sử của khách hiện bằng token. Sổ cái vẫn ghi bằng đồng. Bản Docker đã đổi mức thưởng cũ thành gói 100.000₫ và 500.000₫, bật chặn lãi dưới 40%. Bản Windows (`storage/studio.db`) chưa đổi các cài đặt này.

@@ -88,7 +88,7 @@ class Studio:
             for provider, costs, agreed in groups.values():
                 self.manager.authorize(provider, costs, agreed, settings)
             if not self.db.insert_jobs(rows, hold):
-                raise NotEnoughMoney("Ví không đủ tiền cho video này.")
+                raise NotEnoughMoney("Ví không đủ token cho video này.")
         self._wake.set()
         if mine:
             self.cloud.wake()
