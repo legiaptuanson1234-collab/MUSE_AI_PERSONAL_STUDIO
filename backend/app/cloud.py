@@ -5,6 +5,7 @@ Nguyên tắc: một lần bấm xác nhận là nhiều nhất một video bị
 - Không có câu trả lời thì chỉ gửi lại đúng yêu cầu đó, cùng Idempotency-Key và cùng API Key.
 - Đã có request_id thì không bao giờ gửi yêu cầu tạo nữa; lỗi mạng chỉ làm chậm việc hỏi trạng thái.
 - Tác vụ thất bại không được tự chạy lại.
+Mỗi nhà cung cấp có một vòng riêng: CloudRunner cho ArgoLink, ApiMaxRunner cho APIMax.
 """
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ import time
 from . import config, media_check
 from .credentials import CredentialError
 from .db import ACTIVE
-from .providers.argolink import MEDIA, MODEL_NAME, REQUEST_ID, ArgoLinkProvider, explain, number
+from .providers.argolink import MEDIA, MODEL_NAME, REQUEST_ID, ArgoLinkProvider, number
 from .providers.argolink_client import MODEL, ApiError, NetworkProblem
 from .providers.base import CostNotConfirmed, ProviderError
 
@@ -33,8 +34,11 @@ KEEP_DAYS = 7
 
 
 class CloudRunner:
+    kept = "Video còn trên ArgoLink 7 ngày"
+
     def __init__(self, studio, provider: ArgoLinkProvider):
         self.studio, self.provider, self.db = studio, provider, studio.db
+        self.id, self.name = provider.info.id, provider.maker
         self.poll_seconds = provider.info.poll_seconds
         self.time_scale = 1.0  # bộ kiểm thử rút ngắn thời gian chờ
         self._due: dict[str, float] = {}
@@ -45,7 +49,7 @@ class CloudRunner:
     # --- Quy tắc trước khi nhận tác vụ -----------------------------------------------------------
 
     def jobs(self) -> list[dict]:
-        return [j for j in self.db.active_jobs() if j["provider"] == "argolink"]
+        return [j for j in self.db.active_jobs() if j["provider"] == self.id]
 
     def lanes(self) -> int:
         """Số video được chạy cùng lúc. Chưa có tài khoản khách thì luôn là một."""
@@ -62,7 +66,7 @@ class CloudRunner:
 
     def test_state(self) -> dict:
         """Chế độ thử: chỉ một video, đúng một cấu hình, dưới 0,04 USD."""
-        spent = [j for j in self.db.provider_jobs("argolink") if (j["cloud"].get("charge") or {}).get("state") not in (None, "none", "released")]
+        spent = [j for j in self.db.provider_jobs(self.id) if (j["cloud"].get("charge") or {}).get("state") not in (None, "none", "released")]
         return {"on": self.db.settings()["argolink_test_mode"], "used": bool(spent),
                 "passed": any(j["status"] == "completed" for j in spent), "limit_usd": config.FIRST_TEST_LIMIT_USD, "job_id": spent[0]["id"] if spent else None}
 
@@ -71,12 +75,12 @@ class CloudRunner:
         if self.db.accounts_on:  # có khách thì xếp hàng: nhận nhiều, nhưng vẫn chỉ gửi từng video một
             others = [j for j in others if j["submitted_at"]] if job["status"] != "waiting" else []
         if len(others) >= self.lanes():
-            raise ProviderError("Đang có một video ArgoLink chưa xong. Mỗi lần chỉ tạo một video.")
+            raise ProviderError(f"Đang có một video {self.name} chưa xong. Mỗi lần chỉ tạo một video.")
         test = self.test_state()
         if not test["on"]:
             return
         if test["used"]:
-            raise ProviderError("Lượt thử đầu tiên đã dùng. Muốn tạo thêm, hãy tắt chế độ thử trong Cài đặt, mục ArgoLink.")
+            raise ProviderError(f"Lượt thử đầu tiên đã dùng. Muốn tạo thêm, hãy tắt chế độ thử trong Cài đặt, mục {self.name}.")
         if (job["mode"], job["duration"], job["ratio"], job["options"].get("audio", True)) != ("text_to_video", 4, "16:9", True):
             raise ProviderError("Lần thử đầu tiên chỉ được: Text to Video, 4 giây, 16:9, có âm thanh.")
         if cost > config.FIRST_TEST_LIMIT_USD + 1e-9:
@@ -88,7 +92,7 @@ class CloudRunner:
             price = self.provider.refresh_price(5)
             balance = self.provider.refresh_balance(5)
         except (ApiError, NetworkProblem, CredentialError) as exc:
-            raise ProviderError(f"Chưa tạo được video, chưa mất tiền. {explain(exc)[1]}") from None
+            raise ProviderError(f"Chưa tạo được video, chưa mất tiền. {self.provider.explain(exc)[1]}") from None
         cost = self.provider.estimate_cost(duration)
         if balance["available"] < cost:
             raise ProviderError(f"Số dư khả dụng {balance['available']:.4f} USD không đủ cho video {cost:.5f} USD.")
@@ -129,20 +133,20 @@ class CloudRunner:
             try:
                 busy = self.step()
             except Exception:
-                log.exception("Lỗi vòng xử lý ArgoLink")
+                log.exception(f"Lỗi vòng xử lý {self.name}")
                 busy = True
             self._wake.wait(0.5 * min(1, self.time_scale * 10) if busy else None)
 
     def _line_busy(self) -> bool:
         """Hết chỗ: tính cả video còn đang đối chiếu tiền, vì hai video chồng nhau thì không đối chiếu riêng được."""
         return self.lanes() <= sum(bool(j["submitted_at"] if j["status"] in ACTIVE else (j["cloud"].get("charge") or {}).get("state") == "pending")
-                   for j in self.db.provider_jobs("argolink"))
+                   for j in self.db.provider_jobs(self.id))
 
     def _overlapped(self, job: dict) -> bool:
         """Có video khác chạy trong lúc video này chạy, nên số dư ví thay đổi vì cả hai."""
         end = job["finished_at"] or time.time()
         return any(j["id"] != job["id"] and j["submitted_at"] and j["submitted_at"] < end and (j["finished_at"] or end) > job["submitted_at"]
-                   for j in self.db.provider_jobs("argolink"))
+                   for j in self.db.provider_jobs(self.id))
 
     def step(self) -> bool:
         paused = self.db.settings()["queue_paused"]
@@ -157,7 +161,7 @@ class CloudRunner:
                     self._guard(job, self._resend)
             elif self._is_due(job):
                 self._guard(job, self._poll)
-        unsettled = [j for j in self.db.provider_jobs("argolink") if (j["cloud"].get("charge") or {}).get("state") == "pending" and j["status"] not in ACTIVE]
+        unsettled = [j for j in self.db.provider_jobs(self.id) if (j["cloud"].get("charge") or {}).get("state") == "pending" and j["status"] not in ACTIVE]
         for job in unsettled:
             if self._is_due(job):
                 self._guard(job, self._settle)
@@ -168,7 +172,7 @@ class CloudRunner:
             action(job)
         except Exception:
             # Không đánh dấu thất bại: có thể đã mất tiền. Chờ rồi thử lại đúng bước đó.
-            log.exception("Lỗi khi xử lý tác vụ ArgoLink %s", job["id"])
+            log.exception(f"Lỗi khi xử lý tác vụ {self.name} %s", job["id"])
             self._later(job, 60)
             now = self.db.get_job(job["id"])
             if now["status"] in ACTIVE and not now["submitted_at"]:
@@ -207,10 +211,10 @@ class CloudRunner:
                 urls[kind] = []
                 for path in files:
                     media_kind, content_type, _ = MEDIA[path.suffix]
-                    self._save(job, stage="Đang gửi file tham chiếu lên ArgoLink")
+                    self._save(job, stage=f"Đang chuẩn bị file tham chiếu cho {self.name}")
                     urls[kind].append(p.client.upload(key, media_kind, content_type, path))
         except PROBLEMS as exc:
-            message = str(exc) if isinstance(exc, ProviderError) else f"Chưa gửi được file tham chiếu, chưa mất tiền. {explain(exc)[1]}"
+            message = str(exc) if isinstance(exc, ProviderError) else f"Chưa gửi được file tham chiếu, chưa mất tiền. {self.provider.explain(exc)[1]}"
             with self.studio._step_lock:
                 if self.db.get_job(job["id"])["status"] in ACTIVE:
                     self._end(job, "failed", message, "none")
@@ -234,7 +238,7 @@ class CloudRunner:
         self._send(job, key)
 
     def _gates(self, job: dict, cost: float) -> None:
-        self.studio.manager.for_new_job("argolink")
+        self.studio.manager.for_new_job(self.id)
         agreed = job["confirmed_cost_usd"]
         if agreed is None or cost > agreed + 1e-9:
             raise CostNotConfirmed(f"Giá đã đổi thành {cost:.5f} USD, cao hơn mức bạn đồng ý. Chưa gửi gì và chưa mất tiền.")
@@ -256,35 +260,38 @@ class CloudRunner:
             self.provider.note_problem(exc) if exc.status in (401, 403) else None
             if first and exc.status in REJECTED:
                 self._save(job, trace_id=exc.trace_id, remote_error=exc.code)
-                self._end(job, "failed", f"{explain(exc)[1]} ArgoLink không nhận yêu cầu nên không tính tiền.", "none")
+                self._end(job, "failed", f"{self.provider.explain(exc)[1]} {self.name} không nhận yêu cầu nên không tính tiền.", "none")
                 return
             if exc.status == 409:
-                self._end(job, "failed", "ArgoLink báo mã chống trùng đã thuộc về yêu cầu khác. Studio không gửi lại. Hãy xem mục Requests trên ArgoLink.", "unknown")
+                self._end(job, "failed", f"{self.name} báo mã chống trùng đã thuộc về yêu cầu khác. Studio không gửi lại. Hãy xem mục Requests trên {self.name}.", "unknown")
                 return
-            self._uncertain(job, explain(exc)[1])
+            self._uncertain(job, self.provider.explain(exc)[1])
             return
         request_id = data.get("request_id")
         if not isinstance(request_id, str) or not REQUEST_ID.fullmatch(request_id):
-            self._uncertain(job, "ArgoLink trả lời nhưng không kèm request_id.")
+            self._uncertain(job, f"{self.name} trả lời nhưng không kèm request_id.")
             return
         self._save(job, provider_job_id=request_id, trace_id=trace, uncertain=None, charge={"state": "held"}, accepted_at=time.time(),
-                   stage="ArgoLink đã nhận, đang chờ", stage_key="pending")
+                   stage=f"{self.name} đã nhận, đang chờ", stage_key="pending")
+        self._read_held(job)
+        self._later(job, self.poll_seconds)
+
+    def _read_held(self, job: dict) -> None:
         try:  # đọc một lần để biết số tiền đang bị giữ
             after = self.provider.refresh_balance(0)
             self._save(job, held_usd=round(max(0, after["held"] - job["cloud"]["balance_before"]["held"]), 8))
         except PROBLEMS:
             pass
-        self._later(job, self.poll_seconds)
 
     def _uncertain(self, job: dict, reason: str) -> None:
         tries = job["cloud"]["attempts"]
-        self._save(job, uncertain=reason, stage="Chưa rõ ArgoLink đã nhận chưa, sẽ hỏi lại bằng đúng yêu cầu cũ (không tạo trùng)")
+        self._save(job, uncertain=reason, stage=f"Chưa rõ {self.name} đã nhận chưa, sẽ hỏi lại bằng đúng yêu cầu cũ (không tạo trùng)")
         self._later(job, RESEND_WAIT[min(tries - 1, len(RESEND_WAIT) - 1)])
 
     def _resend(self, job: dict) -> None:
         if time.time() - job["submitted_at"] > RESEND_WINDOW:
-            self._end(job, "failed", "Không xác nhận được ArgoLink đã nhận yêu cầu hay chưa. Studio đã ngừng hỏi để tránh tạo trùng. "
-                      "Hãy xem mục Requests trên ArgoLink trước khi tạo lại.", "unknown")
+            self._end(job, "failed", f"Không xác nhận được {self.name} đã nhận yêu cầu hay chưa. Studio đã ngừng hỏi để tránh tạo trùng. "
+                      f"Hãy xem mục Requests trên {self.name} trước khi tạo lại.", "unknown")
             return
         try:
             key = self.provider.key()
@@ -302,7 +309,7 @@ class CloudRunner:
     def _wait(self, job: dict, exc) -> None:
         """Lỗi tạm thời khi hỏi trạng thái: giữ nguyên tác vụ, thử lại chậm dần."""
         tries = self._tries[job["id"]] = self._tries.get(job["id"], 0) + 1
-        text = explain(exc)[1] if not isinstance(exc, ProviderError) else str(exc)
+        text = self.provider.explain(exc)[1] if not isinstance(exc, ProviderError) else str(exc)
         self._save(job, stage=f"Chưa hỏi được trạng thái, sẽ thử lại. {text}")
         self._later(job, max(min(self.poll_seconds * tries, 60), getattr(exc, "retry_after", None) or 0))
 
@@ -313,7 +320,7 @@ class CloudRunner:
         except PROBLEMS as exc:
             if getattr(exc, "status", None) == 404 and (time.time() - job["submitted_at"] > KEEP_DAYS * 86400 or (
                     self._tries.get(job["id"], 0) >= 5 and self._same_key(job))):
-                self._end(job, "failed", "ArgoLink không còn tìm thấy video này.", "unknown")
+                self._end(job, "failed", f"{self.name} không còn tìm thấy video này.", "unknown")
                 return
             self._wait(job, exc)
             return
@@ -325,18 +332,18 @@ class CloudRunner:
             error = data.get("error")
             text = str((error.get("message") or error.get("code")) if isinstance(error, dict) else error or "").strip()[:300]
             self._save(job, remote_status=status, remote_error=text)
-            self._end(job, "failed", f"ArgoLink báo {'video hết hạn' if status == 'expired' else 'không tạo được video'}{': ' + text if text else ''}. "
+            self._end(job, "failed", f"{self.name} báo {'video hết hạn' if status == 'expired' else 'không tạo được video'}{': ' + text if text else ''}. "
                       "Theo tài liệu, video hỏng không bị tính tiền; Studio đang đối chiếu số dư.", "pending", metadata=self._facts(job))
         elif status == "pending":
             progress, left = number(data.get("progress")), number(data.get("estimated_seconds_remaining"))
             started = bool(progress)
-            text = "ArgoLink đang tạo video" if started else "ArgoLink đã nhận, đang chờ"
+            text = f"{self.name} đang tạo video" if started else f"{self.name} đã nhận, đang chờ"
             if left is not None:
                 text += f", còn khoảng {max(1, round(left))} giây"
             self._save(job, remote_status=status, stage=text, stage_key="generating" if started else "pending",
                        progress=None if progress is None else max(0, min(99, int(progress))))
         else:
-            self._save(job, stage="ArgoLink trả về trạng thái lạ, sẽ hỏi lại.")
+            self._save(job, stage=f"{self.name} trả về trạng thái lạ, sẽ hỏi lại.")
 
     def _same_key(self, job: dict) -> bool:
         try:
@@ -363,9 +370,9 @@ class CloudRunner:
             found = media_check.inspect(partial, thumb)
         except (*PROBLEMS, media_check.BadVideo, OSError) as exc:
             partial.unlink(missing_ok=True)
-            text = str(exc) if isinstance(exc, (media_check.BadVideo, OSError, ProviderError)) else explain(exc)[1]
+            text = str(exc) if isinstance(exc, (media_check.BadVideo, OSError, ProviderError)) else self.provider.explain(exc)[1]
             if downloads % MAX_DOWNLOADS == 0:
-                self._end(job, "failed", f"ArgoLink đã tạo xong nhưng chưa tải được video. {text} Video còn trên ArgoLink 7 ngày: "
+                self._end(job, "failed", f"{self.name} đã tạo xong nhưng chưa tải được video. {text} {self.kept}: "
                           "bấm Tải lại video, không mất thêm tiền.", "pending", metadata=self._facts(job))
                 return
             self._save(job, stage=f"Chưa tải được video, sẽ thử lại. {text}", stage_key="downloading")
@@ -374,13 +381,13 @@ class CloudRunner:
         self._save(job, stage="Đang lưu vào thư viện", stage_key="saving")
         os.replace(partial, final)
         video, sound = found["video"], found["audio"]
-        wanted = job["cloud"]["payload"]["generate_audio"]
+        wanted = job["cloud"]["payload"].get("generate_audio")  # None: nhà cung cấp không cho chọn
         audio = {"requested": wanted, "present": sound is not None, "checked": found["decoded"], **(sound or {})}
-        audio["state"] = ("off" if not wanted and sound is None else "unexpected" if not wanted else "missing" if sound is None
+        audio["state"] = ("absent" if wanted is None and sound is None else "off" if wanted is False and sound is None else "unexpected" if wanted is False else "missing" if sound is None
                           else "unchecked" if not found["decoded"] else "silent" if (sound["peak_db"] is None or sound["peak_db"] < media_check.SILENT_DB) else "ok")
         warnings = [found["note"]] if found["note"] else []
         if audio["state"] == "missing":
-            warnings.append("Bạn đã bật âm thanh nhưng file ArgoLink trả về không có đường tiếng. Video vẫn được giữ.")
+            warnings.append(f"Bạn đã bật âm thanh nhưng file {self.name} trả về không có đường tiếng. Video vẫn được giữ.")
         if audio["state"] == "silent":
             warnings.append("File có đường tiếng nhưng gần như im lặng.")
         if video and min(video["width"], video["height"]) != 720:
@@ -398,11 +405,11 @@ class CloudRunner:
         """Hỏi và tải lại một video đã có request_id. Chỉ đọc, không tạo video mới."""
         with self.studio._step_lock:
             job = self.db.get_job(job_id)
-            if job is None or job["provider"] != "argolink" or job["deleted_at"]:
+            if job is None or job["provider"] != self.id or job["deleted_at"]:
                 return None
             if job["status"] not in ("failed", "cancelled") or not job["provider_job_id"] or job["cloud"].get("remote_status") in ("failed", "expired"):
-                raise ProviderError("Video này không có gì để tải lại từ ArgoLink.")
-            self._save(job, charge={"state": "held"}, stage="Đang hỏi lại ArgoLink", stage_key="pending", status="processing", progress=None)
+                raise ProviderError(f"Video này không có gì để tải lại từ {self.name}.")
+            self._save(job, charge={"state": "held"}, stage=f"Đang hỏi lại {self.name}", stage_key="pending", status="processing", progress=None)
             self.db.update_job(job_id, error=None, finished_at=None)
             self._due.pop(job_id, None)
         self.wake()
@@ -423,16 +430,16 @@ class CloudRunner:
             after = self.provider.refresh_balance(0)
             charge |= {"wallet_usd": round(c["balance_before"]["total"] - after["total"], 8), "balance_after": after}
         except PROBLEMS as exc:
-            charge["note"] = explain(exc)[1] if not isinstance(exc, ProviderError) else str(exc)
+            charge["note"] = self.provider.explain(exc)[1] if not isinstance(exc, ProviderError) else str(exc)
         wallet = charge.get("wallet_usd")
         held = max(0.0, charge["balance_after"]["held"] - c["balance_before"]["held"]) if wallet is not None else 0.0
         if wallet is not None and billed is not None and abs(wallet - billed) < 1e-6 and held < 1e-6:
             charge["state"] = "released" if billed == 0 else "confirmed"
         elif final:
             charge["state"] = "unmatched"
-            charge["note"] = charge.get("note") or ("Nhiều video chạy cùng lúc nên không tách riêng được số dư ví. Tiền tính theo số giây ArgoLink báo." if overlapped and billed is not None else
-                                                    "Số dư ví thay đổi khác với số giây ArgoLink báo tính tiền. Có thể ví còn được dùng hoặc nạp ở nơi khác trong lúc này."
-                                                    if billed is not None else "ArgoLink không gửi số giây tính tiền, nên chỉ có thể suy ra từ số dư ví.")
+            charge["note"] = charge.get("note") or (f"Nhiều video chạy cùng lúc nên không tách riêng được số dư ví. Tiền tính theo số giây {self.name} báo." if overlapped and billed is not None else
+                                                    f"Số dư ví thay đổi khác với số giây {self.name} báo tính tiền. Có thể ví còn được dùng hoặc nạp ở nơi khác trong lúc này."
+                                                    if billed is not None else f"{self.name} không gửi số giây tính tiền, nên chỉ có thể suy ra từ số dư ví.")
         self._tries[job["id"]] = tries + 1
         if charge["state"] == "pending":
             self._later(job, SETTLE_WAIT[min(tries + 1, len(SETTLE_WAIT) - 1)])
@@ -442,6 +449,73 @@ class CloudRunner:
         self.db.update_job(job["id"], cloud={**c, "charge": charge}, charged_cost_usd=billed or 0)
         job["cloud"] = {**c, "charge": charge}
         self.studio.accounts.sweep()
+
+
+class ApiMaxRunner(CloudRunner):
+    """APIMax: chỉ chủ Studio, từng video một. Không có mã chống trùng nên mỗi tác vụ chỉ gửi yêu cầu tạo đúng một lần."""
+    kept = "APIMax không nói giữ video bao lâu, nên làm sớm"
+
+    def test_state(self) -> dict:
+        return {"on": False, "used": False, "passed": True, "limit_usd": None, "job_id": None}
+
+    def check_rules(self, job: dict, cost: float) -> None:
+        if job.get("user_id"):
+            raise ProviderError("Nguồn này đang thử, chưa mở cho khách.")
+        if any(j["id"] != job.get("id") for j in self.jobs()):
+            raise ProviderError("Đang có một video APIMax chưa xong. Mỗi lần chỉ tạo một video.")
+
+    def preflight(self, duration: int) -> dict:
+        try:
+            balance = self.provider.refresh_balance(5)
+        except (ApiError, NetworkProblem, CredentialError) as exc:
+            raise ProviderError(f"Chưa tạo được video, chưa mất tiền. {self.provider.explain(exc)[1]}") from None
+        if self.provider.empty():
+            raise ProviderError("Số dư APIMax đã hết. Chưa gửi gì và chưa mất tiền.")
+        price = self.provider.price
+        return {"cost_usd": self.provider.estimate_cost(duration), "usd_per_second": price.usd_per_second, "price_state": "listed",
+                "revision": price.revision, "price_checked_at": None, "balance": balance}
+
+    def _read_held(self, job: dict) -> None:
+        """APIMax không báo số tiền đang giữ."""
+
+    def _uncertain(self, job: dict, reason: str) -> None:
+        self._save(job, uncertain=reason)
+        self._end(job, "failed", f"Chưa rõ APIMax đã nhận yêu cầu hay chưa. {reason} Studio không gửi lại để tránh trả tiền hai lần. "
+                  "Hãy xem lịch sử trên trang APIMax trước khi tạo lại.", "unknown")
+
+    def _resend(self, job: dict) -> None:
+        self._uncertain(job, "Studio bị tắt đúng lúc đang gửi.")
+
+    def _settle(self, job: dict) -> None:
+        """APIMax không báo số tiền của từng video, nên chỉ ghi số ước tính và số credit đã giảm."""
+        c, tries = job["cloud"], self._tries.get(job["id"], 0)
+        failed = c.get("remote_status") == "failed"
+        charge = {"state": "pending"}
+        try:
+            after = self.provider.refresh_balance(0)
+            charge |= {"wallet_credits": round(c["balance_before"]["total"] - after["total"], 8), "balance_after": after}
+        except PROBLEMS as exc:
+            charge["note"] = self.provider.explain(exc)[1] if not isinstance(exc, ProviderError) else str(exc)
+        spent = charge.get("wallet_credits")
+        final = tries >= len(SETTLE_WAIT) - 1
+        if failed:
+            charge["billed_usd"] = 0.0
+            if spent is not None and spent < 1e-6:
+                charge["state"] = "released"
+            elif final:
+                charge |= {"state": "estimated", "note": charge.get("note") or "Video hỏng nhưng số credit chưa về như cũ. Hãy xem lịch sử trên trang APIMax."}
+        else:
+            charge["billed_usd"] = self.provider.estimate_cost(c["billed_seconds"] if c.get("billed_seconds") is not None else job["duration"])
+            # Đọc vài lần vì ví có thể được tính lại sau khi video xong.
+            if final or (spent is not None and tries >= 2):
+                charge["state"] = "estimated"
+        self._tries[job["id"]] = tries + 1
+        if charge["state"] == "pending":
+            self._later(job, SETTLE_WAIT[tries + 1])
+        else:
+            self._due.pop(job["id"], None)
+            self._tries.pop(job["id"], None)
+        self.db.update_job(job["id"], cloud={**c, "charge": charge}, charged_cost_usd=charge["billed_usd"])
 
 
 def public(cloud: dict) -> dict | None:

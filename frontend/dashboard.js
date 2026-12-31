@@ -106,6 +106,6 @@ async function machine() {
   const p = provider(state.settings.provider);
   await drawGpu();
   return el("section", { className: "panel" }, el("div", { className: "panel-head" }, el("h2", {}, "Máy và nhà cung cấp"), el("a", { className: "link", href: "#settings" }, "Cài đặt")),
-    ["wan", "argolink"].map((id) => provider(id)).map((x) => el("div", { className: "between" }, el("span", {}, x.name, x.id === p.id ? " (đang chọn)" : ""), providerTag(x))),
+    ["wan", "argolink", "apimax"].map((id) => provider(id)).filter((x) => x.id !== "apimax" || x.status !== "not_configured").map((x) => el("div", { className: "between" }, el("span", {}, x.name, x.id === p.id ? " (đang chọn)" : ""), providerTag(x))),
     argo?.balance ? el("p", { className: "hint" }, `Ví Muse Video 2: ${usd(argo.balance.available)} khả dụng, ${usd(argo.balance.held)} đang giữ, đọc lúc ${when(argo.balance.checked_at)}`) : null, gpuBox);
 }

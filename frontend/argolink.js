@@ -53,10 +53,10 @@ export async function confirmPaid(duration, summary, notes = []) {
 
 const CHARGE = {
   none: "Không mất tiền", unknown: "Chưa rõ, hãy xem mục Requests ở trang nhà cung cấp", held: "Đang giữ tiền, chưa trừ", pending: "Đang đối chiếu với số dư ví",
-  confirmed: "Đã xác nhận bằng số dư ví", released: "0 USD, tiền giữ đã được trả lại", unmatched: "Chưa khớp với số dư ví",
+  confirmed: "Đã xác nhận bằng số dư ví", estimated: "Ước tính theo bảng giá, APIMax không báo số tiền từng video", released: "0 USD, tiền giữ đã được trả lại", unmatched: "Chưa khớp với số dư ví",
 };
-const SOUND = { ok: "Có, đã kiểm tra", off: "Tắt theo lựa chọn", missing: "THIẾU: file không có tiếng", silent: "Có đường tiếng nhưng gần như im lặng", unchecked: "Có đường tiếng, chưa giải mã được", unexpected: "Có, dù bạn đã tắt" };
-/** Các dòng chi tiết chỉ có ở video ArgoLink. */
+const SOUND = { ok: "Có, đã kiểm tra", off: "Tắt theo lựa chọn", absent: "Không có tiếng", missing: "THIẾU: file không có tiếng", silent: "Có đường tiếng nhưng gần như im lặng", unchecked: "Có đường tiếng, chưa giải mã được", unexpected: "Có, dù bạn đã tắt" };
+/** Các dòng chi tiết chỉ có ở video trả tiền. */
 export function facts(job) {
   const c = job.cloud;
   if (!c) return [];
@@ -65,15 +65,16 @@ export function facts(job) {
   const actual = charge.state === "confirmed" ? usd(charge.billed_usd) : charge.state === "unmatched"
     ? [charge.billed_usd === null ? "Không rõ" : usd(charge.billed_usd), el("p", { className: "error" }, `Ví giảm ${charge.wallet_usd === undefined ? "không đọc được" : usd(charge.wallet_usd)}. ${charge.note}`)] : null;
   return [
-    ["Âm thanh", a ? [SOUND[a.state], a.codec ? el("p", { className: "hint" }, `${a.codec.toUpperCase()}, ${a.sample_rate / 1000} kHz, ${a.channels} kênh${a.peak_db === null ? "" : `, đỉnh ${a.peak_db.toLocaleString("vi-VN")} dB`}`) : null] : job.options.audio === false ? "Tắt" : "Đã yêu cầu"],
+    ["Âm thanh", a ? [SOUND[a.state], a.codec ? el("p", { className: "hint" }, `${a.codec.toUpperCase()}, ${a.sample_rate / 1000} kHz, ${a.channels} kênh${a.peak_db === null ? "" : `, đỉnh ${a.peak_db.toLocaleString("vi-VN")} dB`}`) : null] : job.provider === "apimax" ? "Chưa rõ, xem khi video xong" : job.options.audio === false ? "Tắt" : "Đã yêu cầu"],
     ["Chi phí dự kiến", [usd(c.estimate_usd ?? job.est_cost_usd), el("p", { className: "hint" }, vnd(c.estimate_usd ?? job.est_cost_usd))]],
-    ["Tiền thật", [actual, el("p", { className: actual ? "hint" : "" }, CHARGE[charge.state] || "Chưa gửi")]],
+    ["Tiền thật", charge.state === "estimated" ? [`khoảng ${usd(charge.billed_usd)}`, el("p", { className: "hint" }, charge.note || CHARGE.estimated)] : [actual, el("p", { className: actual ? "hint" : "" }, CHARGE[charge.state] || "Chưa gửi")]],
     ["Đã giữ", c.held_usd !== undefined ? usd(c.held_usd) : null],
-    ["Ví sau đó", charge.balance_after ? `${usd(charge.balance_after.available)}, giữ ${usd(charge.balance_after.held)}` : null],
+    ["Credit đã giảm", charge.wallet_credits !== undefined ? charge.wallet_credits.toLocaleString("vi-VN", { maximumFractionDigits: 6 }) : null],
+    ["Ví sau đó", charge.balance_after && charge.balance_after.held !== undefined ? `${usd(charge.balance_after.available)}, giữ ${usd(charge.balance_after.held)}` : null],
     ["Request ID", job.provider_job_id],
   ];
 }
-export const soundTag = (job) => job.cloud?.audio ? { ok: "có tiếng", off: "không tiếng", missing: "thiếu tiếng", silent: "tiếng im lặng", unchecked: "có tiếng", unexpected: "có tiếng" }[job.cloud.audio.state] : null;
+export const soundTag = (job) => job.cloud?.audio ? { ok: "có tiếng", off: "không tiếng", absent: "không tiếng", missing: "thiếu tiếng", silent: "tiếng im lặng", unchecked: "có tiếng", unexpected: "có tiếng" }[job.cloud.audio.state] : null;
 /** Chi phí ngắn gọn cho hàng đợi và thư viện: không bao giờ gọi số ước tính là tiền đã trả. */
 export function costLine(job) {
   if (!job.cloud && provider(job.provider)?.kind !== "cloud") return null;

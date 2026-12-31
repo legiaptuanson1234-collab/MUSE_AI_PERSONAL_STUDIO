@@ -111,6 +111,8 @@ def read_price(model: dict) -> float:
 
 class ArgoLinkProvider(VideoProvider):
     runs_itself = True
+    maker = "ArgoLink"
+    explain = staticmethod(explain)
     _info = ProviderInfo(
         id="argolink", name="Muse Video 2", is_real_api=True, usd_per_second=None,
         description="Video 720p có tiếng, trả tiền theo giây.",
@@ -146,7 +148,7 @@ class ArgoLinkProvider(VideoProvider):
 
     def has_key(self) -> bool:
         try:
-            return self.credentials.has("argolink")
+            return self.credentials.has(self._info.id)
         except CredentialError:
             return False
 
@@ -178,19 +180,19 @@ class ArgoLinkProvider(VideoProvider):
     # --- API Key ---------------------------------------------------------------------------
 
     def key(self) -> str:
-        key = self.credentials.get("argolink")
+        key = self.credentials.get(self._info.id)
         if key is None:
-            raise ProviderLocked("Chưa có API Key của ArgoLink. Nhập trong Cài đặt.")
+            raise ProviderLocked(f"Chưa có API Key của {self.maker}. Nhập trong Cài đặt.")
         return key
 
     def save_key(self, key: str) -> None:
         if not valid(key):
             raise ProviderError("API Key không đúng dạng. Hãy dán đủ key, không có khoảng trắng.")
-        self.credentials.save("argolink", key)
+        self.credentials.save(self._info.id, key)
         self._reset()
 
     def delete_key(self) -> None:
-        self.credentials.delete("argolink")
+        self.credentials.delete(self._info.id)
         self._reset()
 
     def key_id(self) -> str:
@@ -216,7 +218,7 @@ class ArgoLinkProvider(VideoProvider):
             return self.balance
 
     def note_problem(self, exc) -> None:
-        state, message = explain(exc)
+        state, message = self.explain(exc)
         if state == "insufficient_balance":
             return  # key vẫn tốt; số dư được đọc riêng
         self.connection = {"state": state, "message": message, "checked_at": time.time()}
@@ -300,7 +302,7 @@ class ArgoLinkProvider(VideoProvider):
     # --- Đường chung bị chặn có chủ ý ----------------------------------------------------------------
 
     def _refuse(self):
-        raise ProviderLocked("ArgoLink chỉ chạy qua luồng riêng có xác nhận chi phí.")
+        raise ProviderLocked(f"{self.maker} chỉ chạy qua luồng riêng có xác nhận chi phí.")
 
     def create(self, request: VideoRequest) -> str:
         self._refuse()

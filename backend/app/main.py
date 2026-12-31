@@ -23,6 +23,7 @@ from .accounts import job_code
 from .cloud import public as public_cloud
 from .credentials import CredentialError
 from .db import day_start, month_start
+from .providers import apimax as apimax_info
 from .providers.argolink import EXPECTED_PRICE, MEDIA, MODEL_URL
 from .providers.argolink_client import ApiError, NetworkProblem
 from .providers.base import CostNotConfirmed, ProviderError, ProviderLocked, Unsupported
@@ -197,7 +198,7 @@ def create_app(paths: config.Paths | None = None, providers: dict | None = None)
     netguard.install()
     paths = paths or config.default_paths()
     providers = providers or build_providers(paths)
-    argolink = providers["argolink"]
+    argolink, apimax = providers["argolink"], providers["apimax"]
     studio = Studio(paths, providers, argolink.credentials)
 
     def show(job: dict) -> dict:
@@ -528,13 +529,13 @@ def create_app(paths: config.Paths | None = None, providers: dict | None = None)
     def enable_provider(provider_id: str, body: RealApiIn):
         studio.manager.set_cloud_enabled(provider_id, body.enabled)
         if not body.enabled:
-            leave_cloud()
+            leave_cloud(provider_id)
         return get_settings()
 
     # --- ArgoLink. Không đường nào dưới đây trả API Key về, hay tạo video. ---------------------------
 
-    def leave_cloud() -> None:
-        if studio.db.settings()["provider"] == "argolink":
+    def leave_cloud(provider_id: str = "argolink") -> None:
+        if studio.db.settings()["provider"] == provider_id:
             studio.db.save_settings({"provider": "mock" if studio.providers["wan"].unavailable_reason() else "wan"})
 
     def argolink_state() -> dict:
@@ -598,9 +599,53 @@ def create_app(paths: config.Paths | None = None, providers: dict | None = None)
         quote = studio.cloud.preflight(duration)
         return {**quote, "test": studio.cloud.test_state()}
 
+    # --- APIMax: nguồn thứ hai, chỉ chủ dùng. Cũng không trả API Key về và không tạo video. -----------------
+
+    def apimax_state() -> dict:
+        enabled = "apimax" in studio.db.settings()["enabled_cloud"]
+        return {
+            "has_key": apimax.has_key(), "key_store": getattr(apimax.credentials, "label", "Windows Credential Manager"), "enabled": enabled,
+            "connection": apimax.connection, "balance": apimax.balance, "model_url": apimax_info.MODEL_URL, "keys_url": apimax_info.KEYS_URL,
+            "price": {"usd_per_second": apimax_info.USD_PER_SECOND, "listed": apimax_info.LISTED_PRICE, "checked_on": apimax_info.PRICE_CHECKED_ON},
+            "blockers": studio.manager.blockers(apimax), "active": [j["id"] for j in studio.clouds["apimax"].jobs()],
+        }
+
+    @app.get("/api/apimax")
+    def get_apimax():
+        return apimax_state()
+
+    @app.post("/api/apimax/refresh")
+    def refresh_apimax(force: bool = False):
+        if apimax.has_key():
+            try:
+                apimax.refresh_balance(2 if force else 30)
+            except (ApiError, NetworkProblem, CredentialError, ProviderError):
+                pass  # lý do nằm trong connection
+        return apimax_state()
+
+    @app.put("/api/apimax/key")
+    def save_apimax_key(body: KeyIn):
+        apimax.save_key(body.api_key.get_secret_value().strip())
+        studio.manager.set_cloud_enabled("apimax", False)
+        leave_cloud("apimax")
+        return apimax_state()
+
+    @app.delete("/api/apimax/key")
+    def delete_apimax_key():
+        apimax.delete_key()
+        studio.manager.set_cloud_enabled("apimax", False)
+        leave_cloud("apimax")
+        return apimax_state()
+
+    @app.post("/api/apimax/quote")
+    def apimax_quote(duration: Annotated[int, Query(ge=1, le=60)]):
+        return studio.clouds["apimax"].preflight(duration)
+
     @app.post("/api/jobs/{job_id}/follow")
     def follow_job(job_id: str):
-        return found(studio.cloud.follow_again(job_id))
+        job = studio.db.get_job(job_id)
+        runner = studio.clouds.get(job["provider"]) if job else None
+        return found(runner.follow_again(job_id) if runner else None)
 
     @app.get("/media/videos/{job_id}")
     def video(job_id: str, download: bool = False):

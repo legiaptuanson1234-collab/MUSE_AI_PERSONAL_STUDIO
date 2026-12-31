@@ -40,7 +40,7 @@ async function draw() {
     days.size ? el("section", {}, el("h2", {}, "Lịch sử theo ngày"), table(["Ngày", "Tác vụ", "Đã chi thật", "Nếu dùng API"], [...days].reverse().slice(0, 31).map(([day, d]) => [day.split("-").reverse().join("/"), count(d.jobs), usd(d.charged), usd(d.estimated)]))) : "",
     el("section", {}, el("h2", {}, "Giá niêm yết của Cloud API"), table(["Nhà cung cấp", ...state.config.durations.map((d) => `${d} giây`)], state.config.providers.filter((p) => p.kind === "cloud").map((p) => [p.name,
       ...state.config.durations.map((d) => p.costs[d] === null ? "Chưa biết" : [usd(p.costs[d]), el("p", { className: "hint" }, vnd(p.costs[d]))])])),
-    el("p", { className: "hint" }, `Muse Video 2: giá trực tiếp, đọc khi mở Cài đặt hoặc Tạo video. Các nơi khác: đọc ngày ${state.config.prices_checked_on}, có thể đã đổi. Chưa gồm thuế và phí thẻ. Cột "Nếu dùng API" tính theo giá ${ref}.`)),
+    el("p", { className: "hint" }, `Muse Video 2: giá trực tiếp, đọc khi mở Cài đặt hoặc Tạo video. APIMax: giá ghi tay ngày 31/12/2026, tính dư một chút. Các nơi khác: đọc ngày ${state.config.prices_checked_on}, có thể đã đổi. Chưa gồm thuế và phí thẻ. Cột "Nếu dùng API" tính theo giá ${ref}.`)),
     el("p", { className: "hint" }, `Hôm nay ${count(stats.today.total)} tác vụ, tháng này ${count(stats.month.total)}.`));
 }
 
@@ -49,7 +49,7 @@ function budget() {
   const number = (value, max, step = "0.01") => el("input", { type: "number", min: 0, max, step, required: true, value });
   const job = number(s.per_job_limit_usd, 1000), day = number(s.daily_limit_usd, 10000), month = number(s.monthly_limit_usd, 100000), fx = number(s.usd_vnd, 1000000, "1");
   fx.min = 1000;
-  const ref = select(state.config.providers.filter((p) => p.kind === "cloud" && p.id !== "argolink").map((p) => [p.id, p.name]), s.reference_provider);
+  const ref = select(state.config.providers.filter((p) => p.kind === "cloud" && !["argolink", "apimax"].includes(p.id)).map((p) => [p.id, p.name]), s.reference_provider);
   return el("form", { className: "panel form section", onsubmit: async (e) => {
     e.preventDefault();
     const saved = await attempt(() => api("/api/settings", { method: "PUT", json: { per_job_limit_usd: job.valueAsNumber, daily_limit_usd: day.valueAsNumber, monthly_limit_usd: month.valueAsNumber, usd_vnd: fx.valueAsNumber, reference_provider: ref.value } }), "Đã lưu ngân sách.");

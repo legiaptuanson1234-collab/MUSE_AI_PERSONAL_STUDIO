@@ -1,4 +1,4 @@
-"""Lớp HTTP của ArgoLink. Đây là file duy nhất trong Studio được phép gọi ra Internet.
+"""Lớp HTTP của ArgoLink. Đây là file duy nhất trong Studio được phép gọi ra Internet (apimax_client.py cũng đi qua đây).
 
 Không tự thử lại, không tự theo chuyển hướng (trừ lúc tải video), không ghi log. Mọi lỗi được
 đổi thành ApiError (máy chủ đã trả lời) hoặc NetworkProblem (không có câu trả lời).
@@ -47,13 +47,16 @@ class _Https(http.client.HTTPSConnection):
 
 
 class ArgoLinkClient:
+    home = BASE_URL
+    name = "ArgoLink"
+
     def __init__(self, base_url: str = BASE_URL, timeout: float = 30, create_timeout: float = 120):
         # Chỉ bộ kiểm thử đổi địa chỉ này, và chỉ đổi được sang máy đang chạy.
         parts = urlsplit(base_url)
-        if base_url != BASE_URL and (parts.scheme, parts.hostname) != ("http", "127.0.0.1"):
-            raise ValueError("Địa chỉ ArgoLink không hợp lệ.")
+        if base_url != self.home and (parts.scheme, parts.hostname) != ("http", "127.0.0.1"):
+            raise ValueError(f"Địa chỉ {self.name} không hợp lệ.")
         self.base, self.timeout, self.create_timeout = base_url, timeout, create_timeout
-        self._test = base_url != BASE_URL
+        self._test = base_url != self.home
 
     # --- Các lời gọi trong tài liệu --------------------------------------------------
 
@@ -99,14 +102,14 @@ class ArgoLinkClient:
                 if response.status in (301, 302, 303, 307, 308):
                     url = urljoin(url, response.headers.get("Location", ""))
                     if not self._is_safe(url):
-                        raise ApiError(response.status, "bad_redirect", "ArgoLink chuyển hướng tới địa chỉ không an toàn.")
+                        raise ApiError(response.status, "bad_redirect", f"{self.name} chuyển hướng tới địa chỉ không an toàn.")
                     continue
                 if response.status != 200:
                     raise self._error(response, self._body(response), key)
                 return self._save(response, target)
             finally:
                 conn.close()
-        raise ApiError(310, "too_many_redirects", "ArgoLink chuyển hướng quá nhiều lần.")
+        raise ApiError(310, "too_many_redirects", f"{self.name} chuyển hướng quá nhiều lần.")
 
     @staticmethod
     def _save(response, target: Path) -> int:
@@ -165,7 +168,8 @@ class ArgoLinkClient:
             raise NetworkProblem(f"Mất kết nối khi đang đọc câu trả lời ({type(exc).__name__}).", True) from None
 
     def _json(self, method: str, path: str, key: str | None = None, payload: dict | None = None, extra: dict | None = None,
-              timeout: float | None = None) -> tuple[dict, str]:
+              timeout: float | None = None, raw: tuple[bytes, str] | None = None) -> tuple[dict, str]:
+        """raw: nội dung đã đóng gói sẵn và Content-Type của nó, thay cho payload."""
         headers = {"Accept": "application/json", **(extra or {})}
         if key:
             headers["Authorization"] = f"Bearer {key}"
@@ -173,17 +177,19 @@ class ArgoLinkClient:
         if payload is not None:
             body = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode()
             headers["Content-Type"] = "application/json"
+        if raw is not None:
+            body, headers["Content-Type"] = raw
         conn, response = self._send(method, self.base + path, headers, body, timeout or self.timeout)
         try:
-            raw = self._body(response)
+            answer = self._body(response)
             if response.status // 100 != 2:
-                raise self._error(response, raw, key)
+                raise self._error(response, answer, key)
             try:
-                data = json.loads(raw)
+                data = json.loads(answer)
             except ValueError:
                 data = None
             if not isinstance(data, dict):
-                raise ApiError(response.status, "bad_response", "ArgoLink trả lời không đúng định dạng trong tài liệu.")
+                raise ApiError(response.status, "bad_response", f"{self.name} trả lời không đúng định dạng trong tài liệu.")
             return data, response.headers.get("X-Client-Request-ID", "")[:100]
         finally:
             conn.close()

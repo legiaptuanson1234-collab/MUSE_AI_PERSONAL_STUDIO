@@ -2,6 +2,7 @@
 import { api, attempt, bytes, button, choices, clock, confirmBox, copy, el, empty, field, icon, isActive, jobLine, MODE, openDialog, progress, provider, providerTag,
   select, selectable, state, shapeOf, ratioName, statusTag, toast, usable, usd, vnd, when, reason, splitSubtitles, subtitleField, withSubtitles } from "./ui.js";
 import { argo, cancelJob, canFollow, confirmPaid, costLine, follow, priceText, refresh as refreshArgo, soundTag, stale } from "./argolink.js";
+import * as apimax from "./apimax.js";
 
 const DRAFT = "studio-draft";
 const SELECTED = "studio-selected";
@@ -16,13 +17,16 @@ const write = (key, value) => { try { if (value) localStorage.setItem(key, value
 const engine = () => provider(state.settings.provider);
 const image = () => form.mode === "image_to_video";
 const cloud = () => engine().kind === "cloud";
+/** Nguồn APIMax có số dư, giá và hộp xác nhận riêng. */
+const second = () => engine().id === "apimax";
+const refreshPaid = () => second() ? apimax.refresh() : refreshArgo();
 const reference = () => form.mode === "reference_to_video";
 const REF_LIMIT = { image: 20, video: 5, audio: 5 };
 const maxImages = () => form.batch ? state.config.max_batch : engine().max_images;
 /** Model chỉ nhận một ảnh làm khung hình đầu. Từ hai ảnh trở lên thì gửi làm ảnh mẫu. */
 const manyImages = () => image() && cloud() && form.images.length > 1;
 /** Lần thử ArgoLink đầu tiên chỉ có một cấu hình; backend cũng từ chối mọi cấu hình khác. */
-const trial = () => cloud() && argo?.test.on;
+const trial = () => cloud() && !second() && argo?.test.on;
 
 function load() {
   if (ready) return;
@@ -107,7 +111,9 @@ export async function open(main) {
   main.append(el("h1", { className: "sr" }, "Tạo video"), composer,
     el("div", { className: "stage-col" }, ui.stage, el("section", { className: "panel" }, el("div", { className: "panel-head" }, el("h2", {}, "Đang chờ và gần đây"), el("a", { className: "link", href: "#library" }, "Mở thư viện")), ui.recent)));
   render();
-  if (state.config.providers.some((p) => p.id === "argolink" && p.status !== "not_configured")) refreshArgo().then(() => { if (ui) render(); }).catch(() => {});
+  const again = () => { if (ui) render(); };
+  if (provider("argolink").status !== "not_configured") refreshArgo().then(again).catch(() => {});
+  if (provider("apimax").status !== "not_configured") apimax.refresh().then(again).catch(() => {});
   const id = read(SELECTED);
   if (id) selected = await api(`/api/jobs/${id}`).catch(() => null);
   if (selected?.deleted_at) selected = null;
@@ -117,7 +123,7 @@ export async function open(main) {
 export function leave() { ui = null; }
 export async function update(changed) {
   if (!ui) return;
-  if (cloud() && (changed || stale())) refreshArgo().then(() => { if (ui) { if (changed) render(); else { renderEngines(); renderLive(); } } }).catch(() => {});  // xong một video thì lượt thử và số dư đã đổi
+  if (cloud() && (changed || (second() ? apimax.stale() : stale()))) refreshPaid().then(() => { if (ui) { if (changed) render(); else { renderEngines(); renderLive(); } } }).catch(() => {});  // xong một video thì lượt thử và số dư đã đổi
   if (changed) {
     if (selected) selected = await api(`/api/jobs/${selected.id}`).catch(() => null);
     await loadRecent();
@@ -188,7 +194,7 @@ function render() {
   const size = can.resolutions[form.ratio];
   const parts = trial() ? [el("p", { className: "notice" }, argo.test.used ? "Lượt thử đã dùng. Muốn tạo thêm, tắt chế độ thử trong Cài đặt." : `Video thử đầu tiên: 4 giây, 16:9, 720p gốc, có tiếng. Tối đa ${usd(argo.test.limit_usd)}.`)] : [
     group("Tỷ lệ", choices("Tỷ lệ", e.ratios.filter((r) => r !== "adaptive" || form.mode !== "text_to_video").map((r) => [r, shape(r)]), form.ratio, (r) => { selected = isActive(selected || {}) ? selected : null; set({ ratio: r }); renderStage(true); })),
-    cloud() ? group("Độ phân giải", el("p", { className: "fixed" }, "720p, 24 fps"), "Gốc từ model. Muse Video 2 không có 1080p, và Studio không tự phóng to.") : group("Độ phân giải", el("p", { className: "fixed" }, size ? `${size[0]}×${size[1]}` : "Theo video mẫu"), size
+    cloud() ? group("Độ phân giải", el("p", { className: "fixed" }, second() ? "720p" : "720p, 24 fps"), second() ? "Studio luôn gửi mức 720p." : "Gốc từ model. Muse Video 2 không có 1080p, và Studio không tự phóng to.") : group("Độ phân giải", el("p", { className: "fixed" }, size ? `${size[0]}×${size[1]}` : "Theo video mẫu"), size
       ? `Gốc: model tạo đúng cỡ này. ${can.upscale ? "" : "Bản phóng to (upscaled) chưa được hỗ trợ."}` : "Demo không tạo hình, chỉ trả về file mẫu đã có."),
     cloud() ? durationSlider() : group("Thời lượng", choices("Thời lượng", e.durations.map((d) => [d, `${d} giây`]), form.duration, (d) => { set({ duration: d }); renderStage(false); })),
   ];
@@ -217,7 +223,7 @@ function renderEngines() {
   const e = engine();
   ui.providers.replaceChildren(...selectable().map((p) => el("button", { type: "button", className: "engine", disabled: p.kind !== "cloud" && !!p.unavailable, "aria-pressed": String(p.id === e.id),
     title: usable(p) ? null : p.kind === "cloud" ? "Mở Cài đặt để nhập key, kiểm tra và bật" : p.unavailable,
-    onclick: async () => { if (!usable(p)) { location.hash = "settings"; return; } await useProvider(p.id); if (p.kind === "cloud") await attempt(() => refreshArgo()); if (!ui) return; showError(); render(); renderStage(false); } }, el("b", {}, p.name), providerTag(p))));
+    onclick: async () => { if (!usable(p)) { location.hash = "settings"; return; } await useProvider(p.id); if (p.kind === "cloud") await attempt(refreshPaid); if (!ui) return; showError(); render(); renderStage(false); } }, el("b", {}, p.name), providerTag(p))));
 }
 function durationSlider() {
   const e = engine();
@@ -236,7 +242,7 @@ function renderLive() {
   ui.count.classList.toggle("over", form.prompt.length > limit && !form.batch);
   let videos = 1;
   if (form.batch) try { videos = planned().length; } catch { videos = 0; }
-  const live = argo?.price.state === "unverified" ? null : argo?.price.usd_per_second;
+  const live = second() ? e.usd_per_second : argo?.price.state === "unverified" ? null : argo?.price.usd_per_second;
   const cost = cloud() ? (live ? live * form.duration : null) : 0;
   const ref = provider(state.settings.reference_provider);
   const refCost = ref.usd_per_second * form.duration * videos;
@@ -250,7 +256,7 @@ function renderLive() {
     over ? el("p", { className: "notice" }, `Có thể vượt giới hạn ngày ${usd(s.daily_limit_usd)}. Studio sẽ từ chối nếu vượt.`) : null || "",
     el("button", { type: "submit", className: "primary big", disabled: blocked }, form.editing ? "Lưu thay đổi" : form.batch && videos !== 1 ? `Thêm ${videos || ""} video vào hàng đợi`.replace("  ", " ") : "Tạo video"),
     form.editing ? button("Thôi sửa", () => { form.editing = null; render(); }, "ghost") : "",
-    el("p", { className: "hint" }, cloud() ? [cost === null ? null : el("b", {}, `Dự kiến ${usd(cost)} (${vnd(cost)}). `), priceText(), argo?.balance ? ` Khả dụng ${usd(argo.balance.available)}, đang giữ ${usd(argo.balance.held)}.` : "",
+    el("p", { className: "hint" }, cloud() ? [cost === null ? null : el("b", {}, `Dự kiến ${usd(cost)} (${vnd(cost)}). `), second() ? apimax.priceText() : priceText(), second() ? (apimax.max?.balance ? ` Số dư ${apimax.credits(apimax.max.balance.available)}.` : "") : argo?.balance ? ` Khả dụng ${usd(argo.balance.available)}, đang giữ ${usd(argo.balance.held)}.` : "",
       state.queue.jobs.some((j) => j.provider === e.id) ? " Đang có một video chưa xong." : ""]
       : [minutes && videos ? `Khoảng ${minutes * videos} phút trên máy này, 0₫.` : "Chi phí 0₫.", `Nếu dùng ${ref.name}: khoảng ${usd(refCost)}.`].join(" ")));
   save();
@@ -293,7 +299,7 @@ function insertTag(tag) {
 function renderRefs() {
   ui.images.hidden = false;
   const drop = el("button", { type: "button", className: "drop", onclick: () => choose() }, el("b", {}, "Chọn hoặc kéo thả file tham chiếu"),
-    el("span", {}, "Ảnh JPG, PNG 20 MB. Video MP4, MOV 100 MB. Âm thanh WAV, MP3 15 MB."), el("span", {}, "File sẽ được gửi tới máy chủ tạo video."));
+    el("span", {}, second() ? "Ảnh JPG, PNG 10 MB. Video MP4, MOV 40 MB. Âm thanh WAV, MP3 15 MB. Tổng 50 MB." : "Ảnh JPG, PNG 20 MB. Video MP4, MOV 100 MB. Âm thanh WAV, MP3 15 MB."), el("span", {}, "File sẽ được gửi tới máy chủ tạo video."));
   drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
   drop.ondragleave = () => drop.classList.remove("over");
   drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); addFiles([...e.dataTransfer.files]); };
@@ -305,7 +311,7 @@ function renderRefs() {
       return el("li", {}, r.type === "image" ? el("img", { src: `/media/uploads/${r.name}`, alt: tag }) : el("span", { className: "file-kind" }, r.name.split(".")[1].toUpperCase()),
         el("div", {}, el("b", {}, r.type === "image" ? `Ảnh ${at}` : tag), el("p", { className: "hint clip" }, r.label || "")), button("Chèn vào prompt", () => insertTag(tag), "text"),
         button(icon("close"), () => { form.refs = form.refs.filter((x) => x !== r); showError(); render(); }, "icon-button", { "aria-label": `Bỏ ${tag}` }));
-    })) : "", drop, el("p", { className: "hint" }, "Nói rõ từng file trong prompt, ví dụ: ảnh 1 là người mẫu, ảnh 2 là sản phẩm. Tối đa 20 ảnh, 5 video, 5 âm thanh. Cần ít nhất một ảnh hoặc video. Không tính thêm tiền."));
+    })) : "", drop, el("p", { className: "hint" }, "Nói rõ từng file trong prompt, ví dụ: ảnh 1 là người mẫu, ảnh 2 là sản phẩm. Tối đa 20 ảnh, 5 video, 5 âm thanh. Cần ít nhất một ảnh hoặc video." + (second() ? "" : " Không tính thêm tiền.")));
 }
 function choose(at) {
   if (at === undefined) delete ui.file.dataset.at; else ui.file.dataset.at = at;
@@ -388,7 +394,7 @@ async function submit(event) {
     try {
       const { warnings } = await api("/api/content-check", { json: { prompt: items[0].prompt } });
       if (image() || reference()) warnings.push("Máy không kiểm tra được ảnh và file bạn tải lên. Chỉ tiếp tục nếu không có nội dung bị cấm và bạn có quyền dùng chúng.");
-      each = await confirmPaid(form.duration, `${MODE[form.mode]}${manyImages() ? ` (${form.images.length} ảnh làm mẫu)` : ""}, ${form.duration} giây, ${ratioName(form.ratio)}, 720p, ${form.audio ? "có tiếng" : "không tiếng"}, ${form.subs ? "có phụ đề" : "không phụ đề"}`, warnings);
+      each = await (second() ? apimax.confirmPaid : confirmPaid)(form.duration, second() ? `${MODE[form.mode]}, ${form.duration} giây, ${ratioName(form.ratio)}, 720p` : `${MODE[form.mode]}${manyImages() ? ` (${form.images.length} ảnh làm mẫu)` : ""}, ${form.duration} giây, ${ratioName(form.ratio)}, 720p, ${form.audio ? "có tiếng" : "không tiếng"}, ${form.subs ? "có phụ đề" : "không phụ đề"}`, warnings);
     }
     catch (err) { if (ui) showError(err.message); }
     main.disabled = false;

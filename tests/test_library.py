@@ -155,7 +155,7 @@ def test_stage_is_reported_only_when_known(wan_client):  # noqa: F811
 
 def test_cloud_is_never_shown_as_connected(client):
     cloud = [p for p in client.get("/api/config").json()["providers"] if p["kind"] == "cloud"]
-    assert {p["id"] for p in cloud} == {"meta", "fal", "openrouter", "argolink"}
+    assert {p["id"] for p in cloud} == {"meta", "fal", "openrouter", "argolink", "apimax"}
     assert all(p["status"] == "not_configured" and p["balance_usd"] is None for p in cloud)
     argo = next(p for p in cloud if p["id"] == "argolink")
     assert argo["usd_per_second"] is None and argo["costs"]["5"] is None and argo["docs_url"] == ""

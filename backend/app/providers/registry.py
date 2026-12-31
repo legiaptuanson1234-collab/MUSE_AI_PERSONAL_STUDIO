@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from .. import config
+from .apimax import ApiMaxProvider
 from .argolink import ArgoLinkProvider
 from .base import ProviderError, ProviderInfo, ProviderLocked, ProviderStatus, VideoProvider, VideoRequest
 from .mock import MockProvider
@@ -49,6 +50,7 @@ def build_providers(paths: config.Paths) -> dict[str, VideoProvider]:
             description="Muse Video 2 qua OpenRouter. Nạp trước.",
             fee_note="Chưa gồm phí nạp thẻ khoảng 5,5%.",
             docs_url="https://openrouter.ai/meta/muse-video-2")),
+        ApiMaxProvider(paths),
         ArgoLinkProvider(paths),
     ]
     return {p.info.id: p for p in providers}

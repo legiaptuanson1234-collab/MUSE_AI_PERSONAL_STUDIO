@@ -15,7 +15,8 @@ PHASE = "06"
 # môi trường đều không mở được. Chỉ đổi khi có phê duyệt riêng cho API trả tiền.
 REAL_API_LOCKED = True
 # API đã được duyệt riêng (Phase 06). Vẫn phải qua mọi cổng khác: key, kết nối, tự bật, xác nhận giá.
-UNLOCKED_APIS = frozenset({"argolink"})
+# apimax: chủ yêu cầu ngày 31/12/2026, chỉ chủ dùng để thử; ApiMaxRunner từ chối tác vụ của khách.
+UNLOCKED_APIS = frozenset({"argolink", "apimax"})
 FIRST_TEST_LIMIT_USD = 0.04  # trần chi phí của video ArgoLink đầu tiên
 
 

@@ -2,7 +2,8 @@
 import { adopt, api, attempt, button, bytes, el, field, gb, head, KIND, provider, providerTag, select, selectable, state, usable } from "./ui.js";
 import { meter } from "./dashboard.js";
 import { leave as leaveArgo, panel as argolink } from "./argolink.js";
-export { leaveArgo as leave };
+import { leave as leaveMax, panel as apimax } from "./apimax.js";
+export const leave = () => { leaveArgo(); leaveMax(); };
 
 const WORKER = { busy: "Đang tạo video", idle: "Đã nạp, đang chờ việc kế tiếp", stopped: "Chưa nạp, không giữ VRAM" };
 let gpuBox, storageBox;
@@ -16,7 +17,7 @@ export async function open(main) {
   gpuBox = el("div", { className: "stack tight" });
   storageBox = el("div", { className: "stack tight" });
   const refresh = button("Làm mới", async () => { refresh.disabled = true; await attempt(system); refresh.disabled = false; });
-  main.append(head("Cài đặt"), argolink(), general(),
+  main.append(head("Cài đặt"), argolink(), apimax(), general(),
     el("section", { className: "panel form" }, el("div", { className: "panel-head" }, el("h2", {}, "GPU và model"), refresh), gpuBox),
     el("section", { className: "panel form" }, el("div", { className: "panel-head" }, el("h2", {}, "Lưu trữ"), button("Mở thư mục video", () => attempt(() => api("/api/storage/open", { method: "POST" })))), storageBox), providers());
   await system();
@@ -61,7 +62,7 @@ async function system() {
 }
 
 function providers() {
-  return el("section", { className: "panel form" }, el("h2", {}, "Nhà cung cấp khác"), el("ul", { className: "providers" }, state.config.providers.filter((p) => !p.is_demo && p.id !== "argolink").map((p) => el("li", {},
+  return el("section", { className: "panel form" }, el("h2", {}, "Nhà cung cấp khác"), el("ul", { className: "providers" }, state.config.providers.filter((p) => !p.is_demo && !["argolink", "apimax"].includes(p.id)).map((p) => el("li", {},
     el("div", {}, el("b", {}, p.name), el("p", { className: "hint" }, KIND[p.kind])),
     el("div", {}, el("p", {}, p.description), p.fee_note ? el("p", { className: "hint" }, p.fee_note) : null, p.limits_note ? el("p", { className: "hint" }, p.limits_note) : null,
       p.kind === "cloud" ? el("p", { className: "hint" }, `Còn thiếu: ${p.blockers.join("; ")}. Số dư: không có dữ liệu.`) : null, p.unavailable ? el("p", { className: "error" }, p.unavailable) : null,

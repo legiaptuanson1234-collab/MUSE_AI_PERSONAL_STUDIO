@@ -141,7 +141,7 @@ export const providerName = (id) => provider(id)?.name || id;
 export const selectable = () => state.config.providers.filter((p) => !p.is_demo && (p.kind !== "cloud" || !p.locked));
 /** Nhận cài đặt từ máy chủ. Nơi không chạy được Wan (Docker) thì trang hiện máy trả tiền thay cho Demo:
  * chỉ để hiển thị, không lưu, và muốn tạo video vẫn phải bật và xác nhận giá như thường. */
-export const adopt = (saved) => state.settings = provider(saved.provider)?.is_demo && provider("wan")?.unavailable ? { ...saved, provider: selectable().find((p) => p.kind === "cloud")?.id || saved.provider } : saved;
+export const adopt = (saved) => state.settings = provider(saved.provider)?.is_demo && provider("wan")?.unavailable ? { ...saved, provider: selectable().findLast((p) => p.kind === "cloud")?.id || saved.provider } : saved;
 /** Cấu hình cũ còn chọn Demo thì chuyển sang Wan (0₫), không tự chuyển sang máy trả tiền. */
 export async function leaveDemo() {
   if (!provider(state.settings.provider)?.is_demo) return;

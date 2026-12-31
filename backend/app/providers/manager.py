@@ -8,7 +8,7 @@ Ba loại nhà cung cấp:
 Demo và local chỉ cần cài đặt đủ. Cloud phải qua đủ các cổng dưới đây, thiếu một cổng là từ
 chối: khoá trong mã, đã tích hợp, có khoá truy cập, người dùng đã bật, đã xác nhận chi phí của
 từng tác vụ, và còn trong ngân sách. Khoá trong mã
-chỉ mở cho ArgoLink (Phase 06).
+chỉ mở cho ArgoLink (Phase 06) và APIMax (chủ yêu cầu ngày 31/12/2026, chỉ chủ dùng).
 """
 from __future__ import annotations
 

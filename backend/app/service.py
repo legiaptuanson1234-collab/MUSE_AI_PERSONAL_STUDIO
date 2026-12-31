@@ -11,7 +11,7 @@ from collections import Counter
 
 from . import config, media_check
 from .accounts import Accounts
-from .cloud import CloudRunner
+from .cloud import ApiMaxRunner, CloudRunner
 from .db import ACTIVE, Database
 from .providers.base import EnvironmentProblem, ProviderError, VideoProvider, VideoRequest
 from .providers.manager import ProviderManager
@@ -31,8 +31,9 @@ class Studio:
         self.manager = ProviderManager(providers, self.db, credentials)
         self.providers = providers
         self.accounts = Accounts(self.db, paths)
-        argolink = providers.get("argolink")
-        self.cloud = CloudRunner(self, argolink) if argolink is not None and argolink.runs_itself else None
+        self.clouds = {pid: kind(self, providers[pid]) for pid, kind in (("argolink", CloudRunner), ("apimax", ApiMaxRunner))
+                       if pid in providers and providers[pid].runs_itself}
+        self.cloud = self.clouds.get("argolink")  # nguồn dùng cho khách
         self._create_lock = threading.Lock()
         self._step_lock = threading.Lock()  # huỷ và xử lý nền không được chạm cùng một tác vụ
         self._polled: dict[str, float] = {}
@@ -54,11 +55,12 @@ class Studio:
         provider_id, confirmed_cost_usd. bulk: người dùng đã xem tổng tiền của cả loạt và đồng ý. user_id và hold chỉ dùng cho khách: chủ video và số tiền giữ trong ví.
         """
         mine = [i for i in items if self._runs_itself(i.get("provider_id"))]
-        if mine and len(items) > 1 and not (bulk and len(mine) == len(items)):
-            raise ProviderError("ArgoLink chỉ nhận từng video một. Tạo hàng loạt trả tiền đang bị khoá.")
+        runner = self.clouds[mine[0].get("provider_id") or self.db.settings()["provider"]] if mine else None
+        if mine and len(items) > 1 and not (bulk and len(mine) == len(items) and runner is self.cloud):
+            raise ProviderError(f"{runner.name} chỉ nhận từng video một. Tạo hàng loạt trả tiền đang bị khoá.")
         if mine and not self.db.get_by_request(items[0]["request_id"]):
             if self.manager.may_call(mine[0].get("provider_id")):
-                self.cloud.preflight(sum(i["duration"] for i in items))  # gọi mạng nên làm trước khi giữ khoá
+                runner.preflight(sum(i["duration"] for i in items))  # gọi mạng nên làm trước khi giữ khoá
         with self._create_lock:
             # Bấm hai lần hoặc trình duyệt gửi lại cùng yêu cầu thì trả về tác vụ cũ.
             existing = [self.db.get_by_request(i["request_id"]) for i in items]
@@ -84,14 +86,14 @@ class Studio:
                     "created_at": now + n * 1e-5,  # giữ đúng thứ tự trong hàng đợi
                 })
             if mine:
-                self.cloud.check_rules(rows[0], rows[0]["est_cost_usd"])
+                runner.check_rules(rows[0], rows[0]["est_cost_usd"])
             for provider, costs, agreed in groups.values():
                 self.manager.authorize(provider, costs, agreed, settings)
             if not self.db.insert_jobs(rows, hold):
                 raise NotEnoughMoney("Ví không đủ token cho video này.")
         self._wake.set()
         if mine:
-            self.cloud.wake()
+            runner.wake()
         return [self.db.get_job(r["id"]) for r in rows]
 
     def _runs_itself(self, provider_id: str | None) -> bool:
@@ -243,19 +245,20 @@ class Studio:
     def resume(self) -> None:
         self.db.save_settings({"queue_paused": False, "queue_note": ""})
         self._wake.set()
-        if self.cloud:
-            self.cloud.wake()
+        for runner in self.clouds.values():
+            runner.wake()
 
     def cancel_job(self, job_id: str, abandon: bool = False) -> dict | None:
         with self._step_lock:
             job = self.db.get_job(job_id)
             if job and job["status"] in ACTIVE and self._runs_itself(job["provider"]):
+                runner = self.clouds[job["provider"]]
                 if job["submitted_at"] and not abandon:
-                    raise ProviderError("ArgoLink không có lệnh huỷ. Video đã gửi vẫn được tạo và tính tiền, nên Studio tiếp tục theo dõi để tải về.")
+                    raise ProviderError(f"{runner.name} không có lệnh huỷ. Video đã gửi vẫn được tạo và tính tiền, nên Studio tiếp tục theo dõi để tải về.")
                 if job["submitted_at"]:
-                    self._finish(job, "cancelled", "Bạn đã ngừng theo dõi. ArgoLink có thể vẫn tạo và tính tiền video này.")
+                    self._finish(job, "cancelled", f"Bạn đã ngừng theo dõi. {runner.name} có thể vẫn tạo và tính tiền video này.")
                 else:
-                    self.cloud._end(job, "cancelled", "Bạn đã huỷ trước khi gửi. Chưa mất tiền.", "none")
+                    runner._end(job, "cancelled", "Bạn đã huỷ trước khi gửi. Chưa mất tiền.", "none")
             elif job and job["status"] in ACTIVE:
                 if job["provider_job_id"]:
                     self.manager.for_running_job(job["provider"]).cancel(job["provider_job_id"])
@@ -386,8 +389,8 @@ class Studio:
         self.recover()
         self._thread = threading.Thread(target=self._loop, name="studio-worker", daemon=True)
         self._thread.start()
-        if self.cloud:
-            self.cloud.start()
+        for runner in self.clouds.values():
+            runner.start()
         self._keeper = threading.Thread(target=self._keep_house, name="studio-keeper", daemon=True)
         self._keeper.start()
 
@@ -419,8 +422,8 @@ class Studio:
         self._wake.set()
         if self._thread:
             self._thread.join(timeout=10)
-        if self.cloud:
-            self.cloud.stop()
+        for runner in self.clouds.values():
+            runner.stop()
         if self._keeper:
             self._keeper.join(timeout=10)
         for provider in self.providers.values():

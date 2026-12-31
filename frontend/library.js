@@ -42,7 +42,7 @@ function listing(gallery) {
     const date = (k, label) => { const d = el("input", { type: "date", value: filter[k], "aria-label": label, title: label, onchange: () => set(k)(d.value) }); return d; };
     const trash = gallery ? el("input", { type: "checkbox", checked: filter.deleted, onchange: () => { filter.deleted = trash.checked; picked.clear(); load(); } }) : null;
     return el("div", { className: "filters" }, q,
-      select([["", "Mọi nhà cung cấp"], ...state.config.providers.filter((p) => !p.is_demo && (p.kind !== "cloud" || p.id === "argolink")).map((p) => [p.id, p.name])], filter.provider, set("provider"), { "aria-label": "Nhà cung cấp" }),
+      select([["", "Mọi nhà cung cấp"], ...state.config.providers.filter((p) => !p.is_demo && (p.kind !== "cloud" || ["argolink", "apimax"].includes(p.id))).map((p) => [p.id, p.name])], filter.provider, set("provider"), { "aria-label": "Nhà cung cấp" }),
       select([["", "Mọi chế độ"], ...Object.entries(MODE)], filter.mode, set("mode"), { "aria-label": "Chế độ" }),
       select([["", "Mọi trạng thái"], ...Object.entries(STATUS)], filter.status, set("status"), { "aria-label": "Trạng thái" }),
       date("from", "Từ ngày"), date("to", "Đến ngày"),

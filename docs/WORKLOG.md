@@ -11,6 +11,8 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Gói tuần, tháng, 3 tháng (đã đề xuất, chưa làm).
 - Chạy 3 video cùng lúc (đang để 1).
 
+- Thử APIMax: tự dán key trong Cài đặt, tạo một video ngắn, so chất lượng và số credit bị trừ. Ưng thì mới bàn việc dùng cho khách (phải tính lại lãi và xem điều khoản của họ).
+
 **Việc của chủ trước khi bán**: nâng giới hạn chi mỗi ngày và hạn mức key, thêm video mẫu, thử nạp tiền thật, quyết định có đưa web lên mạng không.
 
 **Kỹ thuật**
@@ -21,6 +23,14 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
 ## 31/12/2026
+- Thêm nguồn thứ hai APIMax (Muse Video 2, chủ yêu cầu để thử). Chỉ trang của chủ thấy: ô dán key ở Cài đặt, chọn nguồn ở Tạo video. Đơn của khách vẫn đi ArgoLink; `ApiMaxRunner` từ chối tác vụ có tên khách.
+  - Mã: `providers/apimax.py`, `providers/apimax_client.py`, `ApiMaxRunner` trong `cloud.py`, `frontend/apimax.js`. Mỗi nguồn có một vòng chạy riêng (`studio.clouds`); `studio.cloud` vẫn là nguồn của khách.
+  - APIMax không có mã chống trùng: mất câu trả lời lúc gửi thì ghi "chưa rõ" và không gửi lại. Không có địa chỉ đọc giá: giá là hằng số `USD_PER_SECOND` (0,00215, tính dư; trang model ghi 0,002, đọc ngày 31/12/2026). Tiền thật chỉ ghi là ước tính, kèm số credit đã giảm.
+  - Tài liệu của họ không nói tới khung hình đầu và âm thanh, nên nguồn này chỉ có Từ mô tả và Theo mẫu.
+  - Kiểm tra bằng máy chủ giả: 15 bài mới trong `tests/test_apimax.py` và 552 bài cũ đều đạt; bấm thử trên Edge từ dán key tới xong video. Sửa một bài cũ (`test_cloud_is_never_shown_as_connected`) vì danh sách nguồn giờ có thêm APIMax.
+  - Đã chạy trên Docker. Gọi thử máy chủ APIMax thật bằng một key giả: nối được, trả lời 401 đúng như tài liệu.
+  - Key giả trong file kiểm thử không được bắt đầu bằng `sk-`, vì hook đẩy git sẽ coi là khoá thật và dừng lại.
+  - Chưa thử thật: chưa có key nên chưa biết chất lượng, tiếng, thời gian chờ và số tiền trừ thật. Bản sao: `backups/before_apimax`.
 - Trang khách: bỏ số giây video ở các gói nạp và số dư. Mọi câu về tạo video, hoàn, video lỗi đều nói bằng token, đủ ba ngôn ngữ; chữ "tiền" chỉ còn ở phần chuyển khoản. Trang quản lý vẫn tính bằng đồng. Kiểm thử Windows 552 đạt, 0 trượt; bấm thử trên Edge bằng máy chủ giả.
 - Kế hoạch token, bước 1 và 2 (chủ duyệt, đổi thành 1 token = 50₫):
   - Database có cơ chế nâng cấp theo số phiên bản cho cả SQLite và PostgreSQL. Chưa có bản nâng nào nên database vẫn ở bản 8.

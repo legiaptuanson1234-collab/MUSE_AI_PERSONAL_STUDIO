@@ -42,7 +42,10 @@ function table(job) {
 async function extend(job) {
   toast("Đang lấy khung hình cuối…");
   const r = await attempt(async () => api("/api/uploads?reference=true", { method: "POST", body: await lastFrame(job.video_url) }));
-  if (r) { await startFrom(job, { mode: "image_to_video", prompt: "", images: [{ name: r.name }] }); toast("Viết chuyện xảy ra tiếp theo rồi tạo."); }
+  if (r && !provider(job.provider).capabilities.modes.includes("image_to_video")) {  // nguồn này không hứa mở đầu đúng bằng ảnh
+    await startFrom(job, { mode: "reference_to_video", prompt: "Mở đầu bằng khung cảnh giống ảnh 1. ", refs: [{ name: r.name, type: "image" }] });
+    toast("Nguồn này chỉ dùng ảnh làm mẫu, cảnh mới có thể không nối liền.");
+  } else if (r) { await startFrom(job, { mode: "image_to_video", prompt: "", images: [{ name: r.name }] }); toast("Viết chuyện xảy ra tiếp theo rồi tạo."); }
 }
 /** Đưa video cũ vào làm mẫu cho Muse Video 2. Chỉ điền sẵn, chưa tạo. */
 async function change(job) {
@@ -50,7 +53,7 @@ async function change(job) {
   if (!prompt) return;
   toast("Đang chuẩn bị video…");
   const r = await attempt(async () => api("/api/uploads?reference=true", { method: "POST", body: await (await fetch(job.video_url)).blob() }));
-  if (r) { await startFrom({ ...job, provider: "argolink" }, { mode: "reference_to_video", prompt, refs: [{ name: r.name, type: "video" }] }); toast("Đã điền sẵn. Xem lại rồi tạo."); }
+  if (r) { await startFrom({ ...job, provider: job.provider === "apimax" ? "apimax" : "argolink" }, { mode: "reference_to_video", prompt, refs: [{ name: r.name, type: "video" }] }); toast("Đã điền sẵn. Xem lại rồi tạo."); }
 }
 
 async function draw() {
