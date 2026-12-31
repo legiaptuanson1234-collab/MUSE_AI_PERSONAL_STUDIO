@@ -30,7 +30,7 @@ MODES = ("text_to_video", "image_to_video")
 JOB_MODES = (*MODES, "reference_to_video")
 JOB_RATIOS = (*RATIOS, "21:9", "adaptive")  # mọi tỷ lệ mà ít nhất một nhà cung cấp có
 
-MAX_PROMPT_CHARS = 4000
+MAX_PROMPT_CHARS = 10000
 MAX_IMAGES = 10
 MAX_BATCH = 50  # số tác vụ thêm vào hàng đợi trong một lần
 MAX_IMAGE_BYTES = 10 * 1024 * 1024

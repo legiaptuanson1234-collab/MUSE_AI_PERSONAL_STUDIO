@@ -21,6 +21,11 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
+## 31/12/2026: prompt dài 10.000 ký tự
+- Nâng `MAX_PROMPT_CHARS` từ 4000 lên 10000 (chủ yêu cầu). APIMax không công bố giới hạn prompt; ArgoLink chưa rõ. Chưa thử prompt dài thật.
+- Sửa `test_invalid_requests` từ 4001 thành 10001 ký tự vì giới hạn đã đổi. Đủ bộ (máy chủ giả): 2 bài ngẫu nhiên trượt, chạy lại đạt.
+- Số 5 video cùng lúc là Studio tự đặt. APIMax có giới hạn đồng thời (429 `user_concurrency_limit`) nhưng không ghi con số. Studio coi 429 lúc gửi là bị từ chối: video hỏng, hoàn tiền, không tự xếp hàng lại.
+
 ## 31/12/2026: tạo cùng lúc, khách nạp nhiều được nhiều hơn
 **Đã làm** (chủ yêu cầu)
 - Đặt trên máy chủ: 5 video cùng lúc mỗi nguồn (tổng 10), mỗi khách 5; nạp tổng từ 200.000₫ được 8, từ 500.000₫ được 10.

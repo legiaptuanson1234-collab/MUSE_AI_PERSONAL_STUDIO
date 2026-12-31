@@ -96,7 +96,7 @@ def test_bad_uploads(client):
 
 
 @pytest.mark.parametrize("over", [
-    {"prompt": "   "}, {"prompt": "a" * 4001}, {"ratio": "21:9"}, {"duration": 7}, {"mode": "image_to_video"},
+    {"prompt": "   "}, {"prompt": "a" * 10001}, {"ratio": "21:9"}, {"duration": 7}, {"mode": "image_to_video"},
     {"images": ["../../studio.db"], "mode": "image_to_video"}, {"images": ["a" * 32 + ".png"], "mode": "image_to_video"},
     {"mock_outcome": "x"}, {"request_id": "x"}, {"api_key": "abc"},
 ])
