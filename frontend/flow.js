@@ -53,7 +53,7 @@ export async function open(main) {
   wires.setAttribute("class", "fl-wires");
   const world = el("div", { className: "fl-world" }), board = el("div", { className: "fl-board" }, world);
   world.append(wires);
-  const mine = ui = { board, world, wires, run: el("span", { className: "fl-run", role: "status" }), sizes: new ResizeObserver(() => drawWires()) };
+  const mine = ui = { board, world, wires, run: el("span", { className: "fl-run", role: "status" }), links: new Map(), loose: null, sizes: new ResizeObserver(() => drawWires()) };
   const add = (type) => button(`+ ${TYPES[type].name}`, () => {
     const { x, y, z } = graph.view, n = node(type, Math.round((board.clientWidth / 2 - x) / z - 150), Math.round((board.clientHeight / 2 - y) / z - 120));
     graph.nodes.push(n); keep(); mount(n);
@@ -186,10 +186,11 @@ function startWire(e, n) {
   const r = ui.board.getBoundingClientRect();
   let moved = false;
   drag(e, (m) => {
-    moved ||= Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) > 5;
+    if (!moved && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) > 5) { moved = true; invite(n); }
     if (moved) drawWires({ from: n, x: (m.clientX - r.left - graph.view.x) / graph.view.z, y: (m.clientY - r.top - graph.view.y) / graph.view.z });
   }, (up) => {
     if (!moved) return;
+    invite(null);
     n.dragged = true;  // cú bấm đi kèm lần kéo này không tính là bấm chọn
     setTimeout(() => { delete n.dragged; });
     const id = document.elementFromPoint(up.clientX, up.clientY)?.closest(".fl-node")?.dataset.id;
@@ -200,6 +201,11 @@ function startWire(e, n) {
 function arm(n) {
   armed = n;
   for (const [id, box] of boxes) box.classList.toggle("armed", id === n?.id);
+  invite(n);
+}
+/** Sáng chấm vào của những khối nhận được dây đang cầm. */
+function invite(n) {
+  for (const x of graph.nodes) boxes.get(x.id)?.classList.toggle("welcome", !!n && x !== n && !!TYPES[x.type].takes?.includes(n.type) && !leads(x.id, n.id));
 }
 const leads = (from, to) => from === to || graph.wires.some((w) => w.from === from && leads(w.to, to));
 function connect(from, to) {
@@ -215,17 +221,64 @@ function port(n, side) {
   const box = boxes.get(n.id), dot = box.querySelector(`.fl-port.${side}`);
   return [n.x + (side === "out" ? box.offsetWidth : 0), n.y + dot.offsetTop + dot.offsetHeight / 2];
 }
+const SVG = "http://www.w3.org/2000/svg";
+const curve = ([x1, y1], [x2, y2]) => { const bend = Math.max(50, Math.abs(x2 - x1) / 2); return `M${x1} ${y1}C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}`; };
+/** Một dây: nét để bấm, nét chính, quầng sáng và đốm sáng chạy dọc dây (hai nét sau chỉ hiện khi đang tạo). */
+function link(type) {
+  const g = document.createElementNS(SVG, "g");
+  g.setAttribute("class", `fl-link t-${type}`);
+  for (const name of ["fl-hit", "fl-wire", "fl-halo", "fl-spark"]) { const p = document.createElementNS(SVG, "path"); p.setAttribute("class", name); if (name === "fl-spark") p.setAttribute("pathLength", "100"); g.append(p); }
+  return g;
+}
+const bendTo = (g, d) => { for (const p of g.children) p.setAttribute("d", d); };
 function drawWires(loose) {
   if (!ui) return;
-  const curve = ([x1, y1], [x2, y2]) => { const bend = Math.max(50, Math.abs(x2 - x1) / 2); return `M${x1} ${y1}C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}`; };
-  const path = (d, className) => { const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", d); p.setAttribute("class", className); return p; };
-  const parts = graph.wires.flatMap((w) => {
-    const from = find(w.from), d = curve(port(from, "out"), port(find(w.to), "in")), hit = path(d, "fl-hit");
-    hit.addEventListener("click", () => { graph.wires = graph.wires.filter((x) => x !== w); keep(); drawWires(); drawJoins(); });
-    return [hit, path(d, `fl-wire t-${from.type}`)];
-  });
-  if (loose) parts.push(path(curve(port(loose.from, "out"), [loose.x, loose.y]), `fl-wire t-${loose.from.type}`));
-  ui.wires.replaceChildren(...parts);
+  // Giữ nguyên dây cũ và chỉ uốn lại, để đốm sáng không giật về đầu dây mỗi lần kéo khối.
+  for (const [w, g] of ui.links) if (!graph.wires.includes(w)) { g.remove(); ui.links.delete(w); }
+  for (const w of graph.wires) {
+    let g = ui.links.get(w);
+    if (!g) {
+      g = link(find(w.from).type);
+      g.firstChild.addEventListener("click", () => { graph.wires = graph.wires.filter((x) => x !== w); keep(); drawWires(); drawJoins(); });
+      ui.links.set(w, g);
+      ui.wires.append(g);
+    }
+    bendTo(g, curve(port(find(w.from), "out"), port(find(w.to), "in")));
+  }
+  ui.loose?.remove();
+  ui.loose = loose ? link(loose.from.type) : null;
+  if (loose) { bendTo(ui.loose, curve(port(loose.from, "out"), [loose.x, loose.y])); ui.wires.append(ui.loose); }
+  glow();
+}
+
+// --- Hiệu ứng theo trạng thái thật ------------------------------------------------------------------
+
+/** wait: chờ tới lượt, live: đang tạo, feed: đang góp vào cảnh đang tạo, done, fail, hoặc rỗng. */
+function mood(n) {
+  if (n.type === "join") return joining.has(n.id) ? "live" : boxes.get(n.id)?.querySelector(".fl-result video") ? "done" : inputs(n).some((v) => ["wait", "live"].includes(mood(v))) ? "feed" : "";
+  if (n.type !== "video") return graph.wires.some((w) => w.from === n.id && find(w.to).type === "video" && mood(find(w.to)) === "live") ? "feed" : "";
+  const job = jobOf(n), order = run?.orders.find((o) => o.n === n);
+  if (order?.state === "wait" || order?.sending || job?.status === "waiting") return "wait";
+  if (job && isActive(job)) return "live";
+  if (job?.status === "failed" || errors.has(n.id) && order?.state !== "skipped") return "fail";
+  return job?.video_url ? "done" : "";
+}
+function glow() {
+  if (!ui) return;
+  const moods = new Map(graph.nodes.map((n) => [n.id, mood(n)]));
+  for (const [id, box] of boxes) {
+    const now = moods.get(id) || "", old = box.dataset.mood || "";
+    if (now === old) continue;
+    box.dataset.mood = now;
+    // Vừa xong thì loé sáng một lần. Mở lại trang thấy video cũ thì không loé.
+    if (now === "done" && ["wait", "live"].includes(old)) { box.classList.add("burst"); setTimeout(() => box.classList.remove("burst"), 1400); }
+  }
+  for (const [w, g] of ui.links) {
+    const to = moods.get(w.to), from = moods.get(w.from);
+    const now = ["wait", "live"].includes(to) ? to : find(w.to)?.type === "join" ? from === "done" ? "ready" : from === "live" ? "wait" : "" : "";
+    if (g.dataset.mood !== now) g.dataset.mood = now;
+  }
+  ui.board.classList.toggle("running", [...moods.values()].some((m) => m === "wait" || m === "live"));
 }
 
 // --- Khối -------------------------------------------------------------------------------------------
@@ -508,7 +561,9 @@ async function start(rows) {
         if (from && from.state !== "done" || !jobOf(o.prev)?.video_url) { o.state = "skipped"; errors.set(o.n.id, "Cảnh trước chưa thành công nên cảnh này chưa gửi, chưa mất tiền."); continue; }
       }
       o.state = "sent";  // từ đây không dừng được nữa
+      o.sending = true;
       try { await send(o.n, o.order, o.cost); } catch (e) { o.state = "failed"; errors.set(o.n.id, e.message); }
+      o.sending = false;
       redraw();
     }
     await new Promise((ok) => setTimeout(ok, 1500));
@@ -526,7 +581,8 @@ async function start(rows) {
 // --- Ghép ---------------------------------------------------------------------------------------------
 
 const joiners = new Map();  // khối ghép đã đủ cảnh -> hàm ghép
-const drawJoins = () => graph.nodes.filter((n) => n.type === "join").forEach(drawJoin);
+const joining = new Set();  // khối đang ghép
+const drawJoins = () => { graph.nodes.filter((n) => n.type === "join").forEach(drawJoin); glow(); };
 function drawJoin(n) {
   const slot = boxes.get(n.id)?.querySelector(".fl-result");
   if (!slot) return;
@@ -538,6 +594,7 @@ function drawJoin(n) {
   const join = async () => {
     go.disabled = true;
     problem.hidden = true;
+    joining.add(n.id); glow();
     try {
       const r = await fetch("/api/library/join", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: parts.map((x) => x.job) }) });
       if (!r.ok) { const { detail } = await r.json().catch(() => ({})); throw new Error(typeof detail === "string" ? detail : `Lỗi ${r.status}`); }
@@ -545,6 +602,7 @@ function drawJoin(n) {
       film.replaceChildren(el("video", { src, controls: true, playsInline: true }), el("a", { className: "ghost", href: src, download: `quy-trinh-${parts.length}-canh.mp4` }, "Tải MP4"));
     } catch (e) { problem.textContent = e.message; problem.hidden = false; }
     go.disabled = false;
+    joining.delete(n.id); glow();
   };
   const go = button("Ghép thành một video", join, "primary", { disabled: !all });
   if (all) joiners.set(n.id, join); else joiners.delete(n.id);

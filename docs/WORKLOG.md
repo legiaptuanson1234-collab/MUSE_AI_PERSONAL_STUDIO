@@ -21,6 +21,13 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
+## 01/01/2027: hiệu ứng khi chạy ở trang Quy trình
+- Dây nối: đang tạo thì có đốm sáng chạy từ khối nguồn sang cảnh, chờ tới lượt thì chạy chậm, cảnh xong thì dây vào khối Ghép video sáng lên.
+- Khối: viền sáng quay quanh cảnh đang tạo (xanh tím), chờ (vàng), đang ghép (cam hồng); xong loé xanh lá một lần, lỗi viền đỏ. Khối góp vào cảnh đang tạo sáng nhẹ. Cầm dây thì chấm của các khối nhận được sẽ nháy.
+- Hiệu ứng bám theo trạng thái thật của video, không chạy giả. Máy bật "giảm chuyển động" thì đứng yên. Dây cũ được giữ lại khi kéo khối thay vì vẽ lại từ đầu.
+- Sao lưu: `backups/before_flow_glow`.
+- Kiểm tra: đi hết một lượt chạy trên Edge với máy chủ giả (chờ, đang tạo, xong, tự ghép, lỗi, gỡ dây, nền sáng và tối), không lỗi JS. 597 bài đạt; `test_unclear_result_waits_for_the_owner` trượt một lần khi chạy chung, chạy lại cả file thì đạt. Chưa xem với video thật.
+
 ## 01/01/2027: nút "Chạy" nhiều cảnh ở trang Quy trình
 
 - Chủ yêu cầu chạy nhiều cảnh một lần, không bấm từng cái. Nút "Chạy" mở bảng chọn cảnh có dấu tích, giá từng cảnh và tổng tiền; đồng ý rồi mới gửi. Đã sửa luật tương ứng trong `CLAUDE.md`.
