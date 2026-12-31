@@ -21,6 +21,11 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
+## 31/12/2026: nhắc khách dùng Muse 2.0 Plus
+- Trang khách: khi chọn Flash, và trên video Flash đang chờ hay bị lỗi, có lời nhắc dùng Plus (3 tiếng). Video đã gửi thì ghi rõ vẫn tính token trừ khi lỗi.
+- Kiểm tra bằng máy chủ giả: kiểm thử ngôn ngữ và APIMax đạt, mở thử bằng Edge. Sao lưu `backups/before_flash_note`.
+- Còn lưu ý: Studio chỉ mở localhost, khách chưa vào được từ ngoài.
+
 ## 31/12/2026: nhà cung cấp quá tải thì video nằm chờ
 **Đã làm** (chủ duyệt), trong `cloud.py`
 - 429 vì quá tải (lúc gửi, hỏi giá, số dư hay tải ảnh): video quay lại hàng chờ, không báo lỗi. Nghỉ 30 tới 300 giây, gửi ít đi cho vừa mức của họ; yên 15 phút thì thử tăng lại 1.

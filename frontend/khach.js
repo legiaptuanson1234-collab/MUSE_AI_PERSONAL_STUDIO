@@ -92,7 +92,9 @@ const create = {
     seconds.oninput = () => { form.duration = Number(seconds.value); shown.textContent = tr`${form.duration} giây`; keep(); drawQuick(); this.renderFoot(); };
     drawQuick();
     const sound = el("input", { type: "checkbox", checked: form.audio, onchange: () => { form.audio = sound.checked; keep(); } });
+    const main = home.models.find((m) => m.id === "main");
     this.options.replaceChildren(modelPicker(home.models, model(), token, (v) => this.set({ model: v })),
+      model().id === "lite" && main ? el("p", { className: "hint" }, tr`Nếu video không tạo được hoặc chờ quá lâu, bạn hãy dùng ${main.name}.`) : "",
       el("div", { className: "field" }, el("span", { className: "label" }, tr("Khung hình")), choices(tr("Khung hình"), ratios.map(([v, t]) => [v, [shape(v), t]]), form.ratio, (ratio) => this.set({ ratio }))),
       el("div", { className: "field" }, el("div", { className: "between" }, el("label", { className: "label", htmlFor: "seconds" }, tr("Độ dài")), shown), seconds, quick),
       model().sound_choice ? el("label", { className: "check" }, sound, el("span", {}, tr("Có tiếng (giá như nhau)"))) : "",
@@ -290,6 +292,12 @@ function paint(box, items, none) {
   });
   if (!nodes.length || nodes.length !== box.children.length || nodes.some((n, i) => n !== box.children[i])) box.replaceChildren(...(nodes.length ? nodes : [none()]));
 }
+/** Video Flash hỏng hay chờ lâu thì chỉ khách sang mô hình chính. Video tặng và video đã xong không cần nhắc. */
+function otherModel(j) {
+  const main = home.models.find((m) => m.id === "main");
+  if (j.model !== "lite" || !main || !(active(j) || j.status === "failed")) return null;
+  return el("p", { className: "hint" }, j.status === "failed" ? tr`Video không tạo được. Bạn thử tạo bằng ${main.name} nhé.` : j.can_cancel ? tr`Chờ quá lâu? Bạn huỷ video này để nhận lại token, rồi tạo bằng ${main.name}.` : tr`Chờ quá lâu? Bạn có thể tạo bằng ${main.name}. Video này vẫn chạy tiếp và vẫn tính token, trừ khi nó bị lỗi.`);
+}
 function card(j) {
   let bar = null;
   if (active(j)) {
@@ -301,7 +309,7 @@ function card(j) {
   return el("article", { className: "panel job-card" },
     el("div", { className: "between" }, dot(j.status, STATUS[j.status]), button(tr`Mã ${j.code}`, () => copy(j.code), "text code", { title: tr("Bấm để chép mã") })),
     el("p", { className: "two" }, j.prompt), video, bar,
-    j.reason ? el("div", { className: "notice" }, el("b", {}, `${srv(j.reason.title)} (${j.reason.code})`), el("p", {}, srv(j.reason.customer)), el("p", {}, j.refunded ? j.price_vnd ? tr`Đã hoàn ${token(j.price_vnd)} vào ví.` : tr("Lượt miễn phí đã được trả lại.") : j.price_vnd ? tr("Token đang được giữ, quản trị viên sẽ kiểm tra và hoàn lại nếu không có video.") : "")) : null,
+    j.reason ? el("div", { className: "notice" }, el("b", {}, `${srv(j.reason.title)} (${j.reason.code})`), el("p", {}, srv(j.reason.customer)), el("p", {}, j.refunded ? j.price_vnd ? tr`Đã hoàn ${token(j.price_vnd)} vào ví.` : tr("Lượt miễn phí đã được trả lại.") : j.price_vnd ? tr("Token đang được giữ, quản trị viên sẽ kiểm tra và hoàn lại nếu không có video.") : "")) : null, otherModel(j),
     el("p", { className: "hint" }, [j.model_name, tr`${j.duration} giây`, j.price_vnd ? (j.refunded ? tr("đã hoàn token") : token(j.price_vnd)) : j.price_vnd === 0 ? tr("miễn phí") : null, when(j.created_at), j.keep_until ? tr`giữ tới ${new Date(j.keep_until * 1000).toLocaleDateString(LOCALE)}` : null].filter(Boolean).join(" · ")),
     el("div", { className: "actions" }, j.video_url ? el("a", { className: "primary", href: `${j.video_url}?download=true` }, tr("Tải về máy")) : null,
       j.video_url ? button(tr("Nối dài"), () => nextScene(j), "ghost", { title: tr("Làm cảnh tiếp theo, bắt đầu từ khung hình cuối của video này") }) : null,
