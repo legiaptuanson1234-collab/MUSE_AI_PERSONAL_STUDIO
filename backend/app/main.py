@@ -12,13 +12,14 @@ from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import config, content_rules, gpu, netguard, portal, reasons, system
+from . import stats as numbers
 from .accounts import job_code
 from .cloud import public as public_cloud
 from .credentials import CredentialError
@@ -37,6 +38,7 @@ from .templates import CATEGORIES, TEMPLATES
 IMAGE_NAME = re.compile(r"[0-9a-f]{32}\.(png|jpg|webp)")
 MEDIA_NAME = re.compile(r"[0-9a-f]{32}\.(png|jpg|webp|mp4|mov|wav|mp3)")
 REF_NAME = Annotated[str, Field(max_length=40)]
+DAYS, WHO = Annotated[int, Query(ge=1, le=366)], Literal["all", "customers", "mine"]  # bộ lọc của trang Thống kê
 JOB_ID = re.compile(r"[0-9a-f]{32}")
 CSP = ("default-src 'self'; img-src 'self' blob:; media-src 'self'; style-src 'self'; "
        "script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; "
@@ -203,7 +205,8 @@ def create_app(paths: config.Paths | None = None, providers: dict | None = None)
 
     def show(job: dict) -> dict:
         """Tác vụ cho chủ Studio, kèm tên khách."""
-        return {**public_job(job), "user_name": studio.accounts.names().get(job["user_id"]) if job["user_id"] else None}
+        return {**public_job(job), "user_name": studio.accounts.names().get(job["user_id"]) if job["user_id"] else None,
+                "mine": job["user_id"] is None or job["user_id"] == studio.accounts.owner_id()}
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -472,6 +475,22 @@ def create_app(paths: config.Paths | None = None, providers: dict | None = None)
     def overview(days: Annotated[int, Query(ge=1, le=366)] = 14):
         return {"all": studio.db.counts(), "by_provider": studio.db.by_provider(),
                 "daily": studio.db.daily(day_start() - (days - 1) * 86400), "today": time.strftime("%Y-%m-%d")}
+
+    # Thống kê tách khách và chủ. Như mọi địa chỉ ngoài /api/my, chỉ chủ mở được.
+    @app.get("/api/statistics")
+    def statistics(days: DAYS = 7, who: WHO = "all"):
+        return numbers.report(studio.db, days, who)
+
+    @app.get("/api/statistics/videos")
+    def statistics_videos(days: DAYS = 7, who: WHO = "all", status: Literal["active", "completed", "failed", "cancelled"] | None = None,
+                          limit: Annotated[int, Query(ge=1, le=200)] = 20, offset: Annotated[int, Query(ge=0)] = 0):
+        return numbers.videos(studio.db, days, who, status, limit, offset)
+
+    @app.get("/api/statistics/table.csv")
+    def statistics_table(days: DAYS = 7, who: WHO = "all"):
+        names = {k: p.info.name for k, p in studio.providers.items()}
+        return Response(numbers.table(studio.db, days, who, names), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="thong-ke-{who}-{days}-ngay-{time.strftime("%Y-%m-%d")}.csv"'})
 
     @app.get("/api/system")
     def system_state():

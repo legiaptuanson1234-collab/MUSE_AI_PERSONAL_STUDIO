@@ -6,7 +6,7 @@
   --accent: #ffc071; --accent-hover: #ffd29a; --accent-ink: #2b1602; --accent-soft: #352c3a;
   --button: linear-gradient(100deg, #ffcb7d, #ff9f68); --button-hover: linear-gradient(100deg, #ffd899, #ffb080);
   --waiting: #c3c8dc; --processing: #8cb8ff; --completed: #5fd39a; --failed: #ff8f86; --cancelled: #929ab8;
-  --notice: #332b38; --r: 12px; --side-w: 236px; --ease: cubic-bezier(.2, .7, .2, 1);
+  --side-customers: #3987e5; --side-mine: #d95926; --notice: #332b38; --r: 12px; --side-w: 236px; --ease: cubic-bezier(.2, .7, .2, 1);
   --sky: radial-gradient(75vw 48vh at 88% 108%, rgb(255 150 84 / .30), transparent 70%), radial-gradient(60vw 40vh at 45% 112%, rgb(214 92 128 / .22), transparent 72%), radial-gradient(70vw 62vh at 6% -12%, rgb(88 112 232 / .30), transparent 70%), linear-gradient(172deg, #111843, #0d1124 48%, #1c1433);
   --shadow: 0 1px 0 rgb(255 255 255 / .05) inset, 0 14px 34px rgb(4 6 20 / .32);
   font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-size: 16px; line-height: 1.55;
@@ -17,7 +17,7 @@
   --line: #e5dcd0; --line-strong: #8d8272; --text: #231d30; --muted: #625b6d;
   --accent: #a14a08; --accent-hover: #843b04; --accent-ink: #fff; --accent-soft: #fdeddc;
   --button: linear-gradient(100deg, #b3560d, #a63d1c); --button-hover: linear-gradient(100deg, #9b480a, #8d3214);
-  --waiting: #5c6270; --processing: #1f5fb0; --completed: #17764a; --failed: #b5302a; --cancelled: #74707c; --notice: #fdefd8;
+  --waiting: #5c6270; --processing: #1f5fb0; --completed: #17764a; --failed: #b5302a; --cancelled: #74707c; --side-customers: #2a78d6; --side-mine: #eb6834; --notice: #fdefd8;
   --sky: radial-gradient(75vw 48vh at 88% 108%, rgb(255 176 120 / .50), transparent 70%), radial-gradient(70vw 62vh at 6% -12%, rgb(160 192 255 / .42), transparent 70%), linear-gradient(172deg, #f1f3fc, #fbf5ed 50%, #fdebdc);
   --shadow: 0 10px 28px rgb(92 62 30 / .09);
 }
@@ -128,6 +128,7 @@ textarea { resize: vertical; }
 .legend { display: flex; gap: 16px; font-size: .85rem; color: var(--muted); margin-bottom: 10px; }
 .key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 7px; }
 .fill-completed { background: var(--completed); } .fill-failed { background: var(--failed); } .fill-cancelled { background: var(--cancelled); }
+.fill-customers { background: var(--side-customers); } .fill-mine { background: var(--side-mine); } .fill-active { background: var(--processing); }
 .chart { display: grid; grid-template-columns: 28px 1fr; height: 180px; margin-top: 12px; }
 .chart-axis { display: flex; flex-direction: column; justify-content: space-between; font-size: .78rem; color: var(--muted); margin: -8px 0; font-variant-numeric: tabular-nums; }
 .chart-plot { position: relative; display: flex; border-bottom: 1px solid var(--line-strong); background: linear-gradient(var(--line), var(--line)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--line), var(--line)) 0 50% / 100% 1px no-repeat; }
@@ -137,6 +138,13 @@ textarea { resize: vertical; }
 .chart-labels { display: flex; margin-left: 28px; font-size: .78rem; color: var(--muted); padding-top: 6px; } .chart-labels span { flex: 1; text-align: center; white-space: nowrap; min-width: 0; }
 .chart-tip { position: absolute; top: 4px; z-index: 2; margin-left: 14px; background: var(--raised); border: 1px solid var(--line-strong); border-radius: 8px; padding: 8px 12px; font-size: .85rem; display: flex; flex-direction: column; pointer-events: none; white-space: nowrap; } .chart-tip.flip { transform: translateX(-100%); margin-left: -14px; }
 details { margin-top: 12px; } summary { cursor: pointer; color: var(--muted); font-size: .9rem; } details[open] > summary { margin-bottom: 12px; }
+
+/* Thống kê */
+.stats-filters { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; } .stats-filters > a { margin-left: auto; }
+.refreshing { opacity: .55; transition: opacity .15s .2s; } .chart-plot.dense .column-stack { width: 80%; } .loss { color: var(--failed); }
+.stats-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; } .who { white-space: nowrap; } .stats-video { max-width: 360px; }
+.live-jobs > li { display: grid; grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1fr); gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); align-items: start; } .live-jobs > li:first-child { border: 0; }
+@media (max-width: 1080px) { .stats-pair, .live-jobs > li { grid-template-columns: minmax(0, 1fr); } .live-jobs > li { gap: 6px; } .stats-filters > a { margin-left: 0; } }
 
 /* Tạo video */
 .page-create { max-width: 1480px; padding: 28px; display: grid; grid-template-columns: clamp(350px, 45%, 500px) minmax(0, 1fr); gap: 24px 28px; align-items: start; }

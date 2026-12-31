@@ -23,6 +23,9 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
 ## 31/12/2026
+- Trang **Thống kê** cho chủ (nhóm Quản lý), tách video của khách và của chủ. Lọc Tất cả / Khách / Của tôi và Hôm nay / 7 / 30 / 90 ngày. Có: danh sách đang tạo cập nhật liên tục, các ô số so với kỳ trước (tính tới cùng giờ), bảng so sánh hai bên, biểu đồ theo ngày, theo mô hình, lỗi hay gặp, theo khách, từng video, tải bảng CSV mở bằng Excel.
+  - Mã: `backend/app/stats.py`, `frontend/stats.js`, ba địa chỉ `/api/statistics*` (chỉ chủ mở được). Chủ đặt video ở trang khách vẫn tính là của chủ. Video đã xoá vẫn tính. Doanh thu bỏ video đang chạy và đã hoàn, có gồm token tặng; lãi theo tiền thật vẫn ở Giá và nhận tiền.
+  - Kiểm tra bằng máy chủ giả: 7 bài mới `tests/test_stats.py` và toàn bộ bài cũ đạt trên Windows, riêng 7 bài mới đạt cả trên PostgreSQL; bấm thử trên Edge, nền sáng và tối, khổ điện thoại. Bản sao: `backups/before_stats`.
 - Khách chọn được mô hình: **Muse 1.5** (nguồn APIMax, 200₫/giây = 4 token/giây, giá và tên do chủ chốt) bên cạnh **Muse 2** (nguồn cũ, giá giữ nguyên). Có ở Tạo video và Hàng loạt, đủ ba ngôn ngữ. **Đã làm xong nhưng chưa mở bán**: công tắc `lite_open` ở trang Giá và nhận tiền, mặc định tắt, chủ tự bật.
   - Chủ đã tạo một video thật bằng APIMax (15 giây, 9:16): có tiếng, đúng 720p, chờ hơn 5 phút. Số credit bị trừ khớp giá trong lịch sử giá của họ, nên coi 1 credit là 1 USD và chặn khi số dư không đủ cho video.
   - Khách chỉ thấy mô hình đang chạy được. Bảng tên và nguồn nằm ở `MODELS` trong `portal.py`; tên nguồn bị gỡ khỏi mọi lời báo cho khách (`clean`). Mỗi mô hình có hàng chờ riêng. Mức lãi thấp nhất cho phép áp dụng cho cả hai.

@@ -8,16 +8,17 @@ import * as prompts from "./prompts.js";
 import * as queue from "./queue.js";
 import * as settings from "./settings.js";
 import * as shop from "./shop.js";
+import * as stats from "./stats.js";
 import * as guide from "./guide.js";
 import * as video from "./video.js";
 
 // Mỗi trang có open(main, arg) để dựng, và tuỳ chọn update(changed), leave().
 const PAGES = {
-  dashboard: ["Tổng quan", dashboard], create: ["Tạo video", create], queue: ["Hàng đợi", queue], library: ["Thư viện", library.gallery],
+  dashboard: ["Tổng quan", dashboard], stats: ["Thống kê", stats], create: ["Tạo video", create], queue: ["Hàng đợi", queue], library: ["Thư viện", library.gallery],
   history: ["Lịch sử", library.history], prompts: ["Prompt", prompts], costs: ["Chi phí", costs], settings: ["Cài đặt", settings], guide: ["Hướng dẫn", guide],
   inbox: ["Việc cần xử lý", shop.inbox], customers: ["Khách hàng", shop.customers], samples: ["Video mẫu", shop.samples], shop: ["Giá và nhận tiền", shop.shop],
 };
-const GROUPS = [["Làm video", ["dashboard", "create", "queue", "library"]], ["Khách hàng", ["inbox", "customers", "samples", "shop"]], ["Quản lý", ["history", "prompts", "costs", "settings", "guide"]]];
+const GROUPS = [["Làm video", ["dashboard", "create", "queue", "library"]], ["Khách hàng", ["inbox", "customers", "samples", "shop"]], ["Quản lý", ["stats", "history", "prompts", "costs", "settings", "guide"]]];
 const PICTURE = { customers: "users", samples: "star" };
 const OLD_LINKS = { studio: "create", provider: "settings" };
 const main = document.getElementById("main");

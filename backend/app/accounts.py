@@ -82,6 +82,7 @@ class Accounts:
         self._tries: dict[tuple, list[float]] = {}
         self._lock = threading.Lock()
         self._names: dict[str, str] | None = None
+        self._owner: str | None = None
         self.refresh()
 
     def refresh(self) -> None:
@@ -144,6 +145,14 @@ class Accounts:
             with self.db.connect() as con:
                 self._names = {r["id"]: r["name"] for r in con.execute("SELECT id, name FROM users")}
         return self._names
+
+    def owner_id(self) -> str | None:
+        """Chỉ có một chủ và không đổi, nên tìm được rồi thì nhớ luôn."""
+        if self._owner is None and self.on:
+            with self.db.connect() as con:
+                row = con.execute("SELECT id FROM users WHERE role = 'owner'").fetchone()
+            self._owner = row["id"] if row else None
+        return self._owner
 
     def throttle(self, key: tuple, limit: int, seconds: float) -> None:
         """Ghi một lần thử. Quá nhiều lần trong khoảng thời gian thì từ chối."""

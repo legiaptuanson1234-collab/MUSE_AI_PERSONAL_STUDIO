@@ -18,6 +18,8 @@ Nguồn tạo video:
 ## Chức năng đã có
 Tài khoản chủ và khách, ví, nạp tiền bằng QR có hạn (chủ bấm xác nhận), giá theo giây, thưởng nạp, lượt miễn phí, mỗi IP một tài khoản tự tạo, trang Hàng loạt, phụ đề trong mô tả, nền sáng và tối, dùng được trên điện thoại.
 
+Trang Thống kê (chỉ chủ) theo dõi video của khách và của chủ tách riêng: đang tạo, tỷ lệ xong, thời gian chờ, tiền gốc, lãi, lỗi hay gặp, tải bảng CSV.
+
 Ví hiện bằng token: 1 token = 50₫, còn sổ cái vẫn ghi bằng đồng (xem `docs/KE_HOACH_TOKEN.md`). Studio không cho lưu giá hay gói có lãi dưới mức chủ đặt, và ngừng nhận video nếu giá gốc tăng tới bằng giá bán.
 
 Từ một video đã xong: Nối dài (cảnh mới bắt đầu từ khung hình cuối), Sửa video (tạo lại theo video cũ, vì nhà cung cấp không có chức năng sửa riêng), Tạo biến thể (điền sẵn sang trang Hàng loạt, chỉ ở trang khách), Nhân bản, Ghép video (nối 2 tới 10 đoạn thành một file bằng PyAV, tối đa 180 giây, không tốn tiền, file ghép không lưu lại). Trang báo khi video xong; có thể bật báo ngoài màn hình.
