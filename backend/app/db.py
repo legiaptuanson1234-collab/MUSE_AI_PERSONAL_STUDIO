@@ -148,7 +148,7 @@ DEFAULT_SETTINGS = {
     "trash_days": 0,  # 0: không tự xoá hẳn
     # Bán cho khách. 0 đồng nghĩa là chưa đặt giá, khách chưa tạo được video.
     "price_vnd_per_second": 0,
-    "lite_price_vnd": 200,  # giá Muse 1.5, chủ chốt ngày 31/12/2026
+    "lite_price_vnd": 200,  # giá Muse 2.0 Flash, chủ chốt ngày 31/12/2026
     "lite_open": False,  # chỉ chủ bật: điều khoản của nguồn này đòi xin phép trước khi bán lại
     "bonus_tiers": [],  # [{"amount": 200000, "percent": 5}]: nạp từ mức này thì tặng thêm; trống là không tặng
     "free_every_vnd": 0,  # khách tiêu mỗi mức này thì được một lượt miễn phí; 0 là không tặng

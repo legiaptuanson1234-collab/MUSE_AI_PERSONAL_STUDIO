@@ -1,4 +1,4 @@
-"""APIMax, Muse Video 2: nguồn thứ hai, rẻ hơn. Khách thấy tên là "Muse 1.5" khi chủ mở bán.
+"""APIMax, Muse Video 2: nguồn thứ hai, rẻ hơn. Khách thấy tên là "Muse 2.0 Flash" khi chủ mở bán.
 
 Dùng lại phần lớn của ArgoLinkProvider. Những chỗ khác, theo tài liệu đọc ngày 31/12/2026:
 - Không có địa chỉ đọc giá, nên giá là hằng số có ghi ngày.
@@ -39,7 +39,7 @@ class ApiMaxProvider(ArgoLinkProvider):
     maker = "APIMax"
     _info = ProviderInfo(
         id="apimax", name="Muse Video 2 (APIMax)", is_real_api=True, usd_per_second=USD_PER_SECOND,
-        description="Nguồn thứ hai, rẻ hơn. Khách thấy tên là Muse 1.5 nếu bạn mở bán.",
+        description="Nguồn thứ hai, rẻ hơn. Khách thấy tên là Muse 2.0 Flash nếu bạn mở bán.",
         ratios=config.RATIOS, durations=tuple(range(1, 61)), max_images=MAX_REFS["images"], max_parallel=1, poll_seconds=10,
         limits_note="Prompt và file bạn chọn sẽ được gửi tới APIMax. Video thử có tiếng, nhưng tài liệu của họ không hứa điều đó.")
 

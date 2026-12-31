@@ -12,7 +12,7 @@ Repo: `legiaptuanson1234-collab/MUSE_AI_PERSONAL_STUDIO`, nhánh `main`.
 Nguồn tạo video:
 - **Wan 2.2 Local**: chạy trên GPU của máy, miễn phí, không tiếng. Cần ComfyUI ở `D:/AICR`. Chỉ chạy khi mở trực tiếp trên Windows.
 - **Muse Video 2** qua ArgoLink: trả tiền, có tiếng, 4 tới 30 giây, 720p.
-- **Muse Video 2** qua APIMax: nguồn rẻ hơn. Khách thấy tên **Muse 1.5** khi chủ mở bán ở trang Giá và nhận tiền (mặc định tắt). Nhận ảnh làm mẫu, không có khung hình đầu đúng nghĩa.
+- **Muse Video 2** qua APIMax: nguồn rẻ hơn. Khách thấy tên **Muse 2.0 Flash** khi chủ mở bán ở trang Giá và nhận tiền (mặc định tắt). Nhận ảnh làm mẫu, không có khung hình đầu đúng nghĩa.
 - Demo đã ẩn khỏi giao diện, giữ lại để kiểm thử.
 
 ## Chức năng đã có
@@ -53,3 +53,5 @@ Tạo hàng loạt trả tiền, ảnh người mẫu kèm ảnh sản phẩm, �
 `ARCHITECTURE.md`, `ACCOUNTS.md`, `ARGOLINK_API_INTEGRATION.md`, `CONTENT_RULES.md`, `INSTALL_GUIDE.md`. Các file `PHASE_*` là báo cáo cũ.
 
 - Số video cùng lúc (31/12/2026): 5 mỗi nguồn; mỗi khách 5, tăng 8 và 10 theo tổng tiền đã nạp (`active_tiers`). Chưa thử song song thật.
+
+- Tên bán (31/12/2026): Muse 2.0 Plus (ArgoLink), Muse 2.0 Flash (APIMax), video tặng ghi Muse 2.0.

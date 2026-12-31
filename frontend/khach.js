@@ -29,7 +29,7 @@ function perks() {
   const fill = el("i");
   if (f.every) fill.style.width = `${Math.min(100, (into / goal) * 100)}%`;
   return [
-    f.every ? el("section", { className: `perk gift-perk ${f.left ? "lit" : ""}` }, el("p", { className: "perk-big" }, f.left ? tr`${f.left} video Muse 2 miễn phí` : tr("Tặng video Muse 2 miễn phí")),
+    f.every ? el("section", { className: `perk gift-perk ${f.left ? "lit" : ""}` }, el("p", { className: "perk-big" }, f.left ? tr`${f.left} video Muse 2.0 miễn phí` : tr("Tặng video Muse 2.0 miễn phí")),
       el("p", {}, f.left ? tr`Dùng ngay cho video tới ${f.seconds} giây, ví không bị trừ.` : f.missing ? tr`Nạp tổng từ ${money(f.min_topup)}, rồi cứ tiêu ${token(f.every)} là có 1 video tới ${f.seconds} giây.` : tr`Tiêu thêm ${token(f.next)} là có 1 video tới ${f.seconds} giây.`),
       f.left ? null : el("div", { className: "bar", role: "progressbar", "aria-label": f.missing ? tr("Đã nạp") : tr("Đã tiêu"), "aria-valuemin": 0, "aria-valuemax": goal, "aria-valuenow": into }, fill), f.left ? null : el("p", { className: "hint" }, tr`${f.missing ? tr("Đã nạp") : tr("Đã tiêu")} ${(f.missing ? money : token)(into)} trên ${(f.missing ? money : token)(goal)}`)) : null,
     best ? el("section", { className: "perk" }, el("p", { className: "perk-big" }, tr`Nạp được tặng tới ${best.percent}%`), el("p", {}, tr("Token tặng vào ví cùng lúc với token nạp.")),
@@ -207,7 +207,7 @@ function confirmOrder(seen) {
       seen.warnings.map((w) => el("p", { className: "notice" }, srv(w))), el("div", { className: "total" }, home.models.length > 1 || model().id !== "main" ? row(tr("Mô hình"), model().name) : "", row(tr("Giá"), token(seen.price)), row(tr("Còn lại trong ví"), enough ? token(seen.balance - seen.price) : tr("Không đủ"))),
       el("p", { className: "hint" }, free ? tr`Bạn còn ${seen.free.left} lượt miễn phí. Dùng lượt thì ví không bị trừ. Khi đã bắt đầu tạo thì không huỷ được.` : tr("Video lỗi thì token tự về ví. Khi đã bắt đầu tạo thì không huỷ được.")),
       free && model().sound_choice ? el("p", { className: "hint" }, tr("Video miễn phí: thường chờ vài phút, tiếng do máy tự chọn, có ảnh thì mở đầu gần giống ảnh.")) : "",
-      el("div", { className: "actions end" }, button(tr("Thôi"), () => box.close()), button(tr`Tạo video, ${token(seen.price)}`, pick("paid"), free ? "ghost" : "primary", { disabled: !enough || !!seen.problem }), free ? button(tr("Dùng 1 video Muse 2 miễn phí"), pick("free"), "primary") : null));
+      el("div", { className: "actions end" }, button(tr("Thôi"), () => box.close()), button(tr`Tạo video, ${token(seen.price)}`, pick("paid"), free ? "ghost" : "primary", { disabled: !enough || !!seen.problem }), free ? button(tr("Dùng 1 video Muse 2.0 miễn phí"), pick("free"), "primary") : null));
     box.addEventListener("close", () => resolve(how), { once: true });
   });
 }

@@ -35,7 +35,8 @@ MAX_SAMPLE_BYTES = 200 * 1024 * 1024
 GIFT_PAUSED = "Video miễn phí đang tạm nghỉ. Lượt của bạn vẫn còn, bạn quay lại sau nhé."
 BUSY = "Hệ thống tạm thời chưa tạo được video. Quản trị viên đã được báo, và bạn chưa bị trừ token."
 # Mô hình khách thấy: mã -> (tên hiện cho khách, nguồn thật). Tên nguồn thật không bao giờ được gửi cho khách.
-MODELS = {"main": ("Muse 2", "argolink"), "lite": ("Muse 1.5", "apimax")}
+MODELS = {"main": ("Muse 2.0 Plus", "argolink"), "lite": ("Muse 2.0 Flash", "apimax")}
+GIFT_NAME = "Muse 2.0"  # video tặng chạy nguồn của Flash, nên chỉ ghi tên dòng, không ghi Plus
 SHOWN_AS = {source: kind for kind, (_, source) in MODELS.items()}
 MIN_TOPUP, MAX_TOPUP = 10_000, 50_000_000
 
@@ -312,7 +313,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         return source[kind].price.usd_per_second * settings["usd_vnd"] if source[kind].price else None
 
     def gift_ready() -> bool:
-        """Lượt tặng chỉ chạy qua nguồn rẻ của Muse 1.5 và hiện là Muse 2: hai nguồn cùng là model Muse Video 2 nên tên đó đúng."""
+        """Lượt tặng chỉ chạy qua nguồn rẻ của Muse 2.0 Flash và hiện là Muse 2.0: hai nguồn cùng là model Muse Video 2 nên tên đó đúng."""
         return not studio.manager.blockers(source["lite"])
 
     def gift_cost(settings: dict) -> float:
@@ -323,7 +324,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         """Các mô hình khách chọn được. Không có cái nào sẵn sàng thì trả về cái đầu, kèm lý do."""
         settings = db.settings()
         found = [{"id": kind, "name": name, "price_per_second": settings[PRICE_KEY[kind]], "problem": not_ready(kind),
-                  "first_frame": kind == "main",  # mở đầu đúng bằng ảnh; Muse 1.5 chỉ mở đầu gần giống
+                  "first_frame": kind == "main",  # mở đầu đúng bằng ảnh; Flash chỉ mở đầu gần giống
                   "sound_choice": kind == "main"} for kind, (name, _) in MODELS.items() if kind == "main" or settings["lite_open"]]
         return [m for m in found if not m["problem"]] or found[:1]
 
@@ -348,7 +349,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         done = job["status"] == "completed"
         options, meta, keep = job["options"], job["metadata"], db.settings()["keep_days"]
         return {
-            "id": job["id"], "code": job_code(job["id"]), "model": (kind := "main" if options.get("gift") else SHOWN_AS.get(job["provider"], "main")), "model_name": MODELS[kind][0], "status": job["status"], "stage": stage, "progress": job["progress"] if job["submitted_at"] else None,
+            "id": job["id"], "code": job_code(job["id"]), "model": (kind := "main" if options.get("gift") else SHOWN_AS.get(job["provider"], "main")), "model_name": GIFT_NAME if options.get("gift") else MODELS[kind][0], "status": job["status"], "stage": stage, "progress": job["progress"] if job["submitted_at"] else None,
             "can_cancel": waiting, "mode": job["mode"], "prompt": job["prompt"], "ratio": job["ratio"], "duration": job["duration"], "audio": options.get("audio", True),
             "images": job["images"], "ref_videos": options.get("ref_videos") or [], "ref_audios": options.get("ref_audios") or [],
             "created_at": job["created_at"], "submitted_at": job["submitted_at"], "finished_at": job["finished_at"], **money,

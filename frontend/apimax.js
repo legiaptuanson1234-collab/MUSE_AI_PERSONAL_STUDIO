@@ -1,4 +1,4 @@
-// APIMax (nguồn của Muse 1.5): API Key, số dư và xác nhận trả tiền. Chỉ trang của chủ dùng.
+// APIMax (nguồn của Muse 2.0 Flash): API Key, số dư và xác nhận trả tiền. Chỉ trang của chủ dùng.
 import { api, attempt, button, confirmBox, el, field, leaveDemo, openDialog, provider, providerTag, state, toast, usd, vnd, when } from "./ui.js";
 
 export let max = null;
@@ -76,7 +76,7 @@ function draw() {
   const fine = ["connected", "not_checked"].includes(a.connection.state);
   box.replaceChildren(...[
     el("div", { className: "between" }, el("h2", {}, p.name), providerTag(p)),
-    el("p", { className: "hint" }, "Nguồn thứ hai, rẻ hơn. Khách không thấy tên này. Mở bán cho khách dưới tên Muse 1.5 ở trang Giá và nhận tiền. ", link(a.keys_url, "Trang tạo key"), " · ", link(a.model_url, "Trang model")),
+    el("p", { className: "hint" }, "Nguồn thứ hai, rẻ hơn. Khách không thấy tên này. Mở bán cho khách dưới tên Muse 2.0 Flash ở trang Giá và nhận tiền. ", link(a.keys_url, "Trang tạo key"), " · ", link(a.model_url, "Trang model")),
     keyForm(a),
     a.has_key ? el("div", { className: "stack tight" },
       el("div", { className: "between" }, el("p", { className: fine ? "" : "error" }, a.connection.message), button("Kiểm tra kết nối", act(() => refresh(true)))),

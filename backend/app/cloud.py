@@ -452,7 +452,7 @@ class CloudRunner:
 
 
 class ApiMaxRunner(CloudRunner):
-    """APIMax, khách thấy tên là Muse 1.5. Không có mã chống trùng nên mỗi tác vụ chỉ gửi yêu cầu tạo đúng một lần."""
+    """APIMax, khách thấy tên là Muse 2.0 Flash. Không có mã chống trùng nên mỗi tác vụ chỉ gửi yêu cầu tạo đúng một lần."""
     kept = "APIMax không nói giữ video bao lâu, nên làm sớm"
 
     def test_state(self) -> dict:

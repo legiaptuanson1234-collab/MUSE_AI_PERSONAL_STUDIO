@@ -21,6 +21,11 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
+## 31/12/2026: đổi tên hai mô hình
+- Khách thấy: nguồn ArgoLink là **Muse 2.0 Plus**, nguồn APIMax là **Muse 2.0 Flash** (chủ yêu cầu). Các mục cũ ghi "Muse 2" và "Muse 1.5" là hai tên này.
+- Video tặng ghi **Muse 2.0** (không ghi Plus, vì chạy nguồn của Flash).
+- Đổi tên trong `tests/test_apimax.py` theo. Đủ bộ kiểm thử đạt (máy chủ giả). Sao lưu `backups/before_rename`.
+
 ## 31/12/2026: prompt dài 10.000 ký tự
 - Nâng `MAX_PROMPT_CHARS` từ 4000 lên 10000 (chủ yêu cầu). APIMax không công bố giới hạn prompt; ArgoLink chưa rõ. Chưa thử prompt dài thật.
 - Sửa `test_invalid_requests` từ 4001 thành 10001 ký tự vì giới hạn đã đổi. Đủ bộ (máy chủ giả): 2 bài ngẫu nhiên trượt, chạy lại đạt.

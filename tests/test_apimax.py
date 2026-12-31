@@ -226,14 +226,14 @@ def test_customers_never_reach_it(shop):  # noqa: F811
         shop.studio.clouds["apimax"].check_rules({"id": "x", "user_id": c.uid, "status": "waiting"}, 0.01)
 
 
-# --- Muse 1.5: khách dùng nguồn này khi chủ mở bán ------------------------------------------------------------
+# --- Muse 2.0 Flash: khách dùng nguồn này khi chủ mở bán ------------------------------------------------------------
 
 LITE = 4 * 200
 
 
 @pytest.fixture
 def both(make_client, paths, server, fake):  # noqa: F811
-    """Hai nguồn cùng chạy, đã có tài khoản chủ và giá. Muse 1.5 chưa mở bán."""
+    """Hai nguồn cùng chạy, đã có tài khoản chủ và giá. Muse 2.0 Flash chưa mở bán."""
     keys = MemoryKeys()  # noqa: F811
     c = make_client(providers={**build_providers(paths), "argolink": ArgoLinkProvider(paths, keys, ArgoLinkClient(fake.url, timeout=3, create_timeout=3)),
                                "apimax": ApiMaxProvider(paths, keys, ApiMaxClient(server.url, timeout=3, create_timeout=3))})
@@ -259,10 +259,10 @@ def sell(both, on=True):  # noqa: F811
 
 def test_closed_until_the_owner_opens_it(both, server):
     c = both.customer(money=10000)
-    assert [m["name"] for m in c.get("/api/my").json()["models"]] == ["Muse 2"]
+    assert [m["name"] for m in c.get("/api/my").json()["models"]] == ["Muse 2.0 Plus"]
     assert c.post("/api/my/jobs", json=lite()).status_code == 503 and c.get("/api/my").json()["balance"] == 10000
     assert sell(both)["lite_problem"] is None
-    assert [(m["name"], m["price_per_second"]) for m in c.get("/api/my").json()["models"]] == [("Muse 2", 400), ("Muse 1.5", 200)]
+    assert [(m["name"], m["price_per_second"]) for m in c.get("/api/my").json()["models"]] == [("Muse 2.0 Plus", 400), ("Muse 2.0 Flash", 200)]
     sell(both, False)
     assert c.post("/api/my/jobs", json=lite()).status_code == 503 and server.posts() == []
 
@@ -276,7 +276,7 @@ def test_customer_pays_the_model_price_and_sees_only_its_shop_name(both, server)
     job = c.post("/api/my/jobs", json=item).json()
     assert c.post("/api/my/jobs", json=item).json()["id"] == job["id"]
     job = done(c, job["id"])
-    assert job["status"] == "completed" and (job["model"], job["model_name"], job["price_vnd"]) == ("lite", "Muse 1.5", LITE)
+    assert job["status"] == "completed" and (job["model"], job["model_name"], job["price_vnd"]) == ("lite", "Muse 2.0 Flash", LITE)
     assert c.get("/api/my").json()["balance"] == 10000 - LITE and len(server.posts()) == 1 and both.fake.posts() == []
     text = "".join(c.get(p).text for p in ("/api/my", "/api/my/jobs", f"/api/my/jobs/{job['id']}", "/api/my/wallet", "/api/my/tickets")).lower()
     assert not [w for w in ("apimax", "argolink", "credit", "0.00215", "usd", "task_") if w in text]
@@ -296,7 +296,7 @@ def test_supplier_name_is_removed_from_refusals(both, server):
     sell(both)
     c = both.customer(money=10000)
     r = c.post("/api/my/jobs", json=lite(ratio="21:9"))
-    assert r.status_code == 422 and "Muse 1.5" in r.text and "APIMax" not in r.text
+    assert r.status_code == 422 and "Muse 2.0 Flash" in r.text and "APIMax" not in r.text
     big = c.post("/api/my/uploads", content=PNG + b"0" * (11 * 1024 * 1024)).json()["name"]
     r = c.post("/api/my/jobs", json=lite(mode="reference_to_video", images=[big]))
     assert r.status_code == 422 and "máy chủ tạo video" in r.text and "APIMax" not in r.text and server.posts() == []
@@ -346,7 +346,7 @@ def test_price_and_margin_guards(both):
     assert put(lite_price_vnd=50).status_code == 422
 
 
-# --- Video tặng: chạy nguồn rẻ, khách thấy là Muse 2 ----------------------------------------------------------
+# --- Video tặng: chạy nguồn rẻ, khách thấy là Muse 2.0 ---------------------------------------------------------
 
 
 def gifted(both):  # noqa: F811
@@ -355,7 +355,7 @@ def gifted(both):  # noqa: F811
     c = both.customer()
     top = c.post("/api/my/topups", json={"amount": 20000}).json()
     assert both.owner.post(f"/api/admin/topups/{top['id']}", json={"received": 20000}).status_code == 200
-    assert done(c, c.post("/api/my/jobs", json=order(confirmed_vnd=1600)).json()["id"])["model_name"] == "Muse 2"
+    assert done(c, c.post("/api/my/jobs", json=order(confirmed_vnd=1600)).json()["id"])["model_name"] == "Muse 2.0 Plus"
     assert c.get("/api/my").json()["free"]["left"] == 1
     return c
 
@@ -365,10 +365,10 @@ def gift(**over):
 
 
 def test_gift_runs_on_the_cheap_source_and_reads_muse_2(both, server):
-    c = gifted(both)  # Muse 1.5 chưa mở bán
+    c = gifted(both)  # Muse 2.0 Flash chưa mở bán
     before = len(both.fake.posts())
     job = done(c, c.post("/api/my/jobs", json=gift()).json()["id"])
-    assert (job["status"], job["model"], job["model_name"], job["price_vnd"]) == ("completed", "main", "Muse 2", 0)
+    assert (job["status"], job["model"], job["model_name"], job["price_vnd"]) == ("completed", "main", "Muse 2.0", 0)
     assert len(server.posts()) == 1 and len(both.fake.posts()) == before
     assert both.studio.db.get_job(job["id"])["provider"] == "apimax"  # chủ vẫn thấy nguồn thật
     text = "".join(c.get(p).text for p in ("/api/my", "/api/my/jobs", f"/api/my/jobs/{job['id']}")).lower()
