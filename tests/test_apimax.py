@@ -401,3 +401,17 @@ def test_gift_uses_the_main_source_when_the_cheap_one_cannot(both, server, why):
     assert r.status_code == 201, r.text
     assert done(c, r.json()["id"])["model_name"] == "Muse 2" and server.posts() == []
     assert both.studio.db.get_job(r.json()["id"])["provider"] == "argolink" and c.get("/api/my").json()["free"]["left"] == 0
+
+
+def test_margin_counts_gifts_at_the_source_that_makes_them(both):
+    offer = {"free_every_vnd": 25000, "free_min_topup": 100000, "free_seconds": 10}
+    cheap = both.owner.put("/api/admin/shop", json=offer).json()["margin_percent"]
+    both.owner.post("/api/providers/apimax/enabled", json={"enabled": False})
+    s = both.owner.get("/api/admin/shop").json()
+    assert not s["gift_lite"] and s["margin_percent"] < cheap  # tắt nguồn rẻ thì tính lại theo nguồn chính
+    floor = round((s["margin_percent"] + cheap) / 2)
+    assert s["margin_percent"] < floor < cheap
+    both.studio.db.save_settings({"min_margin_percent": floor})
+    assert both.owner.put("/api/admin/shop", json=offer).status_code == 422
+    both.owner.post("/api/providers/apimax/enabled", json={"enabled": True})
+    assert both.owner.put("/api/admin/shop", json=offer).status_code == 200

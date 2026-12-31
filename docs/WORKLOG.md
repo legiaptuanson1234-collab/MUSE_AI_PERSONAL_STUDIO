@@ -25,7 +25,7 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 ## 31/12/2026
 - Video tặng của khách chạy bằng APIMax, hiện với khách là **Muse 2 miễn phí** (chủ yêu cầu). Tên đó đúng vì cả hai nguồn đều là model Muse Video 2. Hộp xác nhận nói rõ video miễn phí chờ vài phút, tiếng do máy tự chọn, ảnh chỉ mở đầu gần giống.
   - Tác vụ tặng có `options.gift`; chạy được cả khi Muse 1.5 chưa mở bán. APIMax tắt, hết số dư hoặc không nhận file thì tự chuyển sang ArgoLink (lúc đó chưa gửi gì nên không trả tiền hai lần). Trang Thống kê của chủ vẫn hiện nguồn thật.
-  - Lãi thấp nhất vẫn tính lượt tặng theo nguồn đắt hơn, vì có đường chuyển sang ArgoLink. Cột "Bạn còn lãi" tính theo nguồn đang dùng.
+  - Chốt lãi thấp nhất và cột "Bạn còn lãi" tính lượt tặng theo nguồn đang dùng để tặng (APIMax khi đang bật). Lúc đầu chốt tính theo ArgoLink nên chặn chủ lưu mức tặng cao hơn; đã sửa theo yêu cầu. Khi APIMax tắt hoặc hết số dư, lượt tặng chạy ArgoLink và lãi thấp hơn con số hiện.
   - Kiểm tra bằng máy chủ giả: 5 bài mới đạt trên SQLite và PostgreSQL, bài cũ đạt; bấm thử trên Edge. Bản sao: `backups/before_gift`.
 - APIMax có mục **Từ ảnh** như ArgoLink, ở cả trang chủ và trang khách (trước đó trang chủ chỉ có Theo mẫu nên nhìn như không thêm được ảnh). Một ảnh: mở đầu theo ảnh; nhiều ảnh, tối đa 20: làm ảnh mẫu, gọi bằng "ảnh 1", "ảnh 2". Khung hình tự chọn gần với ảnh đầu tiên.
   - Đọc lại tài liệu APIMax ngày 31/12/2026: chỉ có ảnh tham chiếu, không có trường khung hình đầu. Vì vậy Studio gửi ảnh đó làm tham chiếu kèm câu yêu cầu mở đầu theo ảnh (`OPENING` trong `providers/apimax.py`), và trang nói rõ là có thể không giống hệt.

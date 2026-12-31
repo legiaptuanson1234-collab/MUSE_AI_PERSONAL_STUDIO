@@ -309,6 +309,10 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         """Lượt tặng chạy qua nguồn rẻ của Muse 1.5 và hiện là Muse 2: hai nguồn cùng là model Muse Video 2 nên tên đó đúng."""
         return not studio.manager.blockers(source["lite"])
 
+    def gift_cost(settings: dict) -> float:
+        """Giá gốc mỗi giây của video tặng, theo nguồn đang dùng để tặng."""
+        return cost_per_second(settings, "lite" if gift_ready() else "main") or 0
+
     def offers() -> list[dict]:
         """Các mô hình khách chọn được. Không có cái nào sẵn sàng thì trả về cái đầu, kèm lý do."""
         settings = db.settings()
@@ -324,8 +328,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
             return None
         bonus = max((t["percent"] for t in settings["bonus_tiers"]), default=0)
         gift = settings["free_seconds"] / settings["free_every_vnd"] if settings["free_every_vnd"] else 0
-        dearest = max(base, cost_per_second(settings) or 0)  # lượt miễn phí có thể được dùng cho mô hình đắt hơn
-        return 100 * (1 - (base / sale + dearest * gift) * (1 + bonus / 100))
+        return 100 * (1 - (base / sale + gift_cost(settings) * gift) * (1 + bonus / 100))
 
     def view(job: dict, line: dict[str, int] | None = None) -> dict:
         money, why = accounts.job_money(job["id"]), reasons.of(job)
@@ -731,7 +734,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         # Tiền thật đã nhận, trừ giá gốc đã trả, trừ giá gốc sẽ phải trả khi khách tiêu hết ví (kể cả tiền thưởng).
         profit = paid - cost * settings["usd_vnd"] - owed * max(rates) if rates else None
         return {**{k: settings[k] for k in ShopIn.model_fields}, "has_qr": settings["has_qr"], "problem": offers()[0]["problem"], "lite_name": MODELS["lite"][0], "lite_problem": not_ready("lite"),
-                "lite_cost_vnd": cost_per_second(settings, "lite"), "gift_cost_vnd": cost_per_second(settings, "lite" if gift_ready() else "main"), "gift_lite": gift_ready(), "lite_margin_percent": worst_margin(settings, "lite"), "token_vnd": config.TOKEN_VND, "margin_percent": worst_margin(settings), "banks": vietqr.BANKS, "auto_qr": bank_ready(settings),
+                "lite_cost_vnd": cost_per_second(settings, "lite"), "gift_cost_vnd": gift_cost(settings), "gift_lite": gift_ready(), "lite_margin_percent": worst_margin(settings, "lite"), "token_vnd": config.TOKEN_VND, "margin_percent": worst_margin(settings), "banks": vietqr.BANKS, "auto_qr": bank_ready(settings),
                 "cost_vnd_per_second": base, "paid_vnd": paid, "profit_vnd": profit,
                 "sold_vnd": sold, "cost_vnd": cost * settings["usd_vnd"], "owed_vnd": owed, "bonus_vnd": given, "free_used": free_used, "free_vnd": free_usd * settings["usd_vnd"]}
 
