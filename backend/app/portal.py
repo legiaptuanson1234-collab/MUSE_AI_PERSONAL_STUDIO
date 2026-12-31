@@ -5,6 +5,7 @@ nhà cung cấp, giá gốc, số dư hay lỗi kỹ thuật; những thứ đó
 """
 from __future__ import annotations
 
+import logging
 import os
 import re
 import threading
@@ -304,6 +305,10 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
     def cost_per_second(settings: dict, kind: str = "main") -> float | None:
         return source[kind].price.usd_per_second * settings["usd_vnd"] if source[kind].price else None
 
+    def gift_ready() -> bool:
+        """Lượt tặng chạy qua nguồn rẻ của Muse 1.5 và hiện là Muse 2: hai nguồn cùng là model Muse Video 2 nên tên đó đúng."""
+        return not studio.manager.blockers(source["lite"])
+
     def offers() -> list[dict]:
         """Các mô hình khách chọn được. Không có cái nào sẵn sàng thì trả về cái đầu, kèm lý do."""
         settings = db.settings()
@@ -334,7 +339,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         done = job["status"] == "completed"
         options, meta, keep = job["options"], job["metadata"], db.settings()["keep_days"]
         return {
-            "id": job["id"], "code": job_code(job["id"]), "model": (kind := SHOWN_AS.get(job["provider"], "main")), "model_name": MODELS[kind][0], "status": job["status"], "stage": stage, "progress": job["progress"] if job["submitted_at"] else None,
+            "id": job["id"], "code": job_code(job["id"]), "model": (kind := "main" if options.get("gift") else SHOWN_AS.get(job["provider"], "main")), "model_name": MODELS[kind][0], "status": job["status"], "stage": stage, "progress": job["progress"] if job["submitted_at"] else None,
             "can_cancel": waiting, "mode": job["mode"], "prompt": job["prompt"], "ratio": job["ratio"], "duration": job["duration"], "audio": options.get("audio", True),
             "images": job["images"], "ref_videos": options.get("ref_videos") or [], "ref_audios": options.get("ref_audios") or [],
             "created_at": job["created_at"], "submitted_at": job["submitted_at"], "finished_at": job["finished_at"], **money,
@@ -371,7 +376,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         models = offers()
         return {"user": user, "balance": accounts.balance(user["id"]), "models": models, "price_per_second": models[0]["price_per_second"], "problem": models[0]["problem"],
                 "active": len(active), "max_active": settings["max_active_per_user"], "max_bulk": config.MAX_BULK, "parallel": settings["parallel_videos"], "studio_name": settings["studio_name"], "contact": settings["contact"],
-                "max_prompt_chars": config.MAX_PROMPT_CHARS, "min_topup": MIN_TOPUP, "bonus_tiers": settings["bonus_tiers"], "free": accounts.free(user["id"]), "token_vnd": config.TOKEN_VND,
+                "max_prompt_chars": config.MAX_PROMPT_CHARS, "min_topup": MIN_TOPUP, "bonus_tiers": settings["bonus_tiers"], "free": {**accounts.free(user["id"]), "simple": gift_ready()}, "token_vnd": config.TOKEN_VND,
                 "max_join": config.MAX_JOIN, "max_join_seconds": config.MAX_JOIN_SECONDS, "finished": [{**j, "code": job_code(j["id"])} for j in db.just_finished(user["id"])],
                 "bank": {k: settings[f"bank_{k}"] for k in ("name", "account", "holder")} | {"qr_url": "/api/my/qr" if settings["has_qr"] else None}}
 
@@ -397,7 +402,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         warnings = content_rules.warnings(body.prompt)
         if body.images or body.ref_videos or body.ref_audios:
             warnings.append("Máy không kiểm tra được ảnh và file bạn tải lên. Chỉ tiếp tục nếu chúng không có nội dung bị cấm và bạn có quyền dùng.")
-        return {"price": price(body.duration, body.model), "balance": accounts.balance(user["id"]), "warnings": warnings, "problem": not_ready(body.model), "free": accounts.free(user["id"])}
+        return {"price": price(body.duration, body.model), "balance": accounts.balance(user["id"]), "warnings": warnings, "problem": not_ready(body.model), "free": {**accounts.free(user["id"]), "simple": gift_ready()}}
 
     @my.post("/jobs", status_code=201)
     def order(request: Request, body: OrderIn):
@@ -427,13 +432,24 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
                     raise AccountError("Bạn đã dùng hết lượt miễn phí.", 409)
             if accounts.balance(user["id"]) < cost_vnd:
                 raise AccountError("Ví không đủ token cho video này. Hãy nạp thêm.", 402)
-            try:
-                pid = MODELS[body.model][1]
+            def place(kind: str, gift: bool) -> dict:
+                pid = MODELS[kind][1]
                 base = studio.clouds[pid].preflight(body.duration)["cost_usd"]
-                job = studio.create_jobs([{
+                return studio.create_jobs([{
                     "request_id": body.request_id, "mode": body.mode, "prompt": body.prompt, "ratio": body.ratio, "duration": body.duration, "images": body.images,
                     "provider_id": pid, "confirmed_cost_usd": base,
-                    "options": {"audio": body.audio, "ref_videos": body.ref_videos, "ref_audios": body.ref_audios}}], user["id"], cost_vnd)[0]
+                    "options": {"audio": body.audio, "ref_videos": body.ref_videos, "ref_audios": body.ref_audios, **({"gift": True} if gift else {})}}], user["id"], cost_vnd)[0]
+
+            try:
+                job = None
+                if body.free and gift_ready():
+                    try:
+                        job = place("lite", True)
+                    except (Unsupported, ProviderError) as exc:  # chưa gửi gì: file quá lớn, hết số dư... thì dùng mô hình khách chọn
+                        if body.model == "lite":
+                            raise
+                        logging.getLogger(__name__).info("Lượt tặng chuyển sang nguồn chính: %s", exc)
+                job = job or place(body.model, False)
             except NotEnoughMoney as exc:
                 raise AccountError(f"{exc} Hãy nạp thêm.", 402) from None
             except Unsupported as exc:
@@ -715,7 +731,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         # Tiền thật đã nhận, trừ giá gốc đã trả, trừ giá gốc sẽ phải trả khi khách tiêu hết ví (kể cả tiền thưởng).
         profit = paid - cost * settings["usd_vnd"] - owed * max(rates) if rates else None
         return {**{k: settings[k] for k in ShopIn.model_fields}, "has_qr": settings["has_qr"], "problem": offers()[0]["problem"], "lite_name": MODELS["lite"][0], "lite_problem": not_ready("lite"),
-                "lite_cost_vnd": cost_per_second(settings, "lite"), "lite_margin_percent": worst_margin(settings, "lite"), "token_vnd": config.TOKEN_VND, "margin_percent": worst_margin(settings), "banks": vietqr.BANKS, "auto_qr": bank_ready(settings),
+                "lite_cost_vnd": cost_per_second(settings, "lite"), "gift_cost_vnd": cost_per_second(settings, "lite" if gift_ready() else "main"), "gift_lite": gift_ready(), "lite_margin_percent": worst_margin(settings, "lite"), "token_vnd": config.TOKEN_VND, "margin_percent": worst_margin(settings), "banks": vietqr.BANKS, "auto_qr": bank_ready(settings),
                 "cost_vnd_per_second": base, "paid_vnd": paid, "profit_vnd": profit,
                 "sold_vnd": sold, "cost_vnd": cost * settings["usd_vnd"], "owed_vnd": owed, "bonus_vnd": given, "free_used": free_used, "free_vnd": free_usd * settings["usd_vnd"]}
 

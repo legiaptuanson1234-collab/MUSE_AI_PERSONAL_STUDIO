@@ -200,7 +200,7 @@ export const shop = guarded({
     const left = rows.map(() => el("td", { className: "num" })), gets = rows.map(() => el("p", { className: "hint nowrap" })), loss = el("p", { className: "notice", hidden: true });
     const tiers = () => rows.map(([a, b]) => ({ amount: number(a), percent: number(b) })).filter((t) => t.amount && t.percent);
     /** Lãi khi khách nạp đúng mức này rồi tiêu hết cả thưởng lẫn lượt miễn phí. */
-    const gain = (paid, percent) => { const all = paid + Math.floor(paid * percent / 100), turns = number(every) && paid >= number(least) ? Math.floor(all / number(every)) : 0; return paid - all / number(price) * base - turns * Number(long.value) * base; };
+    const gain = (paid, percent) => { const all = paid + Math.floor(paid * percent / 100), turns = number(every) && paid >= number(least) ? Math.floor(all / number(every)) : 0; return paid - all / number(price) * base - turns * Number(long.value) * (s.gift_cost_vnd || base); };
     const drawGain = () => {
       let bad = false;
       rows.forEach(([a, b], i) => {
@@ -218,7 +218,7 @@ export const shop = guarded({
     drawGain();
     const offers = el("section", { className: "panel form wide-panel" }, el("h2", {}, "Gói token"), el("p", { className: "hint" }, `1 token = ${TOKEN}₫. Trang ví của khách luôn có gói 50.000₫, cộng thêm mỗi mức bên dưới là một gói. Khách nạp số khác thì được thưởng theo mức gần nhất đã đạt. Để trống là không có.`),
       el("div", { className: "table-wrap" }, el("table", { className: "bonus" }, el("thead", {}, el("tr", {}, el("th", {}, "Nạp từ (₫)"), el("th", {}, "Thưởng (%)"), el("th", { className: "num" }, "Bạn còn lãi"))), el("tbody", {}, rows.map(([a, b], i) => el("tr", {}, el("td", {}, a, gets[i]), el("td", {}, b), left[i]))))), loss,
-      el("h3", {}, "Lượt miễn phí"), el("p", { className: "hint" }, `Ví khách không bị trừ, bạn trả giá gốc${base ? `, khoảng ${money(base * s.free_seconds)} cho video ${s.free_seconds} giây` : ""}.`),
+      el("h3", {}, "Lượt miễn phí"), el("p", { className: "hint" }, `Ví khách không bị trừ, bạn trả giá gốc${s.gift_cost_vnd ? `, khoảng ${money(s.gift_cost_vnd * s.free_seconds)} cho video ${s.free_seconds} giây` : ""}. ${s.gift_lite ? "Video tặng chạy bằng APIMax, khách thấy tên Muse 2. APIMax không nhận được thì mới chạy bằng ArgoLink." : "APIMax chưa bật nên video tặng đang chạy bằng ArgoLink."}`),
       field("Chỉ khách đã nạp tổng từ (₫)", least), field("Tặng 1 lượt mỗi khi khách tiêu (₫)", every, "Để trống là không tặng."), field("Mỗi lượt dài tối đa", long),
       field("Lãi thấp nhất cho phép (%)", floor, s.margin_percent == null ? "Để trống là không chặn." : `Hiện tại trường hợp xấu nhất còn lãi ${Math.round(s.margin_percent)}%. Giá hay thưởng làm lãi thấp hơn mức này thì Studio không cho lưu. Để trống là không chặn.`),
       el("div", {}, button("Lưu gói và ưu đãi", () => save({ min_margin_percent: number(floor), bonus_tiers: tiers(), free_every_vnd: number(every), free_min_topup: number(least), free_seconds: Number(long.value) }), "primary")),

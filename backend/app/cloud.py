@@ -459,7 +459,8 @@ class ApiMaxRunner(CloudRunner):
         return {"on": False, "used": False, "passed": True, "limit_usd": None, "job_id": None}
 
     def check_rules(self, job: dict, cost: float) -> None:
-        if job.get("user_id") and not self.db.settings()["lite_open"] and not job.get("submitted_at"):
+        gift = (job.get("options") or {}).get("gift")  # lượt tặng luôn được dùng nguồn này, kể cả khi chưa mở bán
+        if job.get("user_id") and not gift and not self.db.settings()["lite_open"] and not job.get("submitted_at"):
             raise ProviderError("Nguồn này đang thử, chưa mở cho khách.")
         super().check_rules(job, cost)
 

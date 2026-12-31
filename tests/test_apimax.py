@@ -344,3 +344,60 @@ def test_price_and_margin_guards(both):
     r = put(lite_price_vnd=200, lite_open=True)
     assert r.status_code == 200 and 70 < r.json()["lite_margin_percent"] < 73  # 1 - 0,00215 * 26300 / 200
     assert put(lite_price_vnd=50).status_code == 422
+
+
+# --- Video tặng: chạy nguồn rẻ, khách thấy là Muse 2 ----------------------------------------------------------
+
+
+def gifted(both):  # noqa: F811
+    # Tặng dày hơn mức có lãi để thử cho nhanh, nên ghi thẳng, không qua chốt chặn lỗ của trang chủ.
+    both.studio.db.save_settings({"free_every_vnd": 1600, "free_min_topup": 20000, "free_seconds": 5})
+    c = both.customer()
+    top = c.post("/api/my/topups", json={"amount": 20000}).json()
+    assert both.owner.post(f"/api/admin/topups/{top['id']}", json={"received": 20000}).status_code == 200
+    assert done(c, c.post("/api/my/jobs", json=order(confirmed_vnd=1600)).json()["id"])["model_name"] == "Muse 2"
+    assert c.get("/api/my").json()["free"]["left"] == 1
+    return c
+
+
+def gift(**over):
+    return order(free=True, confirmed_vnd=0, **over)
+
+
+def test_gift_runs_on_the_cheap_source_and_reads_muse_2(both, server):
+    c = gifted(both)  # Muse 1.5 chưa mở bán
+    before = len(both.fake.posts())
+    job = done(c, c.post("/api/my/jobs", json=gift()).json()["id"])
+    assert (job["status"], job["model"], job["model_name"], job["price_vnd"]) == ("completed", "main", "Muse 2", 0)
+    assert len(server.posts()) == 1 and len(both.fake.posts()) == before
+    assert both.studio.db.get_job(job["id"])["provider"] == "apimax"  # chủ vẫn thấy nguồn thật
+    text = "".join(c.get(p).text for p in ("/api/my", "/api/my/jobs", f"/api/my/jobs/{job['id']}")).lower()
+    assert "apimax" not in text and "gift" not in text
+    assert c.post("/api/my/jobs", json=gift()).status_code == 409 and c.post("/api/my/jobs", json=lite()).status_code == 503
+
+
+def test_failed_gift_comes_back(both, server):
+    c = gifted(both)
+    server.result = "failed"
+    assert done(c, c.post("/api/my/jobs", json=gift()).json()["id"])["status"] == "failed"
+    end = time.time() + 10
+    while c.get("/api/my").json()["free"]["left"] != 1 and time.time() < end:
+        time.sleep(0.03)
+    assert c.get("/api/my").json()["free"]["left"] == 1
+
+
+@pytest.mark.parametrize("why", ["off", "empty", "ratio"])
+def test_gift_uses_the_main_source_when_the_cheap_one_cannot(both, server, why):
+    c = gifted(both)
+    extra = {}
+    if why == "off":
+        both.owner.post("/api/providers/apimax/enabled", json={"enabled": False})
+    elif why == "empty":
+        server.credits = 0
+        both.studio.providers["apimax"].balance = None
+    else:
+        extra = {"mode": "image_to_video", "ratio": "adaptive", "images": [c.post("/api/my/uploads", content=PNG).json()["name"]]}
+    r = c.post("/api/my/jobs", json=gift(**extra))
+    assert r.status_code == 201, r.text
+    assert done(c, r.json()["id"])["model_name"] == "Muse 2" and server.posts() == []
+    assert both.studio.db.get_job(r.json()["id"])["provider"] == "argolink" and c.get("/api/my").json()["free"]["left"] == 0
