@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import config, content_rules, flows, gpu, netguard, portal, reasons, system
+from . import config, content_rules, flows, gpu, netguard, portal, reasons, sample_pack, system
 from . import stats as numbers
 from .accounts import job_code
 from .cloud import public as public_cloud
@@ -453,6 +453,10 @@ def create_app(paths: config.Paths | None = None, providers: dict | None = None)
         return studio.purge_jobs(body.ids)
 
     app.include_router(flows.router(lambda _: studio.paths.flows))
+
+    @app.get("/api/my/flow-samples")
+    def flow_samples():
+        return sample_pack.flows(studio.paths)
 
     def own_flows(request: Request):
         if request.state.user is None:

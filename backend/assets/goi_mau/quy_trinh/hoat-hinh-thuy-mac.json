@@ -1,0 +1,188 @@
+{
+ "id": "hoat-hinh-thuy-mac",
+ "name": "Hoạt hình thủy mặc 3 cảnh",
+ "note": "3 nhân vật giữ nguyên qua mọi cảnh, cảnh 2 nối tiếp cảnh 1, cuối cùng ghép thành một video.",
+ "graph": {
+  "nodes": [
+   {
+    "id": "c98458b3-19ac-4f65-8867-6ef25b036642",
+    "type": "character",
+    "x": 701,
+    "y": 1150,
+    "file": {
+     "name": "7738f85e7b4d4166bb3a662e1110b629.png",
+     "label": "meo-den-chuan-lam-phim.png"
+    },
+    "title": "mèo đen",
+    "text": "Nhân vật hoạt hình mèo đen mắt cam, đeo chuỗi hạt nâu nhỏ có tua. Giữ nguyên màu lông đen, mắt cam, hình dáng tai, đuôi, chuỗi hạt và tỷ lệ cơ thể trong mọi cảnh. Phong cách tranh thủy mặc Á Đông pha gouache tối giản, viền mực đen mảnh."
+   },
+   {
+    "id": "a5a89812-6407-4b4f-9d61-7adce29714e8",
+    "type": "character",
+    "x": 688,
+    "y": 453,
+    "file": {
+     "name": "a05f1298949a4f0da4cb273ef9868e97.png",
+     "label": "chu-tieu-chuan-lam-phim.png"
+    },
+    "title": "chú tiểu",
+    "text": "Nhân vật hoạt hình chú tiểu đầu trọc, mặt tròn, mắt xanh xám lớn, áo nâu rộng, chuỗi hạt nâu, dép vải. Giữ nguyên mặt, mắt, trang phục, chuỗi hạt, tỷ lệ cơ thể và màu sắc trong mọi cảnh. Phong cách tranh thủy mặc Á Đông pha gouache tối giản, viền mực đen mảnh."
+   },
+   {
+    "id": "7c3dc01c-8662-4b84-9bcc-70ad77a9db4f",
+    "type": "character",
+    "x": 711,
+    "y": 1840,
+    "file": {
+     "name": "dc8c21b97edc4be082aa64ac57879ea9.png",
+     "label": "nha-su-gia-chuan-lam-phim.png"
+    },
+    "title": "nhà sư già",
+    "text": "Nhân vật hoạt hình nhà sư già đầu trọc, lông mày trắng rất dài, râu trắng dài, áo nâu đất rộng, chuỗi hạt nâu, dép vải. Giữ nguyên mặt, lông mày, râu, trang phục, chuỗi hạt, tỷ lệ cơ thể và màu sắc trong mọi cảnh. Phong cách tranh thủy mặc Á Đông pha gouache tối giản, viền mực đen mảnh."
+   },
+   {
+    "id": "9339e52d-63e1-4476-8af4-4ae6be0b393c",
+    "type": "image",
+    "x": 40,
+    "y": 1269,
+    "file": {
+     "name": "eca4153b518242c4b469a473afa25984.png",
+     "label": "boi-canh-thuy-mac-tham-chieu.png"
+    },
+    "text": "Ảnh bối cảnh tham chiếu cố định cho mọi cảnh: mỏm đá và cây thông cổ ở bên trái, thung lũng sương trắng ở giữa, vách núi xanh xám và vòng tròn sáng ở bên phải. Giữ nguyên địa điểm, bố cục, phong cách tranh thủy mặc, bảng màu và ánh sáng trong mọi cảnh. Nhân vật đứng trên mỏm đá bên trái. Không tự tạo địa điểm mới."
+   },
+   {
+    "id": "e0c80d62-5b53-424e-a5f3-0bd7fe73659b",
+    "type": "image",
+    "x": 1188,
+    "y": 40,
+    "file": {
+     "name": "dba2bb49b97941d59ea190662e876d43.png",
+     "label": "keyframe-canh-1.png"
+    },
+    "text": "Keyframe đầu Cảnh 1: toàn cảnh ba nhân vật trên mỏm đá, nhà sư già đưa tay về vòng tròn sáng, chú tiểu chắp tay, mèo đen ngồi bên phải. Giữ nguyên bố cục, vị trí nhân vật, chiều sâu ba lớp và phong cách tranh thủy mặc."
+   },
+   {
+    "id": "8bbc235a-30f0-4115-b489-bf188dcc6eeb",
+    "type": "video",
+    "text": "Toàn cảnh ngang 16:9, một cảnh liên tục, mở đầu đúng bố cục ảnh keyframe Cảnh 1. Trên mỏm đá bên trái, nhà sư già đứng trái, chú tiểu đứng giữa, mèo đen ngồi phải, cả ba quay mặt về phía thung lũng và vòng tròn sáng bên phải. 0–2 giây: nhà sư già giữ tay phải đang đưa về phía vòng tròn sáng, chú tiểu đang chắp tay nhìn theo, mèo đen ngồi yên, sương trôi chậm. 2–4 giây: camera đẩy vào chậm về phía chú tiểu, áo và lông mày nhà sư lay nhẹ theo gió. Dựng không gian có chiều sâu ba lớp: cành thông và sương ở tiền cảnh, nhân vật ở trung cảnh, thung lũng và vách núi ở hậu cảnh; camera di chuyển tạo parallax rõ ràng. Nhân vật có bóng đổ mềm trên đá, chân tiếp xúc thật với mặt đá, sương đi qua trước và sau nhân vật. Nhân vật không nói chuyện, không lời thoại, không nhạc nền, chỉ có âm thanh gió và thiên nhiên rất nhẹ. Không thêm nhân vật, không biến dạng mặt, tay, trang phục hoặc chuỗi hạt.",
+    "provider": "main",
+    "duration": 4,
+    "ratio": "16:9",
+    "audio": true,
+    "job": null,
+    "sample": "5a3c0f1e7b9d4c2f8e6a1d0b3c5f7e91.mp4",
+    "x": 1717,
+    "y": 130
+   },
+   {
+    "id": "075b330b-e2c5-4eeb-954c-32a0f4d3bfd6",
+    "type": "video",
+    "text": "Tiếp tục đúng khung cuối của cảnh trước, giữ nguyên góc máy, vị trí nhân vật, ánh sáng, sương và bố cục, không cắt cảnh, không nhảy khung hình. Chú tiểu đang chắp tay ở trung tâm, nhà sư già ở bên trái với tay phải đang đưa về phía vòng tròn sáng, mèo đen ngồi bên phải. 0–2 giây: camera tiếp tục đẩy vào chậm về phía chú tiểu, chú tiểu giữ nguyên hai tay chắp trước ngực và nhìn về phía vòng tròn sáng. 2–4 giây: chú tiểu quay đầu chậm về thẳng camera, mỉm cười rất nhẹ và chớp mắt một lần, nhà sư già hạ tay phải xuống chậm, mèo đen vẫn ngồi yên. Cành thông và sương ở tiền cảnh, nhân vật ở trung cảnh, thung lũng và vòng tròn sáng ở hậu cảnh; camera di chuyển tạo parallax rõ ràng. Nhân vật không nói chuyện, không lời thoại, không nhạc nền, chỉ có âm thanh gió và thiên nhiên rất nhẹ. Không thêm nhân vật, không biến dạng mặt, tay, trang phục hoặc chuỗi hạt.",
+    "provider": "main",
+    "duration": 4,
+    "ratio": "16:9",
+    "audio": true,
+    "job": null,
+    "sample": "7d1e9b4a2c6f4e0d9b8a5c3e1f7d2b64.mp4",
+    "x": 2117,
+    "y": 775
+   },
+   {
+    "id": "016795d4-6989-406e-8087-ba47288411b8",
+    "type": "video",
+    "text": "Trung cảnh ngang 16:9 từ phía sau lưng ba nhân vật trên mỏm đá dưới cây thông, một cảnh liên tục, không dùng keyframe. Nhà sư già đứng trái, chú tiểu đứng giữa, mèo đen ngồi phải, cả ba nhìn về thung lũng sương và vòng tròn sáng ở xa bên phải. Chỉ thấy lưng, gáy, vai và một phần nghiêng mặt của nhà sư già và chú tiểu. 0–2 giây: ba nhân vật đứng yên, sương trôi qua tiền cảnh, cành thông lay nhẹ. 2–4 giây: chú tiểu quay đầu sang trái nhìn nhà sư già, nhà sư già hơi cúi đầu xuống nhìn chú tiểu, mèo đen vẫn ngồi yên nhìn về vòng tròn sáng. Lá thông và sương ở tiền cảnh, nhân vật ở trung cảnh, thung lũng và vách núi ở hậu cảnh; camera đứng yên, các lớp sương di chuyển khác tốc độ tạo chiều sâu. Nhân vật không nói chuyện, không lời thoại, không nhạc nền, chỉ có âm thanh gió và thiên nhiên rất nhẹ. Không thêm nhân vật, không biến dạng đầu, tai, tay, trang phục hoặc chuỗi hạt.",
+    "provider": "main",
+    "duration": 4,
+    "ratio": "16:9",
+    "audio": true,
+    "job": null,
+    "sample": "c2f8a6d4e0b14f7c8d3e9a5b1c7f0e36.mp4",
+    "x": 1908,
+    "y": 1805
+   },
+   {
+    "id": "e8d6408b-fa1e-4f0f-ba13-d5c402d94fe1",
+    "type": "join",
+    "sample": "e91b7c5d3a0f4826b4d8f6c2a7e5130d.mp4",
+    "x": 2943,
+    "y": 992
+   }
+  ],
+  "wires": [
+   {
+    "from": "a5a89812-6407-4b4f-9d61-7adce29714e8",
+    "to": "8bbc235a-30f0-4115-b489-bf188dcc6eeb"
+   },
+   {
+    "from": "7c3dc01c-8662-4b84-9bcc-70ad77a9db4f",
+    "to": "8bbc235a-30f0-4115-b489-bf188dcc6eeb"
+   },
+   {
+    "from": "c98458b3-19ac-4f65-8867-6ef25b036642",
+    "to": "8bbc235a-30f0-4115-b489-bf188dcc6eeb"
+   },
+   {
+    "from": "9339e52d-63e1-4476-8af4-4ae6be0b393c",
+    "to": "8bbc235a-30f0-4115-b489-bf188dcc6eeb"
+   },
+   {
+    "from": "e0c80d62-5b53-424e-a5f3-0bd7fe73659b",
+    "to": "8bbc235a-30f0-4115-b489-bf188dcc6eeb"
+   },
+   {
+    "from": "c98458b3-19ac-4f65-8867-6ef25b036642",
+    "to": "075b330b-e2c5-4eeb-954c-32a0f4d3bfd6"
+   },
+   {
+    "from": "a5a89812-6407-4b4f-9d61-7adce29714e8",
+    "to": "075b330b-e2c5-4eeb-954c-32a0f4d3bfd6"
+   },
+   {
+    "from": "7c3dc01c-8662-4b84-9bcc-70ad77a9db4f",
+    "to": "075b330b-e2c5-4eeb-954c-32a0f4d3bfd6"
+   },
+   {
+    "from": "9339e52d-63e1-4476-8af4-4ae6be0b393c",
+    "to": "075b330b-e2c5-4eeb-954c-32a0f4d3bfd6"
+   },
+   {
+    "from": "8bbc235a-30f0-4115-b489-bf188dcc6eeb",
+    "to": "075b330b-e2c5-4eeb-954c-32a0f4d3bfd6"
+   },
+   {
+    "from": "a5a89812-6407-4b4f-9d61-7adce29714e8",
+    "to": "016795d4-6989-406e-8087-ba47288411b8"
+   },
+   {
+    "from": "c98458b3-19ac-4f65-8867-6ef25b036642",
+    "to": "016795d4-6989-406e-8087-ba47288411b8"
+   },
+   {
+    "from": "7c3dc01c-8662-4b84-9bcc-70ad77a9db4f",
+    "to": "016795d4-6989-406e-8087-ba47288411b8"
+   },
+   {
+    "from": "9339e52d-63e1-4476-8af4-4ae6be0b393c",
+    "to": "016795d4-6989-406e-8087-ba47288411b8"
+   },
+   {
+    "from": "8bbc235a-30f0-4115-b489-bf188dcc6eeb",
+    "to": "e8d6408b-fa1e-4f0f-ba13-d5c402d94fe1"
+   },
+   {
+    "from": "075b330b-e2c5-4eeb-954c-32a0f4d3bfd6",
+    "to": "e8d6408b-fa1e-4f0f-ba13-d5c402d94fe1"
+   },
+   {
+    "from": "016795d4-6989-406e-8087-ba47288411b8",
+    "to": "e8d6408b-fa1e-4f0f-ba13-d5c402d94fe1"
+   }
+  ],
+  "view": {
+   "x": 0,
+   "y": 0,
+   "z": 0.31
+  }
+ }
+}

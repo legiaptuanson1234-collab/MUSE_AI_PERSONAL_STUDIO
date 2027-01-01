@@ -20,6 +20,16 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
+## 01/01/2027 (gói mẫu đi kèm mã nguồn, mẫu quy trình cho khách)
+- Chủ dự án yêu cầu đưa video mẫu và mẫu quy trình hoạt hình lên git để VPS có sẵn; khách bấm mẫu quy trình thì mở ra đúng bảng của chủ, tách riêng với mẫu video thường.
+- `backend/assets/goi_mau/` (khoảng 103 MB): 6 video mẫu (sách và son đang ẩn như trên máy này) và mẫu "Hoạt hình thủy mặc 3 cảnh" gồm 5 ảnh, video của 3 cảnh và video ghép. Bảng 3 cảnh này chưa từng được lưu thành mẫu, nên được dựng lại từ 3 tác vụ đã tạo (2D98C216, BC3F64D3, B4151763): mô tả và thứ tự ảnh lấy nguyên văn, vị trí khối lấy theo ảnh chụp.
+- `backend/app/sample_pack.py` cài gói khi container mở. Mỗi video mẫu cài một lần (`pack_done`); mục chủ đã sửa, đã có video hoặc đã xoá trên máy đó thì giữ nguyên. Bản Windows không chạy bước này nên không có mẫu quy trình.
+- Trang Video mẫu của khách có hai phần Mẫu video và Mẫu quy trình. Mẫu quy trình cũng nằm trong hộp Mẫu của tôi ở trang Quy trình, cả bên chủ. Khối chưa có video thì hiện video của mẫu, ghi rõ là của mẫu. Đường đọc mẫu: `GET /api/my/flow-samples`.
+- Mẫu video thường nay luôn chọn Muse 2.0 Plus (đúng model đã tạo ra chúng), và ghi model, cách tạo, số giây, khung hình trên thẻ.
+- Kiểm tra (máy chủ giả): 666 bài, 665 đạt ngay; `test_new_studio_follows_worker_that_survived` lỗi khi máy chạy nặng, chạy lại riêng cả file thì đạt. Xem trên Edge bằng tài khoản khách và chủ, cả tiếng Anh và tiếng Trung. Chạy container thật với PostgreSQL và dữ liệu trống: cài đủ. Docker máy này đã chạy bản mới, dữ liệu không đổi.
+- Lưu ý: kho GitHub đang công khai nên ảnh nhân vật và video trong gói cũng xem được công khai.
+- Còn chờ chủ: cập nhật VPS, chuyển SePay sang VPS, chọn số ngày giữ video.
+
 ## 01/01/2027 (công tắc Chế độ thử bật tắt tự do)
 - Chủ dự án yêu cầu bật và tắt được Chế độ thử lúc nào cũng được. Trước đây phải có một video thử tạo xong mới tắt được. Nay tắt sớm thì hỏi lại một lần; bật lại cũng hỏi vì khách sẽ thấy bảo trì. API vẫn từ chối tắt sớm nếu không kèm `confirmed`, nên bài kiểm tra cũ giữ nguyên.
 - Kiểm tra (máy chủ giả): 662 bài đạt, thêm `tests/test_trial_switch.py`. Bấm thử trên Edge. Đã chạy bản mới trên Docker máy này.

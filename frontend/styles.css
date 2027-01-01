@@ -257,6 +257,7 @@ input[type=range] { padding: 0; border: 0; background: none; accent-color: var(-
 .sample { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; background: var(--well); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; } .sample video { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; object-fit: contain; }
 .section > h2 + *, .panel > h2 + .sample { margin-top: 12px; }
 .job-card > .sample { aspect-ratio: 4 / 5; flex: none; }
+.flow-card > .sample[data-ratio="16:9"] { aspect-ratio: 16 / 9; }
 .kind { display: grid; place-items: center; height: 54px; background: var(--well); border-radius: 7px; font-size: .85rem; }
 .big-money { font: 650 2.5rem/1.15 "Segoe UI Variable Display", "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; } .plus { color: var(--completed); }
 .bank { display: flex; flex-wrap: wrap; gap: 20px; } .bank .stack { flex: 1 1 260px; } .qr { width: 210px; max-width: 100%; border-radius: 8px; background: #fff; }

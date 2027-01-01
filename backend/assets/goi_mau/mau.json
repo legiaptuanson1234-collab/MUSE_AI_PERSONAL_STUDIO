@@ -1,0 +1,156 @@
+[
+ {
+  "id": "huong-dan",
+  "title": "Video hướng dẫn sử dụng",
+  "note": "Hiện ở đầu trang Trợ giúp của khách.",
+  "prompt": "",
+  "ratio": "16:9",
+  "duration": 4,
+  "hidden": false,
+  "position": 0,
+  "video": false
+ },
+ {
+  "id": "do-an",
+  "title": "Đồ ăn",
+  "note": "Khói, tiếng xèo xèo, nhìn là thèm.",
+  "prompt": "Cảnh quay điện ảnh, trung cảnh một đầu bếp Việt Nam đang xào mì trên chảo lửa ở chợ đêm đông đúc. Lửa bùng lên khi mì được hất tung rồi rơi lại vào chảo, khói và tia lửa bay lên, ánh đèn lồng ấm chiếu lên khuôn mặt tập trung. Máy quay tiến chậm lại gần. Chân thực, da tự nhiên, hậu cảnh mờ. Âm thanh: tiếng dầu xèo xèo, tiếng lửa bùng, tiếng muôi va vào chảo, tiếng người trong chợ. Không có nhạc.",
+  "ratio": "16:9",
+  "duration": 4,
+  "hidden": false,
+  "position": 1,
+  "video": true
+ },
+ {
+  "id": "hoat-hinh",
+  "title": "Hoạt hình",
+  "note": "Nét vẽ 2D, màu tươi.",
+  "prompt": "Hoạt hình 2D nét sạch, một chú cáo nhỏ quàng khăn đỏ chạy qua đồi cỏ, lá vàng bay theo gió, màu tươi, máy quay lia theo. Âm thanh: gió nhẹ, tiếng lá xào xạc.",
+  "ratio": "16:9",
+  "duration": 5,
+  "hidden": true,
+  "position": 2,
+  "video": false
+ },
+ {
+  "id": "theo-video-selfie",
+  "title": "Theo mẫu: selfie ở quán",
+  "note": "Cần 1 ảnh nhân vật 6 góc và 1 video mẫu. Sửa lại phần tả người cho đúng nhân vật của bạn.",
+  "prompt": "Tạo một video dọc 9:16, dài 10,2 giây, một cảnh liên tục, phong cách selfie quay bằng điện thoại thật trong nhà hàng ấm cúng.\n\nPHÂN VAI TÀI LIỆU THAM CHIẾU\n@image1 là bảng nhân vật 6 góc của cùng một người đàn ông. Hàng trên gồm toàn thân chính diện, toàn thân nghiêng trái, toàn thân sau lưng; hàng dưới gồm cận mặt chính diện, cận mặt nghiêng 3/4 và cận mặt nghiêng phải. Dùng @image1 để khóa gương mặt, màu da, dáng mũi, môi, ria mép mỏng, khuyên tai nhỏ bên tai trái, mũ lưỡi trai trắng, áo sơ mi trắng có cầu vai, quần dài đen và giày trắng của nhân vật.\n@video1 là video MP4 tham chiếu chuyển động và âm thanh. Lấy từ @video1 toàn bộ trình tự động tác theo từng giây, biểu cảm, hướng nhìn, chuyển động miệng, vị trí tay, góc máy selfie, khoảng cách camera, nhịp rung tay, bố cục nhà hàng, ánh sáng và âm thanh gốc. Thay người trong @video1 bằng người đàn ông ở @image1. Không giữ gương mặt, tóc hay trang phục của người trong @video1.\n\nKHÓA NHÂN VẬT VÀ TRANG PHỤC\nChỉ có một nhân vật nam trưởng thành ở tiền cảnh. Anh ấy giữ nguyên mặt, tóc và áo trong suốt video: tóc đen ngắn dưới mũ, ria mép mỏng, khuyên tai vòng nhỏ bên tai trái, mũ lưỡi trai trắng đội hướng về phía trước, áo sơ mi trắng ngắn tay có cổ, cầu vai và hai túi ngực. Mũ luôn nằm đúng trên đầu, vành mũ hướng về phía camera, không tự xoay, không biến mất, không đổi màu. Áo luôn màu trắng, không thêm họa tiết, không biến thành áo thun, áo khoác hoặc đồng phục khác. Khuyên tai chỉ ở tai trái, không xuất hiện thêm ở tai phải. Gương mặt giữ đúng tỷ lệ như @image1 khi nhìn thẳng, nghiêng đầu, mở miệng, nhai và cười.\n\nKHÓA CAMERA, BỐI CẢNH VÀ ÂM THANH\nCamera selfie đặt ngang tầm mắt, khung hình từ đỉnh mũ tới eo, nhân vật ở trung tâm và chiếm phần lớn khung hình. Camera rung tay rất nhẹ như điện thoại thật, không cắt cảnh, không zoom mạnh, không lia máy đột ngột. Bối cảnh là nhà hàng buổi tối: tường tối phía sau bên trái có vật trang trí màu vàng nhạt hình chiếc bình, trần gỗ tối, đèn lồng giấy ấm phía trên bên phải, bàn gỗ ở mép dưới, ghế mây và vài thực khách mờ ở nền sau bên phải. Thực khách nền chỉ chuyển động rất nhẹ, không nhìn vào camera, không nhân đôi, không tiến vào tiền cảnh.\nGiữ nguyên âm thanh gốc của @video1 từ đầu tới cuối, đúng nhịp và đúng thời điểm. Chuyển động môi, hàm, đầu và tay của nhân vật phải khớp với âm thanh gốc và chuyển động trong @video1. Không thêm lời thoại mới, không lồng tiếng khác, không thêm nhạc khác, không phụ đề, không chữ, không logo, không watermark.\n\nTIMELINE CHUYỂN ĐỘNG BẮT BUỘC\n0,0–1,1 giây: Nhân vật nhìn thẳng vào camera, miệng hơi mở như đang bắt đầu nói hoặc hát theo âm thanh. Tay phải nâng lên ngang tai, các ngón tay chạm nhẹ vào cạnh mũ lưỡi trai để chỉnh mũ. Tay trái đặt thấp ngoài mép dưới khung. Đầu hơi nghiêng, mắt nhìn ống kính, vành mũ trắng rõ nét và không che mắt.\n\n1,1–2,1 giây: Tay phải rời khỏi mũ bằng chuyển động liên tục và hạ xuống ngoài khung. Nhân vật vẫn nhìn camera, môi chuyển động khớp âm thanh, đầu gật rất nhẹ theo nhịp. Sau đó ánh mắt hạ xuống phía bàn, miệng mở nhỏ như chuẩn bị ăn. Không có vật nào xuất hiện đột ngột trong tay ở đoạn này.\n\n2,1–3,2 giây: Tay trái nâng một miếng khoai chiên vàng dài từ dưới khung lên bằng ngón cái và ngón trỏ. Miếng khoai đi theo quỹ đạo liên tục từ phía bàn tới trước miệng, không dịch chuyển tức thời. Nhân vật nhìn vào miếng khoai rồi nhìn camera, mở miệng vừa đủ, đưa đầu khoai chạm môi và cắn một miếng nhỏ. Ngón tay không chạm vào răng, miếng khoai không xuyên qua môi, vành mũ không chạm vào tay.\n\n3,2–4,3 giây: Tay trái hạ phần khoai còn lại xuống dưới khung. Nhân vật khép môi và nhai nhẹ, má và hàm chuyển động tự nhiên, mắt nhìn camera. Đầu hơi nghiêng sang một bên, biểu cảm thích thú. Môi và hàm tiếp tục khớp nhịp âm thanh nhưng không mở miệng quá lớn khi đang nhai.\n\n4,3–5,3 giây: Nhân vật nuốt xong, môi hé mở theo âm thanh. Hai tay nâng lên trước ngực, các ngón tay đan nhẹ vào nhau như đang chờ đợi. Vai hơi nhún theo nhịp, đầu nghiêng nhẹ, mắt nhìn thẳng camera. Hai bàn tay giữ nguyên số ngón, không dính vào nhau thành một khối, tay áo sơ mi ngắn giữ nguyên vị trí trên cánh tay.\n\n5,3–6,4 giây: Một bàn tay từ phía bên phải khung hình đưa vào một chiếc thìa kim loại có thức ăn màu cam. Thìa đi vào bằng chuyển động liên tục từ ngoài khung, dừng ở phía phải ngang miệng nhân vật. Nhân vật giữ hai tay đan trước ngực, mắt chuyển từ camera sang nhìn thìa thức ăn, môi khép lại rồi hé mở nhỏ. Thức ăn nằm yên trên thìa, không rơi, không tự nhân đôi.\n\n6,4–7,5 giây: Thìa thức ăn tiến gần hơn tới miệng nhưng chưa chạm môi. Nhân vật nhìn thìa, chớp mắt, môi mở dần thành hình tròn nhỏ như ngạc nhiên hoặc chuẩn bị ăn. Hai tay vẫn đan trước ngực, ngón tay siết nhẹ. Đầu hơi lùi lại một chút rồi giữ nguyên, mũ vẫn cố định trên đầu, tạo cảm giác đang trêu đùa với người cầm thìa.\n\n7,5–8,5 giây: Nhân vật mở miệng lớn hơn, mắt mở to nhìn thìa, hai tay tách ra và nâng nhẹ hai bên như phản ứng bất ngờ. Thìa vẫn ở phía phải, thức ăn màu cam giữ nguyên trên thìa, không chạm vào má, ria mép hoặc vành mũ. Đầu nghiêng nhẹ sang trái, biểu cảm vui và ngạc nhiên, chuyển động miệng khớp âm thanh gốc.\n\n8,5–9,6 giây: Nhân vật khép miệng lại, hạ hai tay xuống thấp hơn, ánh mắt vẫn hướng về thìa. Anh ấy nghiêng đầu và thân trên sang phía thìa một chút, môi hé mở như sắp cắn. Mũ lưỡi trai chuyển động cùng đầu, không trượt khỏi đầu. Thìa di chuyển rất ít, vẫn giữ khoảng cách nhỏ với môi.\n\n9,6–10,2 giây: Nhân vật mở miệng rõ hơn và tiến mặt về phía thìa thức ăn, mắt nhìn xuống thìa, biểu cảm háo hức. Video kết thúc ngay khi miệng gần chạm thức ăn, chưa cần cắn xong. Giữ khung cuối rõ nét, không mờ, không cắt cụt giữa chuyển động tay, không làm thìa hoặc thức ăn biến mất.\n\nYÊU CẦU LIÊN TỤC VÀ TRÁNH LỖI\nMọi vật phải di chuyển liên tục: tay phải chạm mũ rồi mới rời mũ; miếng khoai phải được tay nâng từ dưới khung lên miệng; thìa phải đi từ ngoài khung bên phải vào, không xuất hiện sẵn trước mặt. Không dịch chuyển tức thời tay, mũ, khoai chiên, thìa hoặc thức ăn. Tay đủ 5 ngón, ngón tay không dính, cổ tay không gập ngược. Miếng khoai và thìa không xuyên qua môi, răng, má, ria mép hoặc vành mũ. Răng trắng tự nhiên, môi không biến dạng khi nhai và mở miệng. Không thêm người ở tiền cảnh, không thêm món ăn mới, không đổi màu áo, không đổi màu mũ, không làm nền nhà hàng biến hình.\n\nNo subtitles, no captions, no overlaid text anywhere in the video. Translations or text in parentheses in this prompt are notes only, never show them on screen. Text printed on real objects may stay.",
+  "ratio": "9:16",
+  "duration": 10,
+  "hidden": false,
+  "position": 3,
+  "video": true
+ },
+ {
+  "id": "theo-video-gym",
+  "title": "Theo mẫu: tập gym",
+  "note": "Cần 1 ảnh nhân vật 6 góc và 1 video mẫu. Sửa lại phần tả người cho đúng nhân vật của bạn.",
+  "prompt": "Tạo một video dọc 9:16, dài 9 giây, một cảnh liên tục, phong cách quay điện thoại thật trong phòng gym.\n\nPHÂN VAI TÀI LIỆU THAM CHIẾU\n@image1 là bảng nhân vật 6 góc. Sáu ô trong @image1 đều là cùng một người mẫu và cùng một bộ trang phục: hàng trên gồm toàn thân chính diện, toàn thân nghiêng trái, toàn thân sau lưng; hàng dưới gồm cận mặt và vai, cận lưng áo, cận cạp quần và chân. Dùng @image1 để khóa gương mặt, tóc, dáng người, màu da, trang phục và giày của nhân vật trong toàn bộ video.\n@video1 là video MP4 tham chiếu chuyển động. Chỉ lấy từ @video1 trình tự động tác, hướng xoay người, vị trí nhân vật trong khung, góc máy, khoảng cách camera, nhịp chuyển động, bố cục phòng gym và ánh sáng. Thay người trong @video1 bằng người mẫu ở @image1. Không giữ gương mặt, tóc, trang phục hay giày của người trong @video1.\n\nKHÓA NHÂN VẬT VÀ TRANG PHỤC\nChỉ xuất hiện một người mẫu nữ trưởng thành duy nhất. Cô ấy giữ nguyên mặt, tóc, dáng người và áo trong suốt video: tóc nâu dài buộc đuôi ngựa thấp, gương mặt tự nhiên, trang điểm nhẹ, dáng người khỏe khoắn. Trang phục luôn gồm áo tập dài tay ôm vừa màu tím xám, cổ tròn, không logo; quần legging dài cạp cao màu xanh teal trơn, không logo; giày chạy trắng. Tay áo luôn dài tới cổ tay. Gấu áo luôn nằm trên cạp quần, không tự ngắn lại, không biến thành áo hai dây, không lộ thêm chi tiết trang phục mới. Quần giữ nguyên màu teal, độ dài tới mắt cá và đường may như @image1. Đuôi ngựa luôn buộc thấp sau đầu, chuyển động theo quán tính khi xoay người, không tự xõa, không đổi màu, không xuyên qua vai hoặc lưng.\n\nKHÓA KHÔNG GIAN VÀ CAMERA\nBối cảnh là phòng gym thật, sàn cao su tối, có máy tập và giá tạ ở nền sau, dải cỏ nhân tạo xanh ở mép dưới khung hình. Ánh sáng đèn trần trắng, màu sắc tự nhiên, kết cấu da và vải thật. Camera dọc 9:16, quay tay nhẹ như điện thoại, giữ toàn thân người mẫu trong khung từ đầu tới giày. Camera gần như cố định tại một vị trí, chỉ rung rất nhẹ và điều chỉnh khung rất ít để nhân vật luôn ở trung tâm. Không cắt cảnh, không chuyển cảnh, không zoom mạnh, không lia máy vòng quanh nhân vật. Nhân vật tự xoay người trước camera; mọi thay đổi góc nhìn phải đến từ chuyển động xoay liên tục của cơ thể, không dịch chuyển tức thời, không nhân đôi, không xuất hiện thêm người ở nền.\n\nÂM THANH\nGiữ không khí phòng gym tự nhiên: tiếng bước chân nhẹ trên sàn, tiếng vải cọ rất nhỏ khi xoay người và âm thanh máy tập ở xa. Nhân vật không nói chuyện, không hát, không có lời dẫn. Không phụ đề, không chữ, không logo, không watermark.\n\nTIMELINE CHUYỂN ĐỘNG BẮT BUỘC\n0,0–1,2 giây: Mở đầu bằng tư thế quay lưng 3/4. Người mẫu đứng toàn thân ở trung tâm khung, thân dưới và lưng hướng phần lớn về phía camera, đầu ngoái qua vai nhìn vào ống kính. Đuôi ngựa nằm sau lưng, hai tay thả tự nhiên hai bên hông, hai chân đứng vững, giày trắng chạm sàn. Cô ấy giữ tư thế ngắn, biểu cảm bình tĩnh, cơ thể chỉ chuyển động nhẹ theo nhịp thở.\n\n1,2–2,3 giây: Từ tư thế quay lưng 3/4, cô ấy xoay hông và vai dần thành quay lưng hoàn toàn. Một chân làm trụ, chân còn lại nhấc gót và xoay theo trên sàn; đầu quay theo thân, không giữ mặt nhìn camera quá lâu. Đuôi ngựa vung nhẹ theo quán tính rồi hạ xuống giữa lưng. Hai tay vẫn thả tự nhiên, khuỷu tay không gập bất thường. Toàn bộ quá trình là một chuyển động xoay liên tục, không nhảy khung.\n\n2,3–3,5 giây: Khi đã quay lưng hoàn toàn, cô ấy nâng hai tay lên ngang vai, gập khuỷu tay để gồng cơ tay và cơ lưng. Cẳng tay hướng lên, bàn tay nắm nhẹ, vai mở ra, lưng áo tím xám căng tự nhiên theo chuyển động. Giữ tư thế gồng khoảng nửa giây. Sau đó hạ hai tay xuống bằng đường chuyển động ngược lại, khuỷu tay duỗi dần, bàn tay trở về hai bên hông. Tay áo dài giữ nguyên, không trượt lên, không biến mất.\n\n3,5–4,7 giây: Cô ấy bắt đầu xoay người từ quay lưng sang chính diện. Hông xoay trước, vai và đầu xoay theo, một chân bước chéo rất nhẹ để đổi trụ rồi đặt xuống sàn. Khi mặt vừa hướng về camera, cô ấy nâng hai tay lên gồng cơ tay phía trước, khuỷu tay cong, cẳng tay hướng lên. Ánh mắt nhìn xuống một nhịp rồi ngẩng lên nhìn camera. Gương mặt vẫn là người mẫu trong @image1, không biến dạng trong lúc xoay.\n\n4,7–5,9 giây: Cô ấy hạ hai tay xuống chậm rãi, thả lỏng vai, mỉm cười nhẹ. Hai bàn tay chạm nhẹ hai bên gấu áo như chỉnh lại áo, đầu ngón tay chỉ chạm bề mặt vải rồi rời ra; áo không bị kéo giãn, không đổi kiểu, không đổi màu. Sau đó hai tay thả xuống tự nhiên. Cô ấy đứng thẳng, trọng tâm dồn đều hai chân, nhìn camera tự tin.\n\n5,9–7,1 giây: Cô ấy xoay thân sang góc nghiêng 3/4, một chân đặt hơi chéo trước chân còn lại, hông và vai tạo tư thế thể thao tự nhiên. Một tay đặt nhẹ gần hông, tay còn lại thả dọc thân. Đầu quay về phía camera, đuôi ngựa nằm sau vai. Cô ấy giữ tư thế ngắn, chỉ nhún nhẹ theo nhịp cơ thể, không bước ra khỏi khung, không tiến sát ống kính.\n\n7,1–8,9 giây: Từ góc nghiêng 3/4, cô ấy xoay tiếp về tư thế quay lưng 3/4 giống khung mở đầu. Chân trụ xoay trên sàn, chân còn lại bước theo, hông và vai chuyển hướng liên tục, đuôi ngựa vung nhẹ rồi ổn định sau lưng. Cuối chuyển động, cô ấy ngoái đầu qua vai nhìn camera, hai tay thả tự nhiên, toàn thân rõ nét. Giữ khung cuối khoảng nửa giây để video kết thúc sạch, không mờ, không cắt cụt giữa động tác.\n\nYÊU CẦU LIÊN TỤC VÀ TRÁNH LỖI\nMọi động tác phải có nguyên nhân và đường chuyển động rõ ràng: chân phải chạm sàn khi đổi trụ, tay phải nâng và hạ theo quỹ đạo liên tục, đầu và vai phải xoay cùng cơ thể, đuôi ngựa phải chuyển động sau khi thân người xoay. Không dịch chuyển tức thời bất kỳ bộ phận cơ thể, trang phục hoặc đạo cụ nào. Tay đủ 5 ngón, ngón tay không dính vào nhau, khuỷu tay và đầu gối gập đúng hướng. Không thừa tay, thừa chân, không nhân đôi người mẫu, không gương mặt thứ hai trong gương hoặc nền. Áo không đổi màu, quần không đổi màu, giày không đổi kiểu. Không thêm tạ cầm tay, điện thoại, túi xách, mũ, kính hoặc phụ kiện mới. Nền phòng gym ổn định, máy tập không tự biến hình, sàn không trượt dưới chân nhân vật.\n\nNo subtitles, no captions, no overlaid text anywhere in the video. Translations or text in parentheses in this prompt are notes only, never show them on screen. Text printed on real objects may stay.",
+  "ratio": "9:16",
+  "duration": 9,
+  "hidden": false,
+  "position": 4,
+  "video": true
+ },
+ {
+  "id": "tieu-pham",
+  "title": "Tiểu phẩm dạy tiếng Anh",
+  "note": "Hài văn phòng có phụ đề. Đổi câu thoại theo bài của bạn.",
+  "prompt": "Hook: Sếp cầm phong bì: “Would you like a raise?” (Bạn có muốn tăng lương không?)\nBựa: Anh A tưởng sếp hỏi làm thêm giờ: “No, no! I'm so tired!” Anh B: “Yes, please. Thank you so much!” Sếp đưa phong bì dày cho B, A ôm bảng tăng ca.\nChốt: “Một câu đúng lúc đáng giá hơn mười giờ tăng ca.”\nCTA: Comment TĂNG LƯƠNG. Caption: Sếp hỏi tăng lương mà lắc đầu thì tiếc cả năm 😭 Bạn dịch được câu này không? Ghim: “Would you like a raise?” nghĩa là gì?\nPrompt: Vertical 9:16 photorealistic comedy, bright office, kind boss holding salary envelope asks two Vietnamese employees, one shakes head confused, other answers confidently and receives envelope, English yellow subtitles, Vietnamese white subtitles, end card, no distorted text.",
+  "ratio": "9:16",
+  "duration": 15,
+  "hidden": false,
+  "position": 5,
+  "video": true
+ },
+ {
+  "id": "san-pham",
+  "title": "Quảng cáo sản phẩm",
+  "note": "Xoay chậm, ánh sáng đẹp, nền tối.",
+  "prompt": "Cận cảnh một chai nước hoa thuỷ tinh trên mặt đá đen bóng, sản phẩm xoay chậm, dải sáng mềm lướt qua cạnh chai, giọt nước li ti trên thân chai, máy quay tiến chậm lại gần. Âm thanh: tiếng ngân nhẹ, trong. Không có lời nói.",
+  "ratio": "9:16",
+  "duration": 4,
+  "hidden": true,
+  "position": 11,
+  "video": false
+ },
+ {
+  "id": "du-lich",
+  "title": "Du lịch, phong cảnh",
+  "note": "Góc máy bay từ trên cao.",
+  "prompt": "Toàn cảnh vịnh biển với những đảo đá vôi lúc bình minh, sương mỏng trên mặt nước, một chiếc thuyền gỗ đi chậm, máy quay bay lướt về phía trước. Âm thanh: sóng nhẹ, tiếng chim biển.",
+  "ratio": "16:9",
+  "duration": 6,
+  "hidden": true,
+  "position": 13,
+  "video": false
+ },
+ {
+  "id": "thoi-trang",
+  "title": "Thời trang",
+  "note": "Người mẫu đi giữa phố.",
+  "prompt": "Người mẫu nữ trưởng thành mặc áo khoác dài màu kem bước đi trên phố cổ buổi chiều, vải bay nhẹ theo gió, nắng xiên, máy quay lùi chậm theo bước chân. Âm thanh: tiếng bước chân, phố xá xa xa.",
+  "ratio": "9:16",
+  "duration": 5,
+  "hidden": true,
+  "position": 14,
+  "video": false
+ },
+ {
+  "id": "bat-dong-san",
+  "title": "Nhà đất, nội thất",
+  "note": "Lướt qua căn phòng sáng đẹp.",
+  "prompt": "Phòng khách hiện đại có cửa kính lớn, nắng sớm chiếu vào sàn gỗ, rèm trắng lay nhẹ, máy quay lướt chậm từ cửa vào giữa phòng. Âm thanh: yên tĩnh, tiếng chim ngoài vườn.",
+  "ratio": "16:9",
+  "duration": 6,
+  "hidden": true,
+  "position": 15,
+  "video": false
+ },
+ {
+  "id": "thu-cung",
+  "title": "Thú cưng",
+  "note": "Dễ thương, đời thường.",
+  "prompt": "Một chú mèo con lông vàng nằm bên cửa sổ nắng, vươn vai rồi nhìn về phía máy quay, bụi li ti trong nắng, cận cảnh, nền mờ. Âm thanh: tiếng mèo kêu khẽ.",
+  "ratio": "1:1",
+  "duration": 4,
+  "hidden": true,
+  "position": 17,
+  "video": false
+ },
+ {
+  "id": "dien-anh",
+  "title": "Điện ảnh",
+  "note": "Như một cảnh phim.",
+  "prompt": "Một người đàn ông cầm ô đứng dưới mưa đêm, đèn neon phản chiếu trên mặt đường ướt, khói mỏng, máy quay tiến chậm lại gần, phong cách phim. Âm thanh: mưa rơi, xe chạy xa xa. Không có nhạc.",
+  "ratio": "16:9",
+  "duration": 6,
+  "hidden": true,
+  "position": 18,
+  "video": false
+ },
+ {
+  "id": "quang-cao-sach",
+  "title": "Quảng cáo sách",
+  "note": "Cần 2 ảnh: bìa sách và trang sách mở.",
+  "prompt": "Tạo video dọc 9:16, 15 giây, quay thật kết hợp hiệu ứng kỳ ảo mượt mà, một cú máy liên tục, không cắt cảnh đột ngột. @image1 là ảnh bìa trước sách; @image2 là ảnh trang sách mở Unit 3. Chỉ có đúng MỘT quyển sách trong toàn bộ video, không nhân đôi, không dịch chuyển tức thời. Bìa sách giống hệt @image1: “Global English”, chữ “English” xanh đậm rất lớn, “Student’s Book”, nhãn đỏ “A1”, Big Ben, tòa nhà Quốc hội, cầu Westminster, sông Thames, xe buýt đỏ. Chàng trai Việt Nam trẻ mặc áo sơ mi trắng ngồi ở bàn học sáng cạnh cửa sổ, trước mặt là vở trắng và bút.\n\n0–2,5s: Chàng trai gãi đầu nhìn vở trắng, lẩm bẩm: “I... am...?” rồi thở dài. Tay phải kéo sách từ mép phải vào giữa bàn, đặt xuống rõ ràng. Camera đẩy nhẹ vào bìa, anh mỉm cười.\n2,5–5s: Hai tay mở sách từ phải sang trái. Trang mở giống hệt @image2: “Unit 3 — Daily Life”, “Vocabulary”, “Grammar”, “Speaking”, “Writing”. Camera lia chậm qua trang, chữ sạch, đọc được. Hai tay giữ hai mép sách.\n5–7s: Năm thẻ từ phát sáng bay lên liên tục từ đúng vị trí hình minh họa trên trang trái: “wake up”, “have breakfast”, “go to school”, “read”, “go to bed”. Thẻ từ sạch, đọc được, không che nhân vật. Chàng trai tròn mắt ngạc nhiên rồi cười, tay vẫn giữ sách.\n7–9s: Chàng trai nhấc quyển sách đang mở lên khỏi bàn bằng hai tay. Camera đẩy vào giữa hai trang; mép giấy mở rộng như cánh cửa và chuyển cảnh liên tục xuyên qua giấy vào phố London nắng đẹp có Big Ben, cầu Westminster, tòa nhà Quốc hội, xe buýt đỏ. Trong lúc đi qua cánh cửa giấy, hai bìa sách khép lại quanh tay trái của anh, biến thành cùng một quyển sách đã đóng mà anh đang cầm. Anh bước vào London từ phía sau camera, vẫn là chàng trai tóc đen ngắn mặc áo sơ mi trắng đó, sách đóng nằm chắc trong tay trái, bìa hướng nhẹ về camera. Không xuất hiện quyển sách thứ hai.\n9–12s: Anh bước tới phụ nữ Anh đứng sẵn gần biển xe buýt, mỉm cười tự tin hỏi: “Excuse me, where is the station?” Cô chỉ tay về phía trước, đáp: “Go straight, then turn left.” Anh gật đầu: “Thank you very much!” Khớp miệng đúng từng câu, biểu cảm tự nhiên, sách vẫn trong tay trái.\n12–13,5s: Xe buýt đỏ chạy ngang tiền cảnh từ trái sang phải, che kín khung hình. Khi xe đi qua, camera trở lại bàn học bằng chuyển cảnh che vật thể liên tục, không nhảy cảnh. Chàng trai ngồi đúng vị trí ban đầu, quyển sách đã đóng nằm trên bàn trước mặt, tay phải viết vào vở: “I am confident.”\n13,5–15s: Anh đặt bút xuống, hai tay nâng sách lên gần camera. Bìa chiếm phần lớn khung, chính giữa, thẳng đứng, sắc nét, giống hệt @image1. Anh mỉm cười phía sau sách. Giữ khung quảng cáo cuối ổn định 1,5 giây.\n\nLiên tục bắt buộc: sách luôn đi theo tay nhân vật hoặc nằm trên bàn, không tự xuất hiện ở nơi khác; mọi thẻ từ bắt đầu từ trang sách và bay liên tục; nhân vật chính giữ nguyên mặt, tóc và áo; tay đủ 5 ngón; không chữ rác, phụ đề, watermark hay logo khác.\nÂm thanh: tiếng bút, đặt sách, lật giấy, chuông Big Ben xa, xe buýt, piano tươi sáng tăng dần. Thoại tiếng Anh rõ, khớp miệng.\nGiữ vùng dưới cùng của khung hình thoáng, không để chữ, logo hay vật thể quan trọng che khu vực phụ đề sẽ chèn ở hậu kỳ.",
+  "ratio": "9:16",
+  "duration": 15,
+  "hidden": true,
+  "position": 20,
+  "video": true
+ },
+ {
+  "id": "quang-cao-son",
+  "title": "Quảng cáo son",
+  "note": "Cần ảnh sản phẩm và ảnh người mẫu.",
+  "prompt": "Tạo video quảng cáo mỹ phẩm dọc 9:16, 15 giây, một cảnh liên tục không cắt, phong cách studio cao cấp chân thực, nền trắng ấm, ánh sáng mềm. @image1 là ảnh tham chiếu của cùng một thỏi son YSL The Inks Vinyl Cream màu 416 Chili Provocation ở hai góc đóng và mở; trong video chỉ có một thỏi son duy nhất, vỏ đen vuông bóng, logo YSL vàng, cửa sổ trái tim trong suốt, đầu cọ nhọn phủ son đỏ chili. @image2 là người mẫu; giữ nguyên mặt, tóc đen dài rẽ ngôi giữa, áo satin đen, trang điểm nhẹ và môi hồng nhạt tự nhiên ở đầu video. Chỉ một người mẫu, hai tay đủ năm ngón, móng nude ngắn.\n\n0–2 giây: trung cảnh người mẫu nhìn thẳng camera. Tay phải đưa thỏi son đang đóng từ dưới khung hình lên cạnh má phải, sản phẩm không che môi. Giọng nữ Việt Nam trẻ, rõ và sang: “Một chạm đỏ chili, gương mặt bừng sáng ngay.” 2–4 giây: camera đẩy gần, cổ tay phải xoay nhẹ thỏi son để logo vàng và cửa sổ trái tim bắt sáng; thỏi son luôn nằm trong các ngón tay, không tự xoay, không nhân đôi.\n\n4–6 giây: tay trái giữ chắc thân dưới, tay phải nắm nắp rồi kéo thẳng lên. Nắp tách khỏi thân bằng chuyển động liên tục, đầu cọ nhọn phủ son đỏ chili trượt dần ra khỏi miệng chai, không xuất hiện đột ngột. Tay trái hạ thân chai xuống thấp ngoài vùng mặt, tay phải đưa đầu cọ tiến gần môi. 6–9 giây: camera đẩy cận môi. Đầu cọ chạm đúng giữa môi dưới, lướt chậm sang trái, trở lại giữa rồi lướt sang phải. Màu đỏ chili bóng gương chỉ xuất hiện đúng vệt đầu cọ vừa đi qua, viền môi sạch, không lem lên da và răng.\n\n9–11 giây: đầu cọ tô môi trên từ giữa ra hai khóe bằng chuyển động liên tục. Người mẫu khép môi, bặm nhẹ một lần rồi mở ra; môi phủ đều đỏ chili, bóng ẩm như gương, vẫn thấy vân môi tự nhiên. 11–13 giây: camera kéo ra trung cảnh, người mẫu mỉm cười và nghiêng đầu nhẹ, tóc chuyển động tự nhiên. Tay phải hạ đầu cọ xuống dưới khung hình; tay trái giữ thân chai thấp bên trái, không để sản phẩm dịch chuyển hay xuất hiện thêm thỏi thứ hai.\n\n13–15 giây: người mẫu nhìn camera, môi đỏ chili nổi bật, tay trái nâng thân chai lên tiền cảnh bên phải ở cuối chuyển động liên tục, cửa sổ trái tim hướng về camera. Giọng đọc: “YSL 416 Chili Provocation. Chạm là mê.” Giữ khung cuối ổn định 1 giây, chừa vùng dưới khung hình thoáng để chèn phụ đề hậu kỳ. Âm thanh gồm giọng đọc, tiếng nắp mở rất nhẹ, nhạc pop sang trọng tối giản. Không chữ, không phụ đề do model tạo, không watermark, không logo lạ, không thêm người, không thừa ngón, không méo tay, không son lem, không đổi màu son, không làm môi sưng quá mức.\n0–2,5s: Chàng trai gãi đầu nhìn vở trắng, lẩm bẩm: “I... am...?” rồi thở dài. Tay phải kéo sách từ mép phải vào giữa bàn, đặt xuống rõ ràng. Camera đẩy nhẹ vào bìa, anh mỉm cười.\n2,5–5s: Hai tay mở sách từ phải sang trái. Trang mở giống hệt @image2: “Unit 3 — Daily Life”, “Vocabulary”, “Grammar”, “Speaking”, “Writing”. Camera lia chậm qua trang, chữ sạch, đọc được. Hai tay giữ hai mép sách.\n5–7s: Năm thẻ từ phát sáng bay lên liên tục từ đúng vị trí hình minh họa trên trang trái: “wake up”, “have breakfast”, “go to school”, “read”, “go to bed”. Thẻ từ sạch, đọc được, không che nhân vật. Chàng trai tròn mắt ngạc nhiên rồi cười, tay vẫn giữ sách.\n7–9s: Chàng trai nhấc quyển sách đang mở lên khỏi bàn bằng hai tay. Camera đẩy vào giữa hai trang; mép giấy mở rộng như cánh cửa và chuyển cảnh liên tục xuyên qua giấy vào phố London nắng đẹp có Big Ben, cầu Westminster, tòa nhà Quốc hội, xe buýt đỏ. Trong lúc đi qua cánh cửa giấy, hai bìa sách khép lại quanh tay trái của anh, biến thành cùng một quyển sách đã đóng mà anh đang cầm. Anh bước vào London từ phía sau camera, vẫn là chàng trai tóc đen ngắn mặc áo sơ mi trắng đó, sách đóng nằm chắc trong tay trái, bìa hướng nhẹ về camera. Không xuất hiện quyển sách thứ hai.\n9–12s: Anh bước tới phụ nữ Anh đứng sẵn gần biển xe buýt, mỉm cười tự tin hỏi: “Excuse me, where is the station?” Cô chỉ tay về phía trước, đáp: “Go straight, then turn left.” Anh gật đầu: “Thank you very much!” Khớp miệng đúng từng câu, biểu cảm tự nhiên, sách vẫn trong tay trái.\n12–13,5s: Xe buýt đỏ chạy ngang tiền cảnh từ trái sang phải, che kín khung hình. Khi xe đi qua, camera trở lại bàn học bằng chuyển cảnh che vật thể liên tục, không nhảy cảnh. Chàng trai ngồi đúng vị trí ban đầu, quyển sách đã đóng nằm trên bàn trước mặt, tay phải viết vào vở: “I am confident.”\n13,5–15s: Anh đặt bút xuống, hai tay nâng sách lên gần camera. Bìa chiếm phần lớn khung, chính giữa, thẳng đứng, sắc nét, giống hệt @image1. Anh mỉm cười phía sau sách. Giữ khung quảng cáo cuối ổn định 1,5 giây.\n\nLiên tục bắt buộc: sách luôn đi theo tay nhân vật hoặc nằm trên bàn, không tự xuất hiện ở nơi khác; mọi thẻ từ bắt đầu từ trang sách và bay liên tục; nhân vật chính giữ nguyên mặt, tóc và áo; tay đủ 5 ngón; không chữ rác, phụ đề, watermark hay logo khác.\nÂm thanh: tiếng bút, đặt sách, lật giấy, chuông Big Ben xa, xe buýt, piano tươi sáng tăng dần. Thoại tiếng Anh rõ, khớp miệng.\nGiữ vùng dưới cùng của khung hình thoáng, không để chữ, logo hay vật thể quan trọng che khu vực phụ đề sẽ chèn ở hậu kỳ.\n\nNo subtitles, no captions, no overlaid text anywhere in the video. Translations or text in parentheses in this prompt are notes only, never show them on screen. Text printed on real objects may stay.",
+  "ratio": "9:16",
+  "duration": 15,
+  "hidden": true,
+  "position": 21,
+  "video": true
+ }
+]

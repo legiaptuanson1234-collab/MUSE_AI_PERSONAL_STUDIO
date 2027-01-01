@@ -428,22 +428,42 @@ async function cancelWaiting() {
 }
 
 // Mở đúng cách đã tạo ra video mẫu: có nhắc @image1 hay @video1 là "Theo mẫu" (chỉ Plus), còn lại là "Viết mô tả".
+const wayOf = (sample) => /@(image|video)1\b/i.test(sample.prompt) ? "reference_to_video" : "text_to_video";
 const useSample = (sample) => {
-  const way = /@(image|video)1\b/i.test(sample.prompt) ? "reference_to_video" : "text_to_video";
+  const way = wayOf(sample);
   const { prompt, subs, subText } = splitSubtitles(sample.prompt);
-  Object.assign(form, { mode: way, prompt, subs: !!subs, subText: subText ?? form.subText, ratio: sample.ratio, duration: sample.duration });
-  if (way !== "text_to_video") form.model = "main";
+  Object.assign(form, { mode: way, prompt, subs: !!subs, subText: subText ?? form.subText, ratio: sample.ratio, duration: sample.duration, model: "main" });  // các video mẫu đều tạo bằng Muse 2.0 Plus
   keep(); location.hash = "tao";
 };
 
 // --- Video mẫu --------------------------------------------------------------------------------------------------
 
 const gallery = {
+  tab: "video",
   async open() {
+    const body = el("div", { className: "stack" }), tabs = el("div", { className: "filters" });
+    const draw = async () => {
+      tabs.replaceChildren(choices(tr("Loại mẫu"), [["video", tr("Mẫu video")], ["flow", tr("Mẫu quy trình")]], this.tab, (v) => { this.tab = v; draw(); }));
+      const tab = this.tab, cards = await attempt(() => tab === "flow" ? this.flows() : this.videos());
+      if (page === this && tab === this.tab && cards) body.replaceChildren(...cards);
+    };
+    main.append(head(tr("Video mẫu"), tr("Chọn một mẫu gần với ý bạn. Bấm vào là có sẵn mọi cài đặt, bạn chỉ việc sửa lại cho đúng.")), tabs, body);
+    await draw();
+  },
+  async flows() {
+    const items = await api("/api/my/flow-samples");
+    return [el("p", { className: "hint" }, tr("Nhiều cảnh nối với nhau thành một video dài. Mở ra là thấy đủ ảnh, mô tả, số giây và video của từng cảnh. Mở mẫu không mất tiền.")),
+      items.length ? el("div", { className: "cards" }, items.map((f) => {
+        const films = f.graph.nodes.filter((n) => n.type === "video"), end = f.graph.nodes.find((n) => n.type === "join" && n.sample) || films.find((n) => n.sample);
+        return el("article", { className: "panel job-card flow-card" }, sampleMedia({ ratio: films[0].ratio, video_url: end && `/media/uploads/${end.sample}` }), el("h2", {}, srv(f.name)), el("p", { className: "hint" }, srv(f.note)),
+          el("p", { className: "hint" }, tr`${films.length} cảnh · ${films.reduce((a, n) => a + n.duration, 0)} giây · ${films[0].ratio} · Muse 2.0 Plus`),
+          el("div", { className: "actions" }, button(tr("Mở quy trình này"), () => { flowBoard.openNext(f); location.hash = "quy-trinh"; }, "primary")));
+      })) : empty(tr("Chưa có mẫu nào"), "")];
+  },
+  async videos() {
     const items = (await api("/api/samples")).filter((s) => !s.is_guide && !s.hidden).map((s) => ({ ...s, title: srv(s.title), note: srv(s.note), prompt: srv(s.prompt) }));
-    main.append(head(tr("Video mẫu"), tr("Chọn một loại gần với ý bạn, bấm Dùng mẫu này rồi sửa lại cho đúng.")),
-      items.length ? el("div", { className: "cards" }, items.map((s) => el("article", { className: "panel job-card" }, sampleMedia(s), el("h2", {}, s.title), el("p", { className: "hint" }, s.note), el("p", { className: "four" }, s.prompt),
-        el("div", { className: "actions" }, button(tr("Dùng mẫu này"), () => useSample(s), "primary"))))) : empty(tr("Chưa có mẫu nào"), ""));
+    return [items.length ? el("div", { className: "cards" }, items.map((s) => el("article", { className: "panel job-card" }, sampleMedia(s), el("h2", {}, s.title), el("p", { className: "hint" }, s.note), el("p", { className: "four" }, s.prompt), el("p", { className: "hint" }, ["Muse 2.0 Plus", MODES[wayOf(s)], tr`${s.duration} giây`, s.ratio].join(" · ")),
+        el("div", { className: "actions" }, button(tr("Dùng mẫu này"), () => useSample(s), "primary"))))) : empty(tr("Chưa có mẫu nào"), "")];
   },
 };
 export function sampleMedia(s) {

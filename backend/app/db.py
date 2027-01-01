@@ -168,6 +168,7 @@ DEFAULT_SETTINGS = {
     "strike_limit": 3,  # số mô tả bị cấm trong 24 giờ trước khi tạm dừng tài khoản
     "keep_days": 0,  # 0: giữ video của khách mãi
     "keep_since": 0,  # lúc bật hoặc rút ngắn hạn giữ: video có sẵn được tính hạn từ lúc này, để khách kịp tải
+    "pack_done": [],  # những món trong gói mẫu đã cài ở máy này (sample_pack.py)
     "backup_dir": "",
     "contact": "",
     "auto_topup": False,  # chủ bật sau khi dán khoá; đọc tiền về qua SePay (bank.py)

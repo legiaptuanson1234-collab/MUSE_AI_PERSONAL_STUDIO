@@ -61,6 +61,12 @@ function restore() {
   } catch { return sample(); }
 }
 
+/** Mẫu có sẵn được chọn ở trang Video mẫu: mở ra ngay khi vào trang Quy trình. */
+let wanted = null;
+export const openNext = (flow) => { wanted = flow; };
+/** Bản riêng của người mở, dùng model của trang này. Video kết quả của mẫu hiện sẵn cho tới khi họ tạo bản của mình. */
+const ready = (flow) => { const g = structuredClone(flow.graph); for (const n of g.nodes) if (n.type === "video") n.provider = host.first; return g; };
+
 export async function open(main, where) {
   host = where;
   graph ||= restore();
@@ -82,6 +88,12 @@ export async function open(main, where) {
   board.addEventListener("wheel", (e) => { if (e.target.closest("textarea, select")) return; e.preventDefault(); zoom(e.deltaY < 0 ? 1.1 : 1 / 1.1, e); }, { passive: false });
   drawAll();
   drawRun();
+  if (wanted) {
+    const next = wanted;
+    wanted = null;
+    if (busy || unsent()) toast(tr("Còn cảnh đang chờ gửi. Chờ gửi xong, hoặc bấm Dừng, rồi mở mẫu nhé."), true);
+    else { replace(ready(next)); toast(tr("Đã mở. Bảng trước đó nằm trong Mẫu của tôi.")); }
+  }
   await load(true);
   if (ui !== mine) return;
   videos().forEach(drawResult);
@@ -137,14 +149,15 @@ async function saveFlow() {
 }
 async function showFlows() {
   if (busy || unsent()) { toast(tr("Còn cảnh đang chờ gửi. Chờ gửi xong, hoặc bấm Dừng, rồi mở mẫu nhé."), true); return; }
-  const saved = await attempt(() => api(host.flows));
+  const [saved, given] = await attempt(() => Promise.all([api(host.flows), api("/api/my/flow-samples")])) || [];
   if (!saved || !ui) return;
   let box = null;
   const row = (name, note, ...actions) => el("li", { className: "fl-saved" }, el("div", {}, el("b", {}, name), el("p", { className: "hint" }, note)), el("div", { className: "tools" }, actions));
   const use = (next) => { box.close(); replace(next); toast(tr("Đã mở. Bảng trước đó nằm trong Mẫu của tôi.")); };
   const change = (f, json, done) => attempt(() => api(`${host.flows}/${f.id}`, { method: "PUT", json }), done);
+  const shared = given.map((f) => row(srv(f.name), srv(f.note), button(tr("Mở"), () => use(ready(f)), "text")));
   box = openDialog(tr("Mẫu của tôi"), el("p", { className: "hint" }, tr("Mở mẫu không tạo video. Bảng đang làm được cất lại bên dưới.")),
-    el("ul", { className: "picks" }, saved.map((f) => row(f.name, tr`${scenes(f.scenes)}, lưu ${when(f.updated_at)}`,
+    el("ul", { className: "picks" }, shared, saved.map((f) => row(f.name, tr`${scenes(f.scenes)}, lưu ${when(f.updated_at)}`,
       button(tr("Mở"), async () => { const full = await attempt(() => api(`${host.flows}/${f.id}`)); if (full && ui) use(full.graph); }, "text"),
       button(tr("Lưu đè"), async () => { if (await confirmBox(tr("Lưu đè mẫu này?"), tr`Nội dung mẫu "${f.name}" sẽ được thay bằng bảng đang mở.`, tr("Lưu đè"), true)) await change(f, { graph: bare() }, tr("Đã lưu đè.")); showFlows(); }, "text"),
       button(tr("Đổi tên"), async () => { const name = await askName(tr("Đổi tên mẫu"), f.name); if (name) await change(f, { name }, tr("Đã đổi tên.")); showFlows(); }, "text"),
@@ -277,7 +290,7 @@ function mood(n) {
   if (order?.state === "wait" || order?.sending || job?.status === "waiting") return "wait";
   if (job && isActive(job)) return "live";
   if (job?.status === "failed" || errors.has(n.id) && order?.state !== "skipped") return "fail";
-  return job?.video_url && !stale(n) ? "done" : "";
+  return job?.video_url && !stale(n) || !job && n.sample ? "done" : "";
 }
 function glow() {
   if (!ui) return;
@@ -382,16 +395,18 @@ function drawResult(n) {
   if (!slot || !p) return;
   const job = jobOf(n), price = host.price(p, n.duration), error = errors.get(n.id) || "";
   // Chỉ vẽ lại khi có gì đổi, để video đang xem không bị ngắt.
-  const mark = JSON.stringify([job?.id, job?.status, job?.progress, job?.stage, busy, price, error, !!waits(n), stale(n), lost(n)]);
+  const shown = job?.video_url ? { id: job.id, src: job.video_url } : !job && n.sample ? { id: n.sample, src: `/media/uploads/${n.sample}` } : null;
+  const mark = JSON.stringify([n.sample, job?.id, job?.status, job?.progress, job?.stage, busy, price, error, !!waits(n), stale(n), lost(n)]);
   if (slot.dataset.mark === mark) return;
   slot.dataset.mark = mark;
-  const film = job?.video_url && slot.querySelector("video")?.dataset.job === job.id ? slot.querySelector("video") : job?.video_url ? el("video", { src: job.video_url, controls: true, preload: "metadata", playsInline: true }) : null;
-  if (film) film.dataset.job = job.id;
+  const film = !shown ? null : slot.querySelector("video")?.dataset.job === shown.id ? slot.querySelector("video") : el("video", { src: shown.src, controls: true, preload: "metadata", playsInline: true });
+  if (film) film.dataset.job = shown.id;
   const make = button(busy === n.id ? tr("Đang chuẩn bị…") : `${job ? tr("Tạo lại") : tr("Tạo video")}${price}`, () => create(n), job?.video_url ? "ghost" : "primary", { disabled: !!busy || !!waits(n) || !!job && isActive(job) });
   const queued = waits(n);
   const old = !queued && stale(n) ? el("p", { className: "notice" }, tr`Bản cũ: ${label(inputs(n).find((x) => x.type === "video"))} đã đổi nên cảnh này không còn nối khớp. Tạo lại để khớp.`) : null;
   const left = lost(n) ? el("p", { className: "notice" }, tr("Cảnh này đang chờ gửi thì trang bị tải lại, nên chưa gửi và chưa mất tiền. Bấm Chạy tiếp ở góc trên.")) : null;
-  const parts = [left, old, queued ? el("p", { className: "notice" }, queued.prev ? tr`Chờ ${label(queued.prev)} xong rồi tự gửi.` : tr("Sắp gửi…")) : null, job && !film && !queued ? statusTag(job.status) : null, job && !film && !queued ? host.status(job) : null, error ? el("p", { className: "error", role: "alert" }, error) : null, make].filter(Boolean);
+  const given = film && !job ? el("p", { className: "hint" }, tr("Video của mẫu. Bấm Tạo video để có bản của bạn.")) : null;
+  const parts = [given, left, old, queued ? el("p", { className: "notice" }, queued.prev ? tr`Chờ ${label(queued.prev)} xong rồi tự gửi.` : tr("Sắp gửi…")) : null, job && !film && !queued ? statusTag(job.status) : null, job && !film && !queued ? host.status(job) : null, error ? el("p", { className: "error", role: "alert" }, error) : null, make].filter(Boolean);
   if (film && film.parentNode === slot) { while (slot.lastChild !== film) slot.lastChild.remove(); while (slot.firstChild !== film) slot.firstChild.remove(); slot.append(...parts); }
   else slot.replaceChildren(...[film, ...parts].filter(Boolean));
 }
@@ -634,6 +649,7 @@ function drawJoin(n) {
   if (slot.dataset.mark === mark) return;
   slot.dataset.mark = mark;
   const problem = el("p", { className: "error", role: "alert", hidden: true }), film = el("div");
+  if (n.sample && !parts.some((x) => x.job)) film.append(el("video", { src: `/media/uploads/${n.sample}`, controls: true, preload: "metadata", playsInline: true }), el("p", { className: "hint" }, tr("Video ghép của mẫu.")));
   const join = async () => {
     go.disabled = true;
     problem.hidden = true;
