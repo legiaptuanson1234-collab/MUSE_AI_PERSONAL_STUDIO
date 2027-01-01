@@ -214,6 +214,7 @@ def create_app(paths: config.Paths | None = None, providers: dict | None = None)
     async def lifespan(_: FastAPI):
         studio.start()
         bank.start()
+        app.state.announce_setup()
         yield
         bank.stop()
         studio.stop()
@@ -238,8 +239,8 @@ def create_app(paths: config.Paths | None = None, providers: dict | None = None)
             response.headers["Cache-Control"] = "private, no-cache"
         return response
 
-    # Chặn DNS rebinding: chỉ nhận tên máy cục bộ.
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    # Chặn DNS rebinding: chỉ nhận tên máy cục bộ và tên miền chủ tự khai.
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.allowed_hosts())
 
     @app.exception_handler(RequestValidationError)
     async def invalid(_, exc):

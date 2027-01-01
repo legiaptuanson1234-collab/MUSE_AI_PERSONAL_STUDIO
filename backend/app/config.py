@@ -87,3 +87,15 @@ class Paths:
 def default_paths() -> Paths:
     # STUDIO_STORAGE chỉ để kiểm thử, tránh đụng vào dữ liệu thật của người dùng.
     return Paths(Path(os.environ.get("STUDIO_STORAGE") or ROOT / "storage"))
+
+
+def allowed_hosts() -> list[str]:
+    """Tên máy được nhận. Mặc định chỉ máy này; STUDIO_ALLOWED_HOSTS thêm tên miền khi chạy sau proxy."""
+    extra = (h.strip() for h in os.environ.get("STUDIO_ALLOWED_HOSTS", "").split(","))
+    return ["127.0.0.1", "localhost", *(h for h in extra if h)]
+
+
+def public() -> bool:
+    """Người ngoài có thể mở được Studio này không. Bản Windows không đặt biến nào nên luôn là không."""
+    return os.environ.get("STUDIO_LOCAL_ONLY") != "1" and (
+        len(allowed_hosts()) > 2 or bool(os.environ.get("STUDIO_SETUP_TOKEN")) or os.environ.get("STUDIO_IN_DOCKER") == "1")

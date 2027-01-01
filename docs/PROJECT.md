@@ -61,6 +61,7 @@ Tạo hàng loạt trả tiền, ảnh người mẫu kèm ảnh sản phẩm, �
 - Khách: Plus nhận ảnh người mẫu, ảnh sản phẩm; Flash và video tặng chỉ tạo từ mô tả.
 
 - Khách đổi nhân vật theo video bằng "Theo mẫu" (Plus): ảnh nhân vật + video mẫu + prompt có `@image1`, `@video1`. Tab "Theo video" riêng đã bỏ.
+- Có bản chạy trên VPS bằng Docker sau Nginx (muse.giaptex.com), cài riêng qua `compose.override.yaml`. Cách cấu hình proxy, tên miền và mã thiết lập nằm ở `docs/DOCKER.md`.
 - Nhận tiền tự động qua SePay (`backend/app/bank.py`): Studio tự hỏi giao dịch, đúng mã và đúng số thì cộng ví, còn lại báo chủ. Chủ đã bật ngày 01/01/2027, chuyển thử thật đạt. File của khách không được nhắc tên SePay.
 - Khách có email: bắt buộc ở trang đăng ký, mỗi email một tài khoản, chưa xác minh vì Studio không gửi thư. Chủ tìm khách theo email ở trang Khách hàng. Đăng nhập vẫn bằng tên đăng nhập.
 - Khách cũng có trang "Quy trình", chỉ dùng Muse 2.0 Plus, trả bằng token. Bảng dùng chung nằm ở `frontend/quytrinh.js`; khách tải file này nên không viết tên nhà cung cấp hay giá gốc vào đó.

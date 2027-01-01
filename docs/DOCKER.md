@@ -17,7 +17,46 @@ docker compose down            # tắt, dữ liệu vẫn còn
 - Không có Wan 2.2 Local.
 - API Key phải nhập lại trong Cài đặt, rồi bật lại Muse Video 2. Key được mã hoá trong ổ dữ liệu, khoá giải mã nằm ở ổ `muse-studio_secret`. Ai lấy được cả hai ổ thì đọc được key.
 - Nút mở thư mục video không dùng được, tải video từ Thư viện.
-- Chỉ máy này vào được (`127.0.0.1`). `STUDIO_LOCAL_ONLY=1` làm Studio coi mọi kết nối là từ máy này nên không giới hạn một IP một tài khoản. **Trước khi đưa ra mạng** phải bỏ biến này, thêm HTTPS, mở tên miền trong `TrustedHostMiddleware` và lấy đúng IP khách qua proxy.
+- Chỉ máy này vào được (`127.0.0.1`). `STUDIO_LOCAL_ONLY=1` làm Studio coi mọi kết nối là từ máy này nên không giới hạn một IP một tài khoản. Muốn đưa ra mạng thì làm theo mục dưới.
+
+## Chạy sau reverse proxy (tên miền thật)
+Không sửa `compose.yaml`, để lần sau `git pull` không bị xung đột. Tạo `compose.override.yaml` cạnh nó (git bỏ qua file này, Docker Compose tự gộp vào):
+
+```yaml
+services:
+  studio:
+    environment:
+      STUDIO_LOCAL_ONLY: ""                  # bỏ chế độ chỉ máy này
+      STUDIO_ALLOWED_HOSTS: ten-mien.com     # nhiều tên miền thì cách nhau bằng dấu phẩy, không ghi https://
+      FORWARDED_ALLOW_IPS: "*"               # tin X-Forwarded-For từ proxy
+      STUDIO_SETUP_TOKEN: ${STUDIO_SETUP_TOKEN:-}   # tuỳ chọn, xem bên dưới
+```
+
+- `FORWARDED_ALLOW_IPS=*` **chỉ an toàn khi cổng Studio chỉ mở ở `127.0.0.1`** (giữ nguyên dòng `ports` trong `compose.yaml`) và chỉ proxy vào được. Mở cổng 8765 ra ngoài thì ai cũng giả được IP.
+- Thiếu biến này thì mọi khách hiện ra cùng một IP nội bộ của Docker, nên khách thứ hai trở đi không đăng ký được.
+
+Nginx:
+
+```nginx
+server {
+    server_name ten-mien.com;
+    client_max_body_size 210m;              # video mẫu tới 200 MB
+    location / {
+        proxy_pass http://127.0.0.1:8765;
+        proxy_set_header Host $host;                      # giữ nguyên: Studio so Origin với Host
+        proxy_set_header X-Forwarded-For $remote_addr;    # ghi đè, không dùng $proxy_add_x_forwarded_for
+        proxy_set_header X-Forwarded-Proto $scheme;       # có thì cookie đăng nhập mới được đánh dấu Secure
+        proxy_read_timeout 300s;
+    }
+}
+```
+
+- `X-Forwarded-For` phải **ghi đè** bằng `$remote_addr`. Studio lấy IP đầu tiên trong header này, nên nếu proxy chỉ nối thêm thì khách tự ghi một IP giả là qua được giới hạn.
+- Đặt thêm Cloudflare phía trước thì `$remote_addr` là IP của Cloudflare. Khi đó phải cấu hình `real_ip` của Nginx trước.
+
+**Chưa có tài khoản chủ:** khi không bật `STUDIO_LOCAL_ONLY`, Studio khoá mọi trang và API cho tới khi có người nhập đúng mã thiết lập để tạo tài khoản chủ. Mã là `STUDIO_SETUP_TOKEN` (từ 12 ký tự, để trong `.env`). Không đặt thì Studio tự sinh mã mới mỗi lần mở và in ra: `docker compose logs studio | grep "Mã thiết lập"`. Có chủ rồi thì mã hết tác dụng.
+
+Sau khi sửa: `docker compose up -d --build`. Vẫn kiểm tra không có video đang chạy trước khi khởi động lại.
 
 ## Dữ liệu
 - Tài khoản, ví, tác vụ, cài đặt: PostgreSQL, ổ `muse-studio_pgdata`.

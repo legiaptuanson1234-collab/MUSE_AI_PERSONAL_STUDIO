@@ -10,5 +10,6 @@ __pycache__/
 BAN_GIAO_CLAUDE.md
 benchmarks/
 
-# Mật khẩu database của Docker
+# Mật khẩu database và cài đặt riêng của từng máy chạy Docker
 .env
+compose.override.yaml

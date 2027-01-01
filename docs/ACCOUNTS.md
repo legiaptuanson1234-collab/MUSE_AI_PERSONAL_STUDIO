@@ -28,7 +28,7 @@ Thưởng khi nạp nhiều (đặt ở **Giá và nhận tiền**) tính trên 
 
 Lượt miễn phí ghi một dòng giữ tiền 0₫, nên đếm được và không trừ ví. Lượt = tiền đã tiêu chia cho mức đặt, chỉ khi tổng tiền thật đã nạp tới mức tối thiểu. Video hỏng được hoàn thì lượt trở lại. Giá gốc do chủ trả.
 
-Mỗi IP tự tạo được một tài khoản (tắt được). IP 127.0.0.1 không tính. Khi đưa lên mạng sau một proxy, phải cấu hình để Studio thấy IP thật của khách, nếu không giới hạn này không có tác dụng.
+Mỗi IP tự tạo được một tài khoản (tắt được). IP 127.0.0.1 không tính. Khi đưa lên mạng sau một proxy, phải cấu hình để Studio thấy IP thật của khách, xem `DOCKER.md`.
 
 Ví là sổ cái chỉ thêm dòng. Mỗi video có nhiều nhất một lần giữ và một lần hoàn.
 

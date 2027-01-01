@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import re
+import secrets
 import threading
 import time
 import uuid
@@ -27,6 +28,8 @@ from .providers.manager import BudgetExceeded
 from .service import NotEnoughMoney
 
 COOKIE = "studio_session"
+MIN_SETUP_CODE = 12
+SETUP_CALLS = {("GET", "/api/auth/state"), ("POST", "/api/auth/setup")}  # mở khi chưa có chủ trên mạng công cộng
 PUBLIC_FILES = {"/login.html", "/auth.js", "/ui.js", "/styles.css", "/icon.svg", "/theme.js", "/lang.js"}
 CUSTOMER_FILES = {"/app.html", "/khach.js", "/hangloat.js", "/quytrinh.js", "/demo.js"}
 JOB_MEDIA = re.compile(r"/media/(?:videos|thumbs)/([0-9a-f]{32})")
@@ -63,6 +66,10 @@ class SignupIn(LoginIn):
     contact: Annotated[str, Field(max_length=120)] = ""
     email: Annotated[str, Field(max_length=200)] = ""
     accepted_rules: bool = False
+
+
+class SetupIn(SignupIn):
+    setup_code: SecretStr = SecretStr("")
 
 
 class EmailIn(Strict):
@@ -202,6 +209,28 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
     accounts, db, bank = studio.accounts, studio.db, app.state.bank
     creating = threading.Lock()
 
+    # Mở ra mạng mà chưa có chủ thì ai vào trước cũng thành chủ. Khi đó khoá mọi thứ, chỉ nhận người có mã thiết lập.
+    setup_code = ""
+    if config.public() and not accounts.on:
+        given = os.environ.get("STUDIO_SETUP_TOKEN", "").strip()
+        setup_code = given if len(given) >= MIN_SETUP_CODE else secrets.token_urlsafe(18)
+
+    def locked() -> bool:
+        return bool(setup_code) and not accounts.on
+
+    def announce_setup() -> None:
+        """In ra màn hình của container, không ghi vào file log. Mã tự sinh đổi mỗi lần mở lại và hết tác dụng khi có chủ."""
+        if not locked():
+            return
+        if setup_code == os.environ.get("STUDIO_SETUP_TOKEN", "").strip():
+            print("Studio chưa có chủ. Mở trang web và nhập STUDIO_SETUP_TOKEN để tạo tài khoản chủ.", flush=True)
+            return
+        if os.environ.get("STUDIO_SETUP_TOKEN"):
+            print(f"STUDIO_SETUP_TOKEN ngắn hơn {MIN_SETUP_CODE} ký tự nên không dùng.", flush=True)
+        print(f"Studio chưa có chủ. Mã thiết lập: {setup_code}", flush=True)
+
+    app.state.announce_setup = announce_setup
+
     # --- Ai được vào đâu -------------------------------------------------------------------------------
 
     def owns(user: dict, job_id: str) -> bool:
@@ -221,6 +250,12 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
     def gate(request: Request) -> JSONResponse | RedirectResponse | None:
         path, method = request.url.path, request.method
         request.state.user = None
+        if locked():
+            if path in PUBLIC_FILES or (method, path) in SETUP_CALLS or (method in ("GET", "HEAD") and path == "/api/health"):
+                return None
+            if path.startswith(("/api/", "/media/")):
+                return JSONResponse({"detail": "Studio chưa thiết lập xong."}, 403)
+            return RedirectResponse("/login.html", 303)
         if not accounts.on:
             return None
         user = request.state.user = accounts.session(request.cookies.get(COOKIE))
@@ -266,11 +301,15 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
     @auth.get("/state")
     def auth_state(request: Request):
         settings = db.settings()
-        return {"accounts_on": accounts.on, "signup_open": accounts.on and settings["signup_open"], "studio_name": settings["studio_name"],
+        return {"accounts_on": accounts.on, "setup_code_needed": locked(), "signup_open": accounts.on and settings["signup_open"], "studio_name": settings["studio_name"],
                 "contact": settings["contact"], "user": request.state.user}
 
     @auth.post("/setup", status_code=201)
-    def setup(request: Request, body: SignupIn):
+    def setup(request: Request, body: SetupIn):
+        if locked():
+            accounts.throttle(("setup", ip(request)), 10, 600)
+            if not secrets.compare_digest(body.setup_code.get_secret_value().strip().encode(), setup_code.encode()):
+                raise AccountError("Mã thiết lập không đúng. Xem mã trong log của Studio trên máy chủ.", 403)
         user = accounts.create(body.username, body.password.get_secret_value(), body.name, body.contact, "owner", email=body.email)
         return signed_in(request, user, accounts.open_session(user["id"]), 201)
 

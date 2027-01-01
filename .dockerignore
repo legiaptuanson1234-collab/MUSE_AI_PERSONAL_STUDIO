@@ -8,3 +8,4 @@ BAN_GIAO_CLAUDE.md
 **/__pycache__/
 .pytest_cache/
 .env
+compose.override.yaml

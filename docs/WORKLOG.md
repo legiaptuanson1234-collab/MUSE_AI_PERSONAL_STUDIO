@@ -20,6 +20,16 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
+## 01/01/2027 (chạy trên tên miền thật sau proxy)
+- Chủ đã đưa Studio lên VPS (Docker, sau Nginx, có HTTPS) ở muse.giaptex.com.
+- `STUDIO_ALLOWED_HOSTS` thêm tên miền được nhận; 127.0.0.1 và localhost luôn giữ. Không đặt thì như cũ.
+- **Chưa có chủ mà mở ra mạng thì khoá hết**, chỉ tạo được tài khoản chủ khi có mã thiết lập (`STUDIO_SETUP_TOKEN`, hoặc mã tự sinh in ra log của container, không ghi vào file log). Sai quá 10 lần trong 10 phút thì chặn. Áp dụng khi không đặt `STUDIO_LOCAL_ONLY=1` và (có tên miền, có mã, hoặc chạy bằng `docker_run.py`). Bản Windows và Docker trên máy chủ dự án không đổi.
+- **Rà soát IP:** với `FORWARDED_ALLOW_IPS=*` và proxy ghi đè `X-Forwarded-For`, IP khách lấy đúng, một IP một tài khoản hoạt động (IPv6 tính theo dải /64), cookie có Secure. Không phải sửa `portal.py` hay `ip_key`. uvicorn lấy IP đầu tiên trong header, nên proxy nối thêm thay vì ghi đè thì khách giả được IP. Thiếu biến này thì mọi khách chung một IP Docker và người thứ hai bị từ chối.
+- `docs/DOCKER.md` có mục chạy sau proxy, dùng `compose.override.yaml` (git bỏ qua) để không sửa `compose.yaml`.
+- Kiểm tra: 655 bài đạt (máy chủ giả), thêm `tests/test_public_host.py`. Chạy thử container thật với cấu hình như VPS, dữ liệu trống: host, khoá, IP và cookie đều đúng. Chưa thử qua Nginx của VPS.
+- Còn lại: SePay chỉ nên bật ở một nơi, VPS hoặc máy chủ dự án. Repo GitHub đang công khai, chủ nên chuyển riêng tư.
+- Sao lưu: `backups/before_public_host`.
+
 ## 01/01/2027 (SePay đã bật, sắp lại trang Ví tiền)
 - **Nhận tiền tự động đã chạy thật:** chủ dán khoá, bật lên và chuyển thử. Khoản 10.000₫ được tự cộng đúng một lần.
 - Theo yêu cầu chủ: bỏ nút "Tôi đã chuyển tiền" khi tự động đang chạy, thay bằng dòng "Đang chờ tiền về". Nút tự hiện lại nếu SePay lỗi, để khách vẫn báo được. Chuyển quá 5 phút chưa thấy token thì có nút Nhắn quản trị viên.
