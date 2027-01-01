@@ -60,3 +60,26 @@ def test_each_customer_has_their_own_flows(client, paths):
 def test_shared_board_names_no_supplier(client):
     text = client.get("/quytrinh.js").text.lower()
     assert "argolink" not in text and "apimax" not in text and "usd" not in text
+
+
+def test_working_boards_are_kept_apart_from_templates(client):
+    made = client.post("/api/flows", json={"name": "Đang làm", "graph": GRAPH, "draft": True}).json()
+    client.post("/api/flows", json={"name": "Mẫu", "graph": GRAPH})
+    assert {f["name"]: f["draft"] for f in client.get("/api/flows").json()} == {"Đang làm": True, "Mẫu": False}
+    at = f"/api/flows/{made['id']}"
+    # Hai nơi cùng mở một bảng: nơi lưu sau không được ghi đè phần của nơi lưu trước.
+    first = client.put(at, json={"graph": {**GRAPH, "wires": []}, "base": made["updated_at"]})
+    assert first.status_code == 200 and first.json()["draft"] is True
+    assert client.put(at, json={"graph": GRAPH, "base": made["updated_at"]}).status_code == 409
+    assert client.get(at).json()["graph"]["wires"] == [] and "base" not in client.get(at).json()
+    assert client.put(at, json={"graph": GRAPH, "base": first.json()["updated_at"]}).status_code == 200
+
+
+def test_full_drafts_do_not_block_templates(client):
+    client.post("/api/auth/setup", json={"username": "chu", "password": "mat-khau-chu-1"})
+    lan = TestClient(client.app, base_url="http://127.0.0.1")
+    lan.post("/api/auth/signup", json={"username": "lan", "password": "mat-khau-khach", "accepted_rules": True})
+    for n in range(20):
+        assert lan.post("/api/my/flows", json={"name": f"b{n}", "graph": GRAPH, "draft": True}).status_code == 201
+    assert lan.post("/api/my/flows", json={"name": "thừa", "graph": GRAPH, "draft": True}).status_code == 409
+    assert lan.post("/api/my/flows", json={"name": "mẫu", "graph": GRAPH}).status_code == 201

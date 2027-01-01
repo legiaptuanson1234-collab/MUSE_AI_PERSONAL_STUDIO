@@ -24,8 +24,10 @@ const TYPES = {
 };
 const node = (type, x, y, more = {}) => ({ id: crypto.randomUUID(), type, x, y, ...TYPES[type].make(), ...more });
 
-let graph = null;  // { nodes, wires: [{from, to}], view: {x, y, z} }
-const keep = () => { try { localStorage.setItem(host.key, JSON.stringify(graph)); } catch { /* chỉ mất bản lưu */ } };
+let graph = null;  // { nodes, wires: [{from, to}], view: {x, y, z}, doc: {id, name, at, dirty} } — doc: bảng này trên máy chủ, at: lần lưu cuối
+/** Gọi sau mỗi thay đổi: ghi vào trình duyệt ngay, rồi lên máy chủ sau khi ngừng tay một lát. */
+function keep() { record(); store(); if (full() !== savedAs) later(); drawState(); }
+function store() { try { localStorage.setItem(host.key, JSON.stringify({ ...graph, doc: { ...graph.doc, dirty: full() !== savedAs } })); } catch { /* chỉ mất bản trong trình duyệt */ } }
 const find = (id) => graph.nodes.find((n) => n.id === id);
 const inputs = (n) => graph.wires.filter((w) => w.to === n.id).map((w) => find(w.from));
 const videos = () => graph.nodes.filter((n) => n.type === "video");
@@ -49,6 +51,9 @@ const waits = (n) => run?.orders.find((o) => o.n === n && o.state === "wait");
 /** Đã đồng ý trả tiền nhưng trang bị tải lại trước khi gửi. Không tự gửi: chủ bấm "Chạy tiếp". */
 const lost = (n) => !!n.pending && !waits(n);
 const unsent = () => run?.orders.filter((o) => o.state === "wait").length || 0;
+/** Đang gửi hoặc còn cảnh chờ gửi: không đổi bảng, không hoàn tác, để video không bị lạc khỏi khối của nó. */
+const running = () => !!busy || unsent() > 0 || !!run?.orders.some((o) => o.sending);
+const held = () => { if (running()) toast(tr("Còn cảnh đang chờ gửi. Chờ gửi xong, hoặc bấm Dừng, rồi làm lại nhé."), true); return running(); };
 window.addEventListener("beforeunload", (e) => { if (unsent()) e.preventDefault(); });
 
 /** Bảng mẫu: một nhân vật và một bối cảnh đi vào hai cảnh, cảnh 2 nối cảnh 1, rồi ghép. */
@@ -61,8 +66,8 @@ function restore() {
   try {
     const saved = JSON.parse(localStorage.getItem(host.key));
     const nodes = saved.nodes.filter((n) => TYPES[n.type] && Number.isFinite(n.x) && Number.isFinite(n.y)), has = (id) => nodes.some((n) => n.id === id);
-    return { nodes, wires: saved.wires.filter((w) => has(w.from) && has(w.to)), view: saved.view };
-  } catch { return sample(); }
+    return { nodes, wires: saved.wires.filter((w) => has(w.from) && has(w.to)), view: saved.view, doc: saved.doc || {} };
+  } catch { return { ...sample(), doc: {} }; }
 }
 
 /** Mẫu có sẵn được chọn ở trang Video mẫu: mở ra ngay khi vào trang Quy trình. */
@@ -73,38 +78,44 @@ const ready = (flow) => { const g = structuredClone(flow.graph); for (const n of
 
 export async function open(main, where) {
   host = where;
+  const first = !graph, fresh = first && !kept();
   graph ||= restore();
   boxes.clear();
   const wires = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   wires.setAttribute("class", "fl-wires");
   const world = el("div", { className: "fl-world" }), board = el("div", { className: "fl-board" }, world);
   world.append(wires);
-  const mine = ui = { board, world, wires, run: el("span", { className: "fl-run", role: "status" }), links: new Map(), loose: null, sizes: new ResizeObserver(() => drawWires()) };
+  const mine = ui = { board, world, wires, run: el("span", { className: "fl-run", role: "status" }), name: button("", rename, "fl-name", { title: tr("Đổi tên bảng") }), state: el("span", { className: "hint fl-state" }),
+    undo: button(icon("undo"), () => step(past, future), "ghost", { "aria-label": tr("Hoàn tác"), title: tr("Hoàn tác (Ctrl+Z)") }), redo: button(icon("redo"), () => step(future, past), "ghost", { "aria-label": tr("Làm lại"), title: tr("Làm lại (Ctrl+Y)") }),
+    empty: el("p", { className: "fl-empty hint" }, tr("Bảng trống. Bấm một nút có dấu + ở trên để thêm khối đầu tiên.")), links: new Map(), loose: null, sizes: new ResizeObserver(() => drawWires()) };
   const add = (type) => button(`+ ${TYPES[type].name}`, () => {
     const { x, y, z } = graph.view, n = node(type, Math.round((board.clientWidth / 2 - x) / z - 150), Math.round((board.clientHeight / 2 - y) / z - 120));
-    graph.nodes.push(n); keep(); mount(n);
+    graph.nodes.push(n); keep(); mount(n); drawEmpty();
   });
   main.append(el("h1", { className: "sr" }, tr("Quy trình")),
-    el("div", { className: "fl-bar" }, Object.keys(TYPES).map(add), el("span", { className: "fl-gap" }), button("−", () => zoom(1 / 1.2), "ghost", { "aria-label": tr("Thu nhỏ") }), button("+", () => zoom(1.2), "ghost", { "aria-label": tr("Phóng to") }), button(tr("Vừa màn hình"), fit),
-      button(tr("Mẫu của tôi"), showFlows), button(tr("Lưu thành mẫu"), saveFlow), mine.run),
+    el("div", { className: "fl-bar" }, mine.name, mine.state, el("span", { className: "fl-gap" }), button(tr("Bảng mới"), fresher), button(tr("Bảng của tôi"), showFlows), button(tr("Lưu nháp"), saveNow, "ghost", { title: "Ctrl+S" }), button(tr("Lưu thành bản mới"), saveAs), button(tr("Lưu thành mẫu"), saveFlow), mine.run),
+    el("div", { className: "fl-bar" }, Object.keys(TYPES).map(add), el("span", { className: "fl-gap" }), mine.undo, mine.redo, button("−", () => zoom(1 / 1.2), "ghost", { "aria-label": tr("Thu nhỏ") }), button("+", () => zoom(1.2), "ghost", { "aria-label": tr("Phóng to") }), button(tr("Vừa màn hình"), fit)),
     el("p", { className: "hint" }, tr("Kéo chấm bên phải khối này thả vào khối kia để nối. Bấm vào dây để gỡ. Kéo nền để di chuyển, lăn chuột để phóng to.")), board);
+  board.append(mine.empty);
+  document.addEventListener("keydown", keys);
   board.addEventListener("pointerdown", pan);
   board.addEventListener("wheel", (e) => { if (e.target.closest("textarea, select")) return; e.preventDefault(); zoom(e.deltaY < 0 ? 1.1 : 1 / 1.1, e); }, { passive: false });
   drawAll();
-  drawRun();
+  if (first) begin(graph.doc.id ? !graph.doc.dirty : !worth());
+  drawRun(); drawState();
   if (wanted) {
     const next = wanted;
     wanted = null;
-    if (busy || unsent()) toast(tr("Còn cảnh đang chờ gửi. Chờ gửi xong, hoặc bấm Dừng, rồi mở mẫu nhé."), true);
-    else { replace(ready(next)); toast(tr("Đã mở. Bảng trước đó nằm trong Mẫu của tôi.")); }
-  }
+    if (!held() && await replace(ready(next), { name: srv(next.name) })) toast(tr("Đã mở. Bảng trước đó nằm trong Bảng của tôi."));
+  } else await sync(mine, fresh);
+  if (ui !== mine) return;
   await load(true);
   if (ui !== mine) return;
   videos().forEach(drawResult);
   await attempt(() => host.ready());
   if (ui === mine) videos().forEach(drawResult);
 }
-export function leave() { ui?.sizes.disconnect(); ui = null; armed = null; }
+export function leave() { ui?.sizes.disconnect(); document.removeEventListener("keydown", keys); if (graph) flush(); ui = null; armed = null; }
 export async function update() {
   if (!ui || !videos().some((n) => n.job && (!jobOf(n) || isActive(jobOf(n))))) return;
   await load(false);
@@ -118,30 +129,164 @@ async function load(all) {
   if (ui) drawJoins();
 }
 
-// --- Mẫu quy trình -----------------------------------------------------------------------------------
+// --- Lưu bảng ----------------------------------------------------------------------------------------
 
-const stash = () => { try { return JSON.parse(localStorage.getItem(host.before)) || []; } catch { return []; } };
-/** Đổi sang bảng khác. Bảng đang làm được cất lại trước, kể cả video đã tạo; không cất được thì không đổi. */
-function replace(next) {
-  if (graph.nodes.length) {
-    const now = JSON.stringify(graph), old = stash().filter((s) => JSON.stringify(s.graph) !== now);
-    try { localStorage.setItem(host.before, JSON.stringify([{ at: Date.now() / 1000, graph }, ...old].slice(0, 10))); }
-    catch { toast(tr("Trình duyệt hết chỗ nên chưa cất được bảng đang làm. Hãy bấm Lưu thành mẫu trước."), true); return; }
-  }
-  graph = next;
+let savedAs = null, timer = 0, saving = false, trouble = "", chain = Promise.resolve();
+const content = () => JSON.stringify([graph.nodes.map(({ dragged, ...n }) => n), graph.wires]);
+/** Mọi thứ đáng lưu, trừ chỗ đang nhìn. So với savedAs để biết còn gì chưa lên máy chủ. */
+const full = () => `${graph.doc.name || ""}\n${content()}`;
+const worth = () => graph.nodes.some((n) => n.file || n.text || n.title || n.job);
+const kept = () => { try { return !!localStorage.getItem(host.key); } catch { return false; } };
+const later = (wait = 1500) => { clearTimeout(timer); timer = setTimeout(() => flush(), wait); };
+/** Các lần lưu nối đuôi nhau, không bao giờ gửi chồng. force: lưu cả khi chưa sửa gì. */
+const flush = (force) => chain = chain.then(() => write(force));
+async function write(force) {
+  clearTimeout(timer);
+  const board = graph, { doc } = board, name = doc.name;
+  if (!board.nodes.length || full() === savedAs && (doc.id || !force)) return;
+  const part = content(), body = { graph: { nodes: JSON.parse(part)[0], wires: board.wires, view: board.view } };
+  let title = name || tr`Bảng ${when(Date.now() / 1000)}`, done = null;
+  saving = true; trouble = ""; drawState();
+  try {
+    if (doc.id) done = await api(`${host.flows}/${doc.id}`, { method: "PUT", json: { ...body, name: title, base: doc.at } }).catch((e) => {
+      if (e.status === 409) { title = `${title.slice(0, 60)} (${tr("bản ở máy này")})`; toast(tr("Bảng này vừa được sửa ở nơi khác, nên phần của bạn được lưu thành bảng riêng."), true); }
+      else if (e.status !== 404) throw e;
+      return null;
+    });
+    done ||= await api(host.flows, { json: { ...body, name: title, draft: true } });
+    Object.assign(doc, { id: done.id, at: done.updated_at });
+    if (doc.name === name) doc.name = done.name;  // đang lưu mà người dùng đổi tên thì giữ tên mới
+    if (board === graph) { savedAs = `${done.name}\n${part}`; store(); if (full() !== savedAs) later(); }
+  } catch (e) { trouble = e.message; if (!e.status) later(30000); }
+  saving = false; drawState();
+}
+function drawState() {
+  if (!ui) return;
+  const { doc } = graph, clean = full() === savedAs;
+  ui.name.textContent = doc.name || tr("Bảng chưa đặt tên");
+  ui.state.textContent = saving ? tr("Đang lưu…") : !graph.nodes.length ? "" : clean ? doc.id ? tr`Đã lưu ${new Date(doc.at * 1000).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}` : tr("Chưa sửa gì")
+    : trouble ? tr`Chưa lưu lên máy chủ được, bảng vẫn còn trong trình duyệt này. ${trouble}` : tr("Chưa lưu");
+  ui.state.classList.toggle("error", !saving && !clean && !!trouble);
+  ui.undo.disabled = !past.length || running();
+  ui.redo.disabled = !future.length || running();
+}
+/** Mở trang: lấy bản mới hơn nếu bảng này đã được sửa ở máy khác; máy chưa có gì thì mở bảng làm gần nhất. */
+async function sync(mine, fresh) {
+  const { id, at } = graph.doc, seen = full();
+  if (seen !== savedAs) { later(0); return; }
+  if (!id && !fresh) return;
+  const last = id || (await api(host.flows).catch(() => [])).find((f) => f.draft)?.id;
+  const f = last && await api(`${host.flows}/${last}`).catch((e) => e.status === 404 && id ? "gone" : null);
+  if (!f || ui !== mine || full() !== seen || running() || run?.orders.some(live)) return;
+  if (f === "gone") { graph.doc = { name: graph.doc.name }; store(); drawState(); } else if (f.updated_at !== at) show(f.graph, docOf(f), true);
+}
+const docOf = (f) => ({ id: f.id, name: f.name, at: f.updated_at });
+function show(next, doc, clean) {
+  graph = { ...next, doc };
   errors.clear();
-  keep(); drawAll(); fit();
+  if (!run?.orders.some(live)) run = null;
+  drawAll(); begin(clean); fit(); store(); drawRun(); drawState();
+  if (!clean) later();
   load(true).then(() => { if (ui) videos().forEach(drawResult); });
 }
+async function saveNow() {
+  if (!graph.nodes.length) { toast(tr("Bảng đang trống."), true); return; }
+  await flush(true);
+  if (full() === savedAs) toast(tr`Đã lưu "${graph.doc.name}". Mở lại trong Bảng của tôi.`); else if (trouble) toast(trouble, true);
+}
+async function rename() {
+  const name = await askName(tr("Đổi tên bảng"), graph.doc.name || "", tr("Tên bảng"));
+  if (!name) return;
+  graph.doc.name = name;
+  keep();
+}
+async function fresher() {
+  if (held()) return;
+  if (await replace({ nodes: [], wires: [], view: { x: 0, y: 0, z: .8 } })) toast(tr("Đã mở bảng mới. Bảng trước đó nằm trong Bảng của tôi."));
+}
+/** "Lan" -> "Lan (bản 2)" -> "Lan (bản 3)". */
+function nextName() {
+  const name = graph.doc.name || tr("Bảng chưa đặt tên"), at = / \((?:bản|copy|副本) (\d+)\)$/.exec(name);
+  return tr`${name.slice(0, at ? at.index : 65)} (bản ${at ? Number(at[1]) + 1 : 2})`;
+}
+/** Bản cũ giữ nguyên như lúc này, từ đây sửa trên bản mới. Bản mới không mang theo lệnh gửi dở của bản cũ. */
+async function saveAs() {
+  if (held()) return;
+  if (!graph.nodes.length) { toast(tr("Bảng đang trống."), true); return; }
+  const name = await askName(tr("Lưu thành bản mới"), nextName(), tr("Tên bản mới"));
+  if (!name || !ui || held()) return;
+  await flush(true);
+  if (full() !== savedAs || held()) { toast(trouble || tr("Chưa lưu được bản cũ nên chưa tạo bản mới. Thử lại nhé."), true); return; }
+  graph.doc = { name };
+  for (const n of graph.nodes) { delete n.request; delete n.pending; }
+  savedAs = null;
+  await flush();
+  if (full() === savedAs) toast(tr`Bạn đang sửa "${name}". Bản cũ vẫn còn trong Bảng của tôi.`);
+  drawRun(); videos().forEach(drawResult);
+}
+
+// --- Hoàn tác ----------------------------------------------------------------------------------------
+
+const LIVE = ["job", "after", "request", "pending", "dragged"];  // gắn với video đã trả tiền: hoàn tác không đụng tới
+const known = new Map();  // khối từng có trong bảng này: hoàn tác trả lại đúng khối cũ, còn cả video
+let past = [], future = [], last = "", changed = 0;
+function snap() {
+  for (const n of graph.nodes) known.set(n.id, n);
+  return JSON.stringify([graph.nodes.map((n) => Object.fromEntries(Object.entries(n).filter(([k]) => !LIVE.includes(k)))), graph.wires]);
+}
+/** Bắt đầu với một bảng. clean: máy chủ đã có đúng bản này, hoặc chưa có gì đáng lưu. */
+function begin(clean) { known.clear(); past = []; future = []; last = snap(); changed = 0; trouble = ""; savedAs = clean ? full() : null; }
+const shape = (s) => { const [nodes, wires] = JSON.parse(s); return `${nodes.length}/${wires.length}`; };
+function record() {
+  const now = snap(), t = Date.now();
+  if (now === last) return;
+  // Gõ liền một mạch là một bước, không phải mỗi chữ một bước.
+  if (!past.length || t - changed > 800 || shape(now) !== shape(last)) past = [...past, last].slice(-100);
+  future = []; last = now; changed = t;
+}
+function step(from, to) {
+  if (!from.length || held()) return;
+  to.push(last);
+  last = from.pop();
+  changed = 0;
+  const [nodes, wires] = JSON.parse(last);
+  graph.nodes = nodes.map((s) => { const n = known.get(s.id); for (const k of Object.keys(n)) if (!LIVE.includes(k) && !(k in s)) delete n[k]; return Object.assign(n, s); });
+  graph.wires = wires;
+  armed = null;
+  drawAll(); last = snap(); drawRun(); keep();
+}
+function keys(e) {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || document.querySelector("dialog[open]")) return;
+  const key = e.key.toLowerCase();
+  if (key === "s") { e.preventDefault(); saveNow(); return; }
+  if (e.target.closest?.("textarea, input, select")) return;  // trong ô chữ thì để trình duyệt hoàn tác chữ
+  if (key === "z" || key === "y") { e.preventDefault(); if (key === "y" || e.shiftKey) step(future, past); else step(past, future); }
+}
+
+// --- Bảng của tôi và mẫu ------------------------------------------------------------------------------
+
+const stash = () => { try { return JSON.parse(localStorage.getItem(host.before)) || []; } catch { return []; } };
+/** Đổi sang bảng khác. Bảng đang làm được lưu lên máy chủ trước, không được thì cất trong trình duyệt; cả hai đều không được thì không đổi. */
+async function replace(next, doc = {}, clean = true) {
+  await flush();
+  if (!ui || held()) return false;
+  if (graph.nodes.length && full() !== savedAs) {
+    const now = JSON.stringify(graph), old = stash().filter((s) => JSON.stringify(s.graph) !== now);
+    try { localStorage.setItem(host.before, JSON.stringify([{ at: Date.now() / 1000, graph }, ...old].slice(0, 10))); }
+    catch { toast(tr("Trình duyệt hết chỗ nên chưa cất được bảng đang làm. Hãy bấm Lưu thành mẫu trước."), true); return false; }
+  }
+  show(next, doc, clean);
+  return true;
+}
 /** Mẫu giữ mọi thứ trừ video đã tạo, để mở ra là tạo video mới. */
-const bare = () => ({ ...graph, nodes: graph.nodes.map(({ request, dragged, after, pending, ...n }) => n.type === "video" ? { ...n, job: null } : n) });
+const bare = () => ({ wires: graph.wires, view: graph.view, nodes: graph.nodes.map(({ request, dragged, after, pending, ...n }) => n.type === "video" ? { ...n, job: null } : n) });
 const scenes = (n) => tr`${n} cảnh`;
-function askName(title, value) {
+function askName(title, value, what = tr("Tên mẫu")) {
   return new Promise((resolve) => {
     let name = null;
     const input = el("input", { type: "text", value, maxLength: 80, placeholder: tr("Ví dụ: Lan, quán cà phê 2 cảnh") });
     const box = openDialog(title, el("form", { className: "form", onsubmit: (e) => { e.preventDefault(); if (!input.value.trim()) { input.focus(); return; } name = input.value.trim(); box.close(); } },
-      field(tr("Tên mẫu"), input), el("div", { className: "actions end" }, button(tr("Thôi"), () => box.close()), el("button", { type: "submit", className: "primary" }, tr("Lưu")))));
+      field(what, input), el("div", { className: "actions end" }, button(tr("Thôi"), () => box.close()), el("button", { type: "submit", className: "primary" }, tr("Lưu")))));
     box.addEventListener("close", () => resolve(name), { once: true });
     input.select();
   });
@@ -152,23 +297,32 @@ async function saveFlow() {
   if (name) await attempt(() => api(host.flows, { json: { name, graph: bare() } }), tr("Đã lưu mẫu. Bảng đang làm giữ nguyên."));
 }
 async function showFlows() {
-  if (busy || unsent()) { toast(tr("Còn cảnh đang chờ gửi. Chờ gửi xong, hoặc bấm Dừng, rồi mở mẫu nhé."), true); return; }
+  if (held()) return;
+  await flush();
   const [saved, given] = await attempt(() => Promise.all([api(host.flows), api("/api/my/flow-samples")])) || [];
   if (!saved || !ui) return;
+  const drafts = saved.filter((f) => f.draft), templates = saved.filter((f) => !f.draft);
   let box = null;
   const row = (name, note, ...actions) => el("li", { className: "fl-saved" }, el("div", {}, el("b", {}, name), el("p", { className: "hint" }, note)), el("div", { className: "tools" }, actions));
-  const use = (next) => { box.close(); replace(next); toast(tr("Đã mở. Bảng trước đó nằm trong Mẫu của tôi.")); };
+  const use = async (next, doc, clean) => { box.close(); if (!held() && await replace(next, doc, clean)) toast(tr("Đã mở. Bảng trước đó nằm trong Bảng của tôi.")); };
+  const fetchOne = (f, then) => async () => { const whole = await attempt(() => api(`${host.flows}/${f.id}`)); if (whole && ui) then(whole); };
   const change = (f, json, done) => attempt(() => api(`${host.flows}/${f.id}`, { method: "PUT", json }), done);
-  const shared = given.map((f) => row(srv(f.name), srv(f.note), button(tr("Mở"), () => use(ready(f)), "text")));
-  box = openDialog(tr("Mẫu của tôi"), el("p", { className: "hint" }, tr("Mở mẫu không tạo video. Bảng đang làm được cất lại bên dưới.")),
-    el("ul", { className: "picks" }, shared, saved.map((f) => row(f.name, tr`${scenes(f.scenes)}, lưu ${when(f.updated_at)}`,
-      button(tr("Mở"), async () => { const full = await attempt(() => api(`${host.flows}/${f.id}`)); if (full && ui) use(full.graph); }, "text"),
+  const shared = given.map((f) => row(srv(f.name), srv(f.note), button(tr("Mở"), () => use(ready(f), { name: srv(f.name) }), "text")));
+  box = openDialog(tr("Bảng của tôi"), el("p", { className: "hint" }, tr("Mở bảng hay mẫu không tạo video, không mất tiền. Bảng đang mở được lưu lại trước.")),
+    el("h3", {}, tr("Bảng đã lưu")), el("p", { className: "hint" }, tr("Còn cả video đã tạo. Mở được trên máy khác khi đăng nhập cùng tài khoản.")),
+    drafts.length ? el("ul", { className: "picks" }, drafts.map((f) => row(f.name, tr`${scenes(f.scenes)}, lưu ${when(f.updated_at)}`, ...(f.id === graph.doc.id ? [el("span", { className: "hint" }, tr("Đang mở"))] : [
+      button(tr("Mở"), fetchOne(f, (b) => use(b.graph, docOf(b))), "text"),
+      button(tr("Đổi tên"), async () => { const name = await askName(tr("Đổi tên bảng"), f.name, tr("Tên bảng")); if (name) await change(f, { name }, tr("Đã đổi tên.")); showFlows(); }, "text"),
+      button(tr("Xoá"), async () => { if (await confirmBox(tr("Xoá bảng này?"), tr`Bảng "${f.name}" sẽ mất, không lấy lại được. Video đã tạo vẫn còn.`, tr("Xoá"), true)) await attempt(() => api(`${host.flows}/${f.id}`, { method: "DELETE" }), tr("Đã xoá bảng.")); showFlows(); }, "text")])))) : el("p", {}, tr("Chưa có bảng nào. Bảng được tự lưu ngay khi bạn bắt đầu sửa.")),
+    el("h3", {}, tr("Mẫu")), el("p", { className: "hint" }, tr("Mở mẫu là có một bảng mới để làm lại từ đầu, mẫu không đổi.")),
+    el("ul", { className: "picks" }, shared, templates.map((f) => row(f.name, tr`${scenes(f.scenes)}, lưu ${when(f.updated_at)}`,
+      button(tr("Mở"), fetchOne(f, (b) => use(b.graph, { name: b.name })), "text"),
       button(tr("Lưu đè"), async () => { if (await confirmBox(tr("Lưu đè mẫu này?"), tr`Nội dung mẫu "${f.name}" sẽ được thay bằng bảng đang mở.`, tr("Lưu đè"), true)) await change(f, { graph: bare() }, tr("Đã lưu đè.")); showFlows(); }, "text"),
       button(tr("Đổi tên"), async () => { const name = await askName(tr("Đổi tên mẫu"), f.name); if (name) await change(f, { name }, tr("Đã đổi tên.")); showFlows(); }, "text"),
       button(tr("Xoá"), async () => { if (await confirmBox(tr("Xoá mẫu này?"), tr`Mẫu "${f.name}" sẽ mất. Video đã tạo và bảng đang mở không bị ảnh hưởng.`, tr("Xoá"), true)) await attempt(() => api(`${host.flows}/${f.id}`, { method: "DELETE" }), tr("Đã xoá mẫu.")); showFlows(); }, "text"))),
       row(tr("Ví dụ có sẵn"), tr("2 cảnh, một nhân vật, ghép lại"), button(tr("Mở"), () => use(sample()), "text"))),
     ...(stash().length ? [el("h3", {}, tr("Bảng đã làm trước đó")), el("p", { className: "hint" }, tr("10 bảng gần nhất, còn cả video. Chỉ có trong trình duyệt này.")),
-      el("ul", { className: "picks" }, stash().map((s) => row(scenes(s.graph.nodes.filter((n) => n.type === "video").length), tr`cất ${when(s.at)}`, button(tr("Mở lại"), () => use(s.graph), "text"))))] : []));
+      el("ul", { className: "picks" }, stash().map((s) => row(scenes(s.graph.nodes.filter((n) => n.type === "video").length), tr`cất ${when(s.at)}`, button(tr("Mở lại"), () => use(s.graph, s.graph.doc, false), "text"))))] : []));
 }
 
 // --- Bảng: kéo, phóng, nối dây ----------------------------------------------------------------------
@@ -321,12 +475,22 @@ function drawAll() {
   for (const box of boxes.values()) box.remove();
   boxes.clear();
   graph.nodes.forEach(mount);
-  place();
+  if (!graph.nodes.length) drawWires();  // gỡ dây của bảng trước
+  place(); drawEmpty();
+}
+function drawEmpty() { ui.empty.hidden = graph.nodes.length > 0; }
+/** Khối y hệt đặt cạnh khối cũ, nối sẵn cùng ảnh, giọng, bối cảnh. Không mang theo video và không nối cảnh trước. */
+function duplicate(n) {
+  const twin = structuredClone(Object.fromEntries(Object.entries(n).filter(([k]) => ![...LIVE, "sample"].includes(k))));
+  Object.assign(twin, { id: crypto.randomUUID(), x: n.x + 40, y: n.y + 60 }, n.type === "video" ? { job: null, voice: false } : {});
+  graph.nodes.push(twin);
+  for (const w of graph.wires.filter((w) => w.to === n.id && (n.type === "join" || find(w.from).type !== "video"))) graph.wires.push({ from: w.from, to: twin.id });
+  keep(); mount(twin); drawJoins();
 }
 function mount(n) {
   const type = TYPES[n.type], old = boxes.get(n.id);
   const box = el("section", { className: `fl-node t-${n.type}`, "aria-label": type.name },
-    el("header", { onpointerdown: (e) => moveNode(e, n) }, el("b", {}, n.type === "video" ? label(n) : type.name), button(icon("close"), () => remove(n), "icon-button", { "aria-label": tr`Xoá khối ${type.name}` })),
+    el("header", { onpointerdown: (e) => moveNode(e, n) }, el("b", {}, n.type === "video" ? label(n) : type.name), el("span", { className: "fl-tools" }, button(icon("duplicate"), () => duplicate(n), "icon-button", { "aria-label": tr`Nhân bản khối ${type.name}`, title: tr("Nhân bản") }), button(icon("close"), () => remove(n), "icon-button", { "aria-label": tr`Xoá khối ${type.name}` }))),
     el("div", { className: "fl-body" }, BODY[n.type](n)),
     type.takes ? el("button", { type: "button", className: "fl-port in", "aria-label": tr("Đầu vào"), title: tr("Thả dây vào đây"), onclick: () => { if (armed) connect(armed, n); } }) : null,
     type.out ? el("button", { type: "button", className: "fl-port out", "aria-label": tr`Đầu ra: ${type.out}`, title: tr`Ra ${type.out}. Kéo tới khối cần nối`, onpointerdown: (e) => startWire(e, n), onclick: () => { if (!n.dragged) arm(armed === n ? null : n); } }) : null);
@@ -548,7 +712,7 @@ async function create(n) {
 function redraw() {
   if (!ui) return;
   videos().forEach(drawResult);
-  drawJoins(); drawRun();
+  drawJoins(); drawRun(); drawState();
 }
 
 // --- Chạy nhiều cảnh ----------------------------------------------------------------------------------

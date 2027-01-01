@@ -27,7 +27,7 @@ const ICONS = {
   users: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 4.5a3.5 3.5 0 0 1 0 6M18 14.5c1.900 .8 3 2.800 3 5.500", inbox: "M4 13l3-8h10l3 8v6H4zM4 13h5l1.500 3h3L15 13h5", shop: "M4 9l1.500-5h13L20 9M5 9v11h14V9M4 9h16M10 20v-6h4v6",
   stats: "M4 4v16h16M7.5 15l3.5-4.5 3 2.5 5-7",
   exit: "M10 4H5v16h5M14 8l4 4-4 4M18 12H9",
-  close: "M6 6l12 12M18 6L6 18",
+  close: "M6 6l12 12M18 6L6 18", undo: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3", redo: "M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3", duplicate: "M9 9h11v11H9zM5 15H4V4h11v1",
 };
 export function icon(name) {
   const ns = "http://www.w3.org/2000/svg";

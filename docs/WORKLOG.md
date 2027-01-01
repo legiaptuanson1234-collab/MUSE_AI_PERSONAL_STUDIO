@@ -20,6 +20,16 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
+## 02/01/2027 (lưu nháp, bảng mới, bản mới, hoàn tác ở trang Quy trình)
+- Chủ dự án yêu cầu Quy trình có tạo bản mới, lưu nháp và đủ chức năng. Trước đây bảng đang làm chỉ nằm trong trình duyệt; "Lưu thành mẫu" thì không giữ video.
+- Bảng đang làm tự lưu lên máy chủ sau khoảng 1,5 giây ngừng sửa, giữ cả mã video đã tạo. Có tên, dòng trạng thái lưu, nút Lưu nháp (Ctrl+S). Máy khác đăng nhập cùng tài khoản thì mở được; máy chưa có gì thì mở bảng làm gần nhất.
+- Nút Bảng mới, Lưu thành bản mới (bản cũ giữ nguyên), Bảng của tôi (mở, đổi tên, xoá), hoàn tác và làm lại (không đụng tới video đã tạo), nhân bản khối. Đang gửi hoặc còn cảnh chờ gửi thì không cho đổi bảng hay hoàn tác.
+- Hai nơi cùng sửa một bảng: nơi lưu sau được lưu thành bảng riêng, không ghi đè. Mất mạng thì bảng còn trong trình duyệt và tự lưu lại sau.
+- Máy chủ: `flows.py` thêm `draft` và `base`, vẫn là file JSON trong `storage/flows`. Giới hạn đếm riêng cho bảng và mẫu: khách 20 mỗi loại, chủ 200.
+- Lưu ý: video mẫu khách tải lên mà còn nằm trong bảng đã lưu thì không bị dọn theo hạn giữ video; xoá bảng thì lần dọn sau mới bỏ được nếu video liên quan cũng hết hạn.
+- Kiểm tra (máy chủ giả): 670 bài đều đạt, thêm 2 bài trong `tests/test_flows.py`. Bấm thử trên Edge ở trang chủ, trang khách, tiếng Anh, tiếng Trung, màn hình điện thoại. Không tạo video thật. Đã chạy bản mới trên Docker máy này, dữ liệu không đổi.
+- Còn chờ chủ: cập nhật VPS; thử giọng nói bằng một cảnh ngắn.
+
 ## 01/01/2027 (giọng nói trong trang Quy trình)
 - Chủ dự án yêu cầu thêm âm thanh vào Quy trình vì mỗi cảnh ra một giọng khác nhau. Trước đây dây nối giữa hai cảnh chỉ mang khung hình cuối, không mang tiếng.
 - Khối "Giọng nói": nhận MP3, WAV, hoặc video (trình duyệt tự lấy phần tiếng thành WAV). Chọn "Lấy giọng, nói lời mới" hoặc "Nói đúng lời trong file"; kiểu sau mà file dài hơn cảnh thì báo trước khi trả tiền.
