@@ -2,6 +2,10 @@
 
 Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì, kiểm tra thế nào, còn dở gì.
 
+## 02/01/2027 (chủ chạy thật bảng 10 câu)
+- Kết quả thật, chủ tự bấm: 6 trên 7 cảnh xong qua APIMax (18 tới 23 giây, có ảnh và file giọng). Xem khung hình: mặt, áo, phòng giữ đồng nhất giữa các phần. Chưa nghe tiếng.
+- Cảnh 4 (Lan, phần 2) hỏng 2 lần, nguồn chỉ báo "The video generation task failed.", ghi phí 0. Khung hình nối bình thường, prompt cùng khuôn với cảnh khác. Nghi do lời thoại đọc địa chỉ và số điện thoại cụ thể; chưa chứng minh. Đã đề nghị chủ tách hai câu đó thành cảnh riêng để thử.
+
 ## 02/01/2027 (file giọng chỉ để tham khảo tông giọng)
 - Chủ dự án yêu cầu không dặn máy nói trùng giọng với file mẫu. Câu dặn web tự thêm ở trang Quy trình nay ghi: chỉ tham khảo tông giọng, không lấy lời, ngôn ngữ, tốc độ hay cách đọc. Áp dụng cho kiểu "Lấy giọng, nói lời mới" và ô "Giữ giọng của Cảnh X", cả chủ và khách, ba thứ tiếng. Kiểu "Nói đúng lời trong file" giữ nguyên.
 - Kiểm tra (máy chủ giả): 670 bài đạt. `tests/test_flow_voice.py` chỉ đổi đoạn chữ dùng để tìm câu dặn mới, điều kiện kiểm tra giữ nguyên. Chạy bảng 7 cảnh trên Edge, đọc prompt gửi đi đúng câu mới. Đã chạy bản mới trên Docker máy này, dữ liệu không đổi.
