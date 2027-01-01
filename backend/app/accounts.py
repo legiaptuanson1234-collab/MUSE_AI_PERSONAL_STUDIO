@@ -27,6 +27,8 @@ from . import reasons
 log = logging.getLogger("studio")
 SESSION_DAYS = 14
 USERNAME = re.compile(r"[a-z0-9._]{3,30}")
+EMAIL = re.compile(r"[a-z0-9._%+'-]{1,64}@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24}")
+EMAIL_TAKEN = "Email này đã có tài khoản khác dùng."
 CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # bỏ các chữ dễ nhầm: I, L, O, 0, 1
 BACKUPS_KEPT = 14
 BONUS = "Thưởng nạp"  # mở đầu ghi chú của dòng thưởng trong ví
@@ -99,7 +101,7 @@ class Accounts:
 
     @staticmethod
     def public(user) -> dict:
-        return {k: user[k] for k in ("id", "username", "name", "contact", "role", "status", "status_note", "must_change", "created_at", "last_seen")}
+        return {k: user[k] for k in ("id", "username", "name", "contact", "email", "role", "status", "status_note", "must_change", "created_at", "last_seen")}
 
     def _valid(self, username: str, password: str) -> str:
         username = username.strip().lower()
@@ -115,10 +117,27 @@ class Accounts:
         if password.lower() == username or len(set(password)) < 4 or password.lower() in ("12345678", "123456789", "password", "matkhau123"):
             raise AccountError("Mật khẩu này quá dễ đoán. Hãy chọn mật khẩu khác.", 422)
 
-    def create(self, username: str, password: str, name: str = "", contact: str = "", role: str = "customer", ip: str = "") -> dict:
+    @staticmethod
+    def _valid_email(email: str) -> str:
+        """Để trống được. Chỉ kiểm tra cách viết: Studio không gửi thư nên chưa biết email có thật của người đó không."""
+        email = email.strip().lower()
+        if email and (len(email) > 120 or not EMAIL.fullmatch(email)):
+            raise AccountError("Email chưa đúng. Ví dụ đúng: ten@gmail.com.", 422)
+        return email
+
+    def set_email(self, user_id: str, email: str) -> dict:
+        email = self._valid_email(email)
+        try:
+            with self._lock, self.db.connect() as con:
+                con.execute("UPDATE users SET email = ? WHERE id = ?", (email, user_id))
+        except sqlite3.IntegrityError:
+            raise AccountError(EMAIL_TAKEN, 409) from None
+        return self.get(user_id)
+
+    def create(self, username: str, password: str, name: str = "", contact: str = "", role: str = "customer", ip: str = "", email: str = "") -> dict:
         """ip: chỉ có khi khách tự tạo tài khoản. Chủ tạo giúp thì không bị giới hạn theo IP."""
         username = self._valid(username, password)
-        user = {"id": uuid.uuid4().hex, "username": username, "name": name.strip() or username, "contact": contact.strip(), "role": role,
+        user = {"id": uuid.uuid4().hex, "username": username, "name": name.strip() or username, "contact": contact.strip(), "email": self._valid_email(email), "role": role,
                 "password": hash_password(password), "status": "active", "created_at": time.time(), "signup_ip": ip_key(ip)}
         single = user["signup_ip"] and self.db.settings()["one_per_ip"]
         with self._lock, self.db.connect() as con:
@@ -126,6 +145,8 @@ class Accounts:
                 raise AccountError("Studio đã có tài khoản chủ.", 409)
             if single and con.execute("SELECT 1 FROM users WHERE signup_ip = ?", (user["signup_ip"],)).fetchone():
                 raise AccountError("Mạng này đã có một tài khoản. Hãy đăng nhập tài khoản cũ, hoặc liên hệ quản trị viên để được tạo giúp.", 409)
+            if user["email"] and con.execute("SELECT 1 FROM users WHERE email = ?", (user["email"],)).fetchone():
+                raise AccountError(EMAIL_TAKEN, 409)
             try:
                 con.execute(f"INSERT INTO users ({', '.join(user)}) VALUES ({', '.join(':' + k for k in user)})", user)
             except sqlite3.IntegrityError:

@@ -59,7 +59,12 @@ class LoginIn(Strict):
 class SignupIn(LoginIn):
     name: Name = ""
     contact: Annotated[str, Field(max_length=120)] = ""
+    email: Annotated[str, Field(max_length=200)] = ""
     accepted_rules: bool = False
+
+
+class EmailIn(Strict):
+    email: Annotated[str, Field(max_length=200)]
 
 
 class PasswordIn(Strict):
@@ -256,7 +261,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
 
     @auth.post("/setup", status_code=201)
     def setup(request: Request, body: SignupIn):
-        user = accounts.create(body.username, body.password.get_secret_value(), body.name, body.contact, "owner")
+        user = accounts.create(body.username, body.password.get_secret_value(), body.name, body.contact, "owner", email=body.email)
         return signed_in(request, user, accounts.open_session(user["id"]), 201)
 
     @auth.post("/signup", status_code=201)
@@ -266,7 +271,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         if not body.accepted_rules:
             raise AccountError("Bạn cần đồng ý với quy định sử dụng.", 422)
         accounts.throttle(("signup", ip(request)), 10, 3600)
-        user = accounts.create(body.username, body.password.get_secret_value(), body.name, body.contact, ip=ip(request))
+        user = accounts.create(body.username, body.password.get_secret_value(), body.name, body.contact, ip=ip(request), email=body.email)
         return signed_in(request, user, accounts.open_session(user["id"]), 201)
 
     @auth.post("/login")
@@ -291,6 +296,12 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
     # --- Khách -------------------------------------------------------------------------------------------------
 
     my = APIRouter(prefix="/api/my")
+
+    @my.put("/email")
+    def my_email(request: Request, body: EmailIn):
+        user = me(request)
+        accounts.throttle(("email", user["id"]), 10, 3600)
+        return accounts.set_email(user["id"], body.email)
 
     source = {kind: studio.providers[pid] for kind, (_, pid) in MODELS.items()}
     PRICE_KEY = {"main": "price_vnd_per_second", "lite": "lite_price_vnd"}
@@ -693,7 +704,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
     @admin.post("/users", status_code=201)
     def add_user(request: Request, body: SignupIn):
         me(request)
-        return accounts.create(body.username, body.password.get_secret_value(), body.name, body.contact)
+        return accounts.create(body.username, body.password.get_secret_value(), body.name, body.contact, email=body.email)
 
     @admin.get("/users/{user_id}")
     def user_detail(request: Request, user_id: str):
@@ -715,6 +726,12 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
     def user_password(request: Request, user_id: str):
         me(request)
         return {"temporary": accounts.reset_password(user_id)}
+
+    @admin.post("/users/{user_id}/email")
+    def user_email(request: Request, user_id: str, body: EmailIn):
+        me(request)
+        accounts._customer(user_id)
+        return accounts.set_email(user_id, body.email)
 
     @admin.post("/users/{user_id}/adjust")
     def user_adjust(request: Request, user_id: str, body: AdjustIn):

@@ -21,6 +21,15 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
+## 01/01/2027 (email của khách)
+- Chủ yêu cầu có email cho dễ quản lý. Trang đăng ký có ô Email bắt buộc; khách cũ thêm hoặc đổi ở Trợ giúp, mục Tài khoản; chủ thêm hoặc đổi ở trang chi tiết khách và lúc Thêm khách.
+- Trang Khách hàng tìm được theo email. Hộp cộng trừ token hiện tên đăng nhập, email và số điện thoại để khỏi cộng nhầm ví.
+- Mỗi email chỉ một tài khoản, không phân biệt hoa thường. Đăng nhập vẫn bằng tên đăng nhập. Studio không gửi thư nên email chưa được xác minh.
+- Máy chủ vẫn nhận đăng ký thiếu email (ứng dụng và bài kiểm cũ gọi như vậy); việc bắt buộc nằm ở trang đăng ký.
+- Cột `users.email` được thêm lúc mở Studio (`Database._add_email`), không tăng số phiên bản vì bài kiểm nâng cấp cũ chốt số 8. Cột tự thêm cho cả SQLite lẫn PostgreSQL.
+- Kiểm tra (máy chủ giả): 613 bài đạt, xem bằng Edge đủ 3 thứ tiếng, thử nâng PostgreSQL ở vùng thử riêng. Bản thật: cột đã có, tài khoản, video và sổ ví giữ nguyên. Chưa có khách thật nào đăng ký bằng email.
+- Sao lưu: `backups/before_email` (mã cũ và bản chép database trước khi nâng).
+
 ## 01/01/2027: mở trang Quy trình cho khách, chỉ dùng Muse 2.0 Plus
 - Chủ yêu cầu cho khách dùng bảng kéo thả, chỉ với Plus. Trang của khách có mục "Quy trình", không có ô chọn mô hình, mọi cảnh tạo bằng Muse 2.0 Plus.
 - Bảng tách ra `frontend/quytrinh.js` dùng chung, không có tên nhà cung cấp và giá gốc. `flow.js` (chủ) và `khach.js` (khách) chỉ cắm giá, model và cách gửi.

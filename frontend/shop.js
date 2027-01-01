@@ -83,9 +83,9 @@ export const customers = guarded({
   async open(main, id) {
     if (/^[0-9a-f]{32}$/.test(id)) { await customer(main, id); return; }
     const all = (await api("/api/admin/users")).filter((u) => u.role !== "owner");
-    const body = el("tbody"), q = el("input", { type: "search", placeholder: "Tìm tên, tên đăng nhập, số điện thoại", "aria-label": "Tìm khách" });
-    const draw = () => { const find = q.value.trim().toLowerCase(); body.replaceChildren(...all.filter((u) => `${u.name} ${u.username} ${u.contact}`.toLowerCase().includes(find)).map((u) => el("tr", { className: "link-row", onclick: () => { location.hash = `customers/${u.id}`; } },
-      el("td", {}, el("a", { className: "link", href: `#customers/${u.id}` }, u.name), el("p", { className: "hint" }, [u.username, u.contact].filter(Boolean).join(" · "))), el("td", {}, standing(u), u.blocked ? el("p", { className: "hint" }, `${u.blocked} lần bị chặn`) : null),
+    const body = el("tbody"), q = el("input", { type: "search", placeholder: "Tìm email, tên, tên đăng nhập, số điện thoại", "aria-label": "Tìm khách" });
+    const draw = () => { const find = q.value.trim().toLowerCase(); body.replaceChildren(...all.filter((u) => `${u.email} ${u.name} ${u.username} ${u.contact}`.toLowerCase().includes(find)).map((u) => el("tr", { className: "link-row", onclick: () => { location.hash = `customers/${u.id}`; } },
+      el("td", {}, el("a", { className: "link", href: `#customers/${u.id}` }, u.name), el("p", { className: "hint" }, [u.username, u.email, u.contact].filter(Boolean).join(" · "))), el("td", {}, standing(u), u.blocked ? el("p", { className: "hint" }, `${u.blocked} lần bị chặn`) : null),
       el("td", { className: "num" }, money(u.balance)), el("td", { className: "num" }, money(u.topped)), el("td", { className: "num" }, `${u.videos}`, u.failed ? el("p", { className: "hint" }, `${u.failed} lỗi`) : null), el("td", { className: "nowrap" }, u.last_seen ? when(u.last_seen) : "–")))); };
     q.oninput = draw;
     draw();
@@ -95,10 +95,10 @@ export const customers = guarded({
   },
 });
 function addCustomer() {
-  const user = el("input", { type: "text", autocomplete: "off" }), pass = el("input", { type: "text", autocomplete: "off" }), name = el("input", { type: "text" }), contact = el("input", { type: "text" });
-  const dialog = openDialog("Thêm khách", el("div", { className: "form" }, field("Tên đăng nhập", user, "Chữ không dấu và số, viết liền."), field("Mật khẩu ban đầu", pass, "Từ 8 ký tự. Khách đổi lại sau trong Trợ giúp."), field("Tên hiển thị", name), field("Số điện thoại hoặc Zalo", contact)),
+  const user = el("input", { type: "text", autocomplete: "off" }), pass = el("input", { type: "text", autocomplete: "off" }), name = el("input", { type: "text" }), mail = el("input", { type: "email", autocomplete: "off" }), contact = el("input", { type: "text" });
+  const dialog = openDialog("Thêm khách", el("div", { className: "form" }, field("Tên đăng nhập", user, "Chữ không dấu và số, viết liền."), field("Mật khẩu ban đầu", pass, "Từ 8 ký tự. Khách đổi lại sau trong Trợ giúp."), field("Tên hiển thị", name), field("Email", mail, "Không bắt buộc. Để tìm khách khi cộng ví."), field("Số điện thoại hoặc Zalo", contact)),
     el("div", { className: "actions end" }, button("Thôi", () => dialog.close()), button("Tạo", async () => {
-      const made = await attempt(() => api("/api/admin/users", { json: { username: user.value, password: pass.value, name: name.value, contact: contact.value } }), "Đã tạo tài khoản.");
+      const made = await attempt(() => api("/api/admin/users", { json: { username: user.value, password: pass.value, name: name.value, email: mail.value, contact: contact.value } }), "Đã tạo tài khoản.");
       if (made) { dialog.close(); location.hash = `customers/${made.id}`; }
     }, "primary")));
 }
@@ -108,11 +108,12 @@ async function customer(main, id) {
   const act = async (path, json, done) => { if (await attempt(() => api(`/api/admin/users/${id}/${path}`, { json }), done)) again(); };
   const setStatus = (status, title, text, yes) => async () => { if (await confirmBox(title, text, yes, status === "locked")) act("status", { status }, "Đã cập nhật."); };
   main.append(el("a", { className: "link back", href: "#customers" }, "Khách hàng"),
-    head(u.name, [u.username, u.contact, `tạo ${when(u.created_at)}`, u.signup_ip ? `IP ${u.signup_ip}${u.same_ip ? `, trùng ${u.same_ip} tài khoản khác` : ""}` : null].filter(Boolean).join(" · "), standing(u)),
+    head(u.name, [u.username, u.email || "chưa có email", u.contact, `tạo ${when(u.created_at)}`, u.signup_ip ? `IP ${u.signup_ip}${u.same_ip ? `, trùng ${u.same_ip} tài khoản khác` : ""}` : null].filter(Boolean).join(" · "), standing(u)),
     u.status_note && u.status !== "active" ? el("p", { className: "notice" }, u.status_note) : "",
     el("div", { className: "shop-grid" },
       el("section", { className: "panel form" }, el("h2", {}, "Ví"), el("p", { className: "big-money" }, token(u.balance)), el("p", { className: "hint" }, `Bằng ${money(u.balance)}`), el("div", { className: "actions" }, button("Cộng hoặc trừ token", () => adjust(u, act)))),
       el("section", { className: "panel form" }, el("h2", {}, "Tài khoản"), el("div", { className: "actions" },
+        button(u.email ? "Đổi email" : "Thêm email", () => setEmail(u, again)),
         button("Cấp mật khẩu tạm", async () => {
           if (!await confirmBox("Cấp mật khẩu tạm?", "Khách bị đăng xuất ở mọi máy và phải đặt mật khẩu mới khi vào lại.", "Cấp mật khẩu")) return;
           const r = await attempt(() => api(`/api/admin/users/${id}/password`, { method: "POST" }));
@@ -124,12 +125,19 @@ async function customer(main, id) {
       el("td", { className: "wide" }, el("a", { className: "link two", href: `#video/${j.id}` }, j.prompt), j.reason ? el("p", { className: "error" }, `${j.reason.title} (${j.reason.code})`) : null), el("td", {}, el("span", { className: `status ${j.status}` }, STATUS[j.status])), el("td", { className: "num" }, j.price_vnd ? money(j.price_vnd) : j.price_vnd === 0 ? "Miễn phí" : "–", j.refunded ? el("p", { className: "hint" }, "đã hoàn") : null)))))) : el("p", { className: "hint" }, "Chưa có video nào.")),
     el("section", { className: "section" }, el("h2", {}, "Lịch sử ví"), d.entries.length ? el("div", { className: "table-wrap" }, el("table", {}, el("tbody", {}, d.entries.map((e) => el("tr", {}, el("td", { className: "nowrap" }, when(e.created_at)), el("td", {}, e.note, e.job_code ? ` ${e.job_code}` : ""), el("td", { className: `num ${e.amount > 0 ? "plus" : ""}` }, `${e.amount > 0 ? "+" : ""}${money(e.amount)}`)))))) : el("p", { className: "hint" }, "Chưa có giao dịch nào.")));
 }
+function setEmail(u, again) {
+  const mail = el("input", { type: "email", autocomplete: "off", maxLength: 120, value: u.email });
+  const dialog = openDialog(`Email của ${u.name}`, el("div", { className: "form" }, field("Email", mail, "Mỗi email chỉ dùng cho một tài khoản. Để trống là bỏ email.")),
+    el("div", { className: "actions end" }, button("Thôi", () => dialog.close()), button("Lưu", async () => {
+      if (await attempt(() => api(`/api/admin/users/${u.id}/email`, { json: { email: mail.value } }), "Đã lưu email.")) { dialog.close(); again(); }
+    }, "primary")));
+}
 function adjust(u, act) {
   const amount = el("input", { type: "text", inputMode: "numeric" }), note = el("input", { type: "text", maxLength: 200 });
   let sign = 1;
   const pick = el("div"), draw = () => pick.replaceChildren(choices("Loại", [[1, "Cộng"], [-1, "Trừ"]], sign, (v) => { sign = v; draw(); }));
   draw();
-  const dialog = openDialog(`Ví của ${u.name}`, el("div", { className: "form" }, el("p", {}, `Đang có ${token(u.balance)}, bằng ${money(u.balance)}.`), pick, field("Số token", amount), field("Lý do", note, "Khách nhìn thấy dòng này.")),
+  const dialog = openDialog(`Ví của ${u.name}`, el("div", { className: "form" }, el("p", { className: "hint" }, [u.username, u.email, u.contact].filter(Boolean).join(" · ")), el("p", {}, `Đang có ${token(u.balance)}, bằng ${money(u.balance)}.`), pick, field("Số token", amount), field("Lý do", note, "Khách nhìn thấy dòng này.")),
     el("div", { className: "actions end" }, button("Thôi", () => dialog.close()), button("Lưu", () => { const v = Number(amount.value.replace(/\D/g, "")) * sign * TOKEN; if (!v || !note.value.trim()) { toast("Hãy nhập số token và lý do.", true); return; } dialog.close(); act("adjust", { amount: v, note: note.value }, "Đã cập nhật ví."); }, "primary")));
 }
 

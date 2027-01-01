@@ -79,7 +79,8 @@ CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE, name TEXT NOT NULL, contact TEXT NOT NULL DEFAULT '',
     role TEXT NOT NULL CHECK (role IN ('owner', 'customer')), password TEXT NOT NULL,
     status TEXT NOT NULL CHECK (status IN ('active', 'paused', 'locked')), status_note TEXT NOT NULL DEFAULT '',
-    must_change INTEGER NOT NULL DEFAULT 0, created_at REAL NOT NULL, last_seen REAL, signup_ip TEXT
+    must_change INTEGER NOT NULL DEFAULT 0, created_at REAL NOT NULL, last_seen REAL, signup_ip TEXT,
+    email TEXT NOT NULL DEFAULT ''
 );
 CREATE UNIQUE INDEX IF NOT EXISTS one_owner ON users (role) WHERE role = 'owner';
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users (id), created_at REAL NOT NULL, seen_at REAL NOT NULL);
@@ -184,6 +185,8 @@ class Database:
             self._open_postgres(url)
         else:
             self._open_sqlite()
+        with self.connect() as con:
+            self._add_email(con)
 
     def _open_postgres(self, url: str) -> None:
         from .db_postgres import Postgres  # cần gói psycopg, chỉ có trong ảnh Docker
@@ -240,6 +243,7 @@ class Database:
         target.executescript(SCHEMA)
         self._add_accounts(target)
         self._migrate(target, BASE_VERSION, version or latest())
+        self._add_email(target)
         self.pg.export(target)
 
     def _open_sqlite(self) -> None:
@@ -293,6 +297,14 @@ class Database:
         con.execute("CREATE INDEX IF NOT EXISTS jobs_user ON jobs (user_id, created_at DESC)")
         samples.seed(con)
         con.execute(f"PRAGMA user_version={BASE_VERSION}")
+
+    @staticmethod
+    def _add_email(con) -> None:
+        """Thêm cột email cho database cũ. Chỉ thêm, không đổi dữ liệu có sẵn, nên không cần lên số phiên bản."""
+        con.execute("BEGIN IMMEDIATE")
+        if "email" not in {c[0] for c in con.execute("SELECT * FROM users LIMIT 0").description}:
+            con.execute("ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''")
+        con.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users (email) WHERE email != ''")
 
     def _backup(self, con: sqlite3.Connection, name: str) -> None:
         backup = sqlite3.connect(self.path.with_name(name))

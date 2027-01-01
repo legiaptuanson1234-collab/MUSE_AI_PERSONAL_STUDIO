@@ -524,18 +524,31 @@ const QUESTIONS = [
   [tr("Làm sao báo đúng video bị lỗi?"), tr("Bấm Báo lỗi ngay trên thẻ video. Mã video được gửi kèm tự động.")],
   [tr("Video có nói tiếng Việt không?"), tr("Chưa ổn định. Nên để tiếng động nền, rồi thêm lời đọc bằng ứng dụng dựng phim.")],
 ];
+/** Khách tự thêm hoặc đổi email, để quản trị viên tìm đúng tài khoản. */
+function editEmail(done) {
+  const mail = el("input", { type: "email", autocomplete: "email", maxLength: 120, value: home.user.email });
+  const dialog = openDialog(tr("Email của bạn"), el("div", { className: "form" }, field("Email", mail, tr("Để quản trị viên tìm đúng tài khoản của bạn khi cần hỗ trợ."))),
+    el("div", { className: "actions end" }, button(tr("Thôi"), () => dialog.close()), button(tr("Lưu"), async () => {
+      if (!mail.value.trim()) { toast(tr("Hãy nhập email của bạn."), true); return; }
+      const user = await attempt(() => api("/api/my/email", { method: "PUT", json: { email: mail.value } }), tr("Đã lưu email."));
+      if (user) { home.user.email = user.email; dialog.close(); done(); }
+    }, "primary")));
+}
 const help = {
   async open() {
     const guide = (await api("/api/samples")).find((s) => s.is_guide && s.video_url);
     this.tickets = el("div");
+    const mail = el("p", { className: "hint" }), mailButton = button("", () => editEmail(showMail));
+    const showMail = () => { mail.textContent = home.user.email ? `Email: ${home.user.email.replace(/^[^@]+/, masked)}` : tr("Chưa có email. Hãy thêm để quản trị viên tìm đúng tài khoản của bạn."); mailButton.textContent = home.user.email ? tr("Đổi email") : tr("Thêm email"); };
+    showMail();
     main.append(head(tr("Trợ giúp"), home.contact ? tr`Liên hệ quản trị viên: ${home.contact}` : null, button(tr("Nhắn quản trị viên"), () => report(null), "primary")),
       guide ? el("section", { className: "panel" }, el("h2", {}, tr("Video hướng dẫn")), sampleMedia(guide)) : "",
       el("section", { className: "panel section" }, simulation()),
       el("section", { className: "panel section" }, el("h2", {}, tr("Hỏi nhanh")), QUESTIONS.map(([q, a]) => el("details", {}, el("summary", {}, q), el("p", {}, a)))),
       el("section", { className: "panel section" }, el("h2", {}, tr("Không được tạo")), el("ul", { className: "banned" }, BANNED.map((t) => el("li", {}, t))), el("p", { className: "hint" }, tr("Mô tả vi phạm bị chặn ngay và không mất token. Lặp lại nhiều lần thì tài khoản bị tạm dừng."))),
       el("section", { className: "panel section" }, el("h2", {}, tr("Tin đã gửi")), this.tickets),
-      el("section", { className: "panel section" }, el("h2", {}, tr("Tài khoản")), el("p", { className: "hint" }, tr`${shownName(home.user)}, tên đăng nhập ${masked(home.user.username)}`),
-        el("div", { className: "actions" }, el("a", { className: "ghost", href: "login.html#password" }, tr("Đổi mật khẩu")), home.user.role === "owner" ? el("a", { className: "ghost", href: "/" }, tr("Về trang quản lý")) : null, button(tr("Đổi nền sáng hoặc tối"), swapTheme), button(tr("Đăng xuất"), logout))));
+      el("section", { className: "panel section" }, el("h2", {}, tr("Tài khoản")), el("p", { className: "hint" }, tr`${shownName(home.user)}, tên đăng nhập ${masked(home.user.username)}`), mail,
+        el("div", { className: "actions" }, mailButton, el("a", { className: "ghost", href: "login.html#password" }, tr("Đổi mật khẩu")), home.user.role === "owner" ? el("a", { className: "ghost", href: "/" }, tr("Về trang quản lý")) : null, button(tr("Đổi nền sáng hoặc tối"), swapTheme), button(tr("Đăng xuất"), logout))));
     this.key = null;
     await this.update(true);
   },

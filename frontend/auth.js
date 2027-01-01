@@ -40,16 +40,21 @@ function login(state) {
 function signup(state, owner = false) {
   const user = input("username", "text", "username", { autocapitalize: "none", spellcheck: false });
   const name = input("name", "text", "name", { maxLength: 60 });
+  const mail = input("email", "email", "email", { autocapitalize: "none", spellcheck: false, maxLength: 120 });
   const contact = input("contact", "text", "tel", { maxLength: 120 });
   const [pass, passField] = secret(tr("Mật khẩu"), "new-password", tr("Từ 8 ký tự."));
   const agree = el("input", { type: "checkbox" });
   form(owner ? tr("Tạo tài khoản chủ") : tr("Tạo tài khoản"), owner ? tr("Chỉ làm một lần. Sau bước này, ai mở Studio cũng phải đăng nhập.") : tr("Miễn phí. Chỉ trừ token khi tạo video."),
     [field(tr("Tên đăng nhập"), user, tr("Chữ không dấu và số, viết liền.")), passField, field(tr("Tên hiển thị"), name),
+      owner ? null : field("Email", mail, tr("Để quản trị viên tìm đúng tài khoản của bạn khi cần hỗ trợ.")),
       owner ? null : field(tr("Số điện thoại hoặc Zalo (không bắt buộc)"), contact, tr("Để quản trị viên liên hệ khi video hoặc tiền nạp có vấn đề.")),
       owner ? null : el("div", { className: "stack tight" }, el("details", {}, el("summary", {}, tr("Những gì không được tạo")), el("ul", { className: "banned" }, BANNED.map((r) => el("li", {}, r)))),
         el("label", { className: "check" }, agree, el("span", {}, tr("Tôi đồng ý không tạo các nội dung trên, và hiểu rằng quản trị viên xem được video tôi tạo."))))],
     owner ? tr("Tạo tài khoản chủ") : tr("Tạo tài khoản"),
-    async () => { go((await api(owner ? "/api/auth/setup" : "/api/auth/signup", { json: { username: user.value, password: pass.value, name: name.value, contact: contact.value, accepted_rules: owner || agree.checked } })).user); },
+    async () => {
+      if (!owner && !mail.value.trim()) throw new Error(tr("Hãy nhập email của bạn."));
+      go((await api(owner ? "/api/auth/setup" : "/api/auth/signup", { json: { username: user.value, password: pass.value, name: name.value, contact: contact.value, email: mail.value, accepted_rules: owner || agree.checked } })).user);
+    },
     owner ? el("p", { className: "hint" }, tr("Hãy ghi lại mật khẩu. Nếu quên, chạy file QUEN_MAT_KHAU_CHU trong thư mục Studio trên máy này."))
       : el("p", {}, tr("Đã có tài khoản? "), button(tr("Đăng nhập"), () => login(state), "text strong")));
 }
