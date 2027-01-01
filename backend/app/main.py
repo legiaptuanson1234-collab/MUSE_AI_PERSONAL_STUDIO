@@ -136,6 +136,10 @@ class RealApiIn(BaseModel):
     enabled: bool
 
 
+class TestModeIn(RealApiIn):
+    confirmed: bool = False  # chủ đã đồng ý tắt dù chưa có video thử nào xong
+
+
 def image_kind(data: bytes) -> str | None:
     """Nhận dạng theo nội dung, không tin tên file hay Content-Type."""
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -614,8 +618,8 @@ def create_app(paths: config.Paths | None = None, providers: dict | None = None)
         return argolink_state()
 
     @app.post("/api/argolink/test-mode")
-    def argolink_test_mode(body: RealApiIn):
-        if not body.enabled and not studio.cloud.test_state()["passed"]:
+    def argolink_test_mode(body: TestModeIn):
+        if not body.enabled and not body.confirmed and not studio.cloud.test_state()["passed"]:
             raise ProviderError("Chỉ tắt được chế độ thử sau khi video thử đầu tiên đã hoàn thành.")
         studio.db.save_settings({"argolink_test_mode": body.enabled})
         return argolink_state()

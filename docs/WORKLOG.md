@@ -20,6 +20,11 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
+## 01/01/2027 (công tắc Chế độ thử bật tắt tự do)
+- Chủ dự án yêu cầu bật và tắt được Chế độ thử lúc nào cũng được. Trước đây phải có một video thử tạo xong mới tắt được. Nay tắt sớm thì hỏi lại một lần; bật lại cũng hỏi vì khách sẽ thấy bảo trì. API vẫn từ chối tắt sớm nếu không kèm `confirmed`, nên bài kiểm tra cũ giữ nguyên.
+- Kiểm tra (máy chủ giả): 662 bài đạt, thêm `tests/test_trial_switch.py`. Bấm thử trên Edge. Đã chạy bản mới trên Docker máy này.
+- Còn chờ chủ: cập nhật VPS, chuyển SePay từ máy này sang VPS, chọn số ngày giữ video.
+
 ## 01/01/2027 (video của khách chỉ giữ ngắn hạn)
 - Chủ dự án yêu cầu không để video của khách nằm lâu trên hệ thống. Thêm mức giữ 1 ngày và 3 ngày ở Giá và nhận tiền, mục Giữ video của khách. Mặc định vẫn là giữ mãi, chủ tự bật vì xoá không khôi phục được.
 - Lúc bật hoặc rút ngắn, video đang có được tính hạn lại từ lúc đó (`keep_since`). Quá hạn thì xoá hẳn video, bản trong thùng rác và video mẫu khách tải lên, trừ file còn được video khác hoặc mẫu quy trình dùng. Ảnh mẫu chưa tự xoá.

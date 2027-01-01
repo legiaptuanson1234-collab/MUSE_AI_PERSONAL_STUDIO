@@ -134,10 +134,17 @@ function draw() {
     toggle("Cho phép tạo video trả tiền", a.enabled, act(async () => { await api("/api/providers/argolink/enabled", { json: { enabled: !a.enabled } }); await refresh(); return true; }))),
     el("div", { className: "between" }, el("div", {}, el("b", {}, "Chế độ thử"), el("p", { className: "hint" }, !a.test.on ? "Đã tắt. Được dùng ảnh, file tham chiếu và mọi thời lượng, vẫn từng video một."
       : a.test.used ? (a.test.passed ? "Video thử đã xong. Bạn có thể tắt chế độ này để tạo thêm." : "Lượt thử đã gửi, đang chờ kết quả.")
-        : `Chỉ cho một video: từ mô tả, 4 giây, 16:9, 720p, có tiếng, tối đa ${usd(a.test.limit_usd)}. Công tắc này mở khoá sau khi video thử tạo xong. Trước đó khách chưa tạo được bằng Muse 2.0 Plus.`)),
-    toggle("Chế độ thử", a.test.on, act(() => change("/api/argolink/test-mode", { json: { enabled: !a.test.on } })), a.test.on && !a.test.passed)),
+        : `Chỉ cho một video: từ mô tả, 4 giây, 16:9, 720p, có tiếng, tối đa ${usd(a.test.limit_usd)}. Đang bật thì khách chưa tạo được bằng Muse 2.0 Plus.`)),
+    toggle("Chế độ thử", a.test.on, act(() => switchTrial(a)))),
     a.has_key && a.test.on && !a.test.used ? el("p", { className: "hint" }, "Thử lần đầu: kiểm tra kết nối, bật công tắc trả tiền, mở trang Tạo video, chọn Muse Video 2, viết prompt rồi bấm Generate Video. Studio hỏi lại giá trước khi gửi.") : null,
     el("p", { className: "hint" }, "Hạn mức của key và nạp tiền chỉ chỉnh được trên trang ArgoLink; Studio không đụng tới. Tạo hàng loạt trả tiền đang bị khoá.")].filter(Boolean));
+}
+/** Bật tắt lúc nào cũng được, chỉ hỏi lại khi việc đó ảnh hưởng tới tiền hoặc khách. */
+async function switchTrial(a) {
+  const on = !a.test.on;
+  if (on && !await confirmBox("Bật chế độ thử?", "Khách sẽ thấy hệ thống đang bảo trì và không tạo được bằng Muse 2.0 Plus cho tới khi bạn tắt.", "Bật")) return null;
+  if (!on && !a.test.passed && !await confirmBox("Tắt chế độ thử?", "Chưa có video thử nào tạo xong trên máy này, nên chưa chắc tạo được video thật. Tắt rồi thì bạn và khách tạo được video trả tiền bình thường. Nên tự tạo một video ngắn để kiểm tra trước khi gửi link cho khách.", "Tắt chế độ thử")) return null;
+  return change("/api/argolink/test-mode", { json: { enabled: on, confirmed: true } });
 }
 const toggle = (label, on, onclick, disabled = false) => el("button", { type: "button", className: "switch", role: "switch", "aria-checked": String(on), "aria-label": label, disabled, onclick }, el("i"));
 
