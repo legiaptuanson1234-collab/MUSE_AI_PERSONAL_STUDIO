@@ -182,7 +182,7 @@ class ShopIn(Strict):
     max_active_per_user: Annotated[int, Field(ge=1, le=10)] | None = None
     active_tiers: Annotated[list[Room], Field(max_length=4)] | None = None
     strike_limit: Annotated[int, Field(ge=1, le=20)] | None = None
-    keep_days: Literal[0, 7, 30, 60, 90] | None = None
+    keep_days: Literal[0, 1, 3, 7, 30, 60, 90] | None = None
     backup_dir: Annotated[str, Field(max_length=260)] | None = None
     contact: Annotated[str, Field(max_length=200)] | None = None
     bank_bin: Annotated[str, Field(pattern=r"^(\d{6})?$")] | None = None
@@ -410,14 +410,14 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
                      f"Đang chờ, trước bạn còn {ahead} video" if waiting and ahead else "Sắp tới lượt bạn" if waiting else
                      {"generating": "Đang tạo video", "downloading": "Đang lấy video về", "validating": "Đang kiểm tra", "saving": "Đang lưu"}.get(job["stage_key"], "Đã gửi, đang chờ máy chủ"))
         done = job["status"] == "completed"
-        options, meta, keep = job["options"], job["metadata"], db.settings()["keep_days"]
+        options, meta = job["options"], job["metadata"]
         return {
             "id": job["id"], "code": job_code(job["id"]), "model": (kind := "main" if options.get("gift") else SHOWN_AS.get(job["provider"], "main")), "model_name": GIFT_NAME if options.get("gift") else MODELS[kind][0], "status": job["status"], "stage": stage, "progress": job["progress"] if job["submitted_at"] else None,
             "can_cancel": waiting, "mode": job["mode"], "prompt": job["prompt"], "ratio": job["ratio"], "duration": job["duration"], "audio": options.get("audio", True),
             "images": job["images"], "ref_videos": options.get("ref_videos") or [], "ref_audios": options.get("ref_audios") or [],
             "created_at": job["created_at"], "submitted_at": job["submitted_at"], "finished_at": job["finished_at"], **money,
             "reason": {k: why[k] for k in ("code", "title", "customer")} if why else None,
-            "keep_until": job["finished_at"] + keep * 86400 if done and keep else None,
+            "keep_until": studio.keep_until(job) if done else None,
             "width": meta.get("width"), "height": meta.get("height"), "has_audio": meta.get("audio"),
             "video_url": f"/media/videos/{job['id']}" if done else None, "thumb_url": f"/media/thumbs/{job['id']}" if done and job["cloud"].get("decoded") else None}
 
@@ -449,7 +449,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         models = offers()
         return {"user": user, "balance": accounts.balance(user["id"]), "models": models, "price_per_second": models[0]["price_per_second"], "problem": models[0]["problem"],
                 "active": len(active), "max_active": accounts.max_active(user["id"]), "active_base": settings["max_active_per_user"], "active_tiers": settings["active_tiers"], "max_bulk": config.MAX_BULK, "parallel": settings["parallel_videos"], "studio_name": settings["studio_name"], "contact": settings["contact"],
-                "max_prompt_chars": config.MAX_PROMPT_CHARS, "min_topup": MIN_TOPUP, "auto_topup": bank.working(), "bonus_tiers": settings["bonus_tiers"], "free": {**accounts.free(user["id"]), "ready": gift_ready()}, "token_vnd": config.TOKEN_VND,
+                "max_prompt_chars": config.MAX_PROMPT_CHARS, "min_topup": MIN_TOPUP, "auto_topup": bank.working(), "keep_days": settings["keep_days"] if user["role"] != "owner" else 0, "bonus_tiers": settings["bonus_tiers"], "free": {**accounts.free(user["id"]), "ready": gift_ready()}, "token_vnd": config.TOKEN_VND,
                 "max_join": config.MAX_JOIN, "max_join_seconds": config.MAX_JOIN_SECONDS, "finished": [{**j, "code": job_code(j["id"])} for j in db.just_finished(user["id"])],
                 "bank": {k: settings[f"bank_{k}"] for k in ("name", "account", "holder")} | {"qr_url": "/api/my/qr" if settings["has_qr"] else None}}
 
@@ -834,6 +834,8 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         margin = min((m for kind in MODELS if (kind == "main" or after["lite_open"]) and (m := worst_margin(after, kind)) is not None), default=None)
         if margin is not None and margin < after["min_margin_percent"] and {*PRICE_KEY.values(), "lite_open", "bonus_tiers", "free_every_vnd", "free_seconds", "min_margin_percent"} & changes.keys():
             raise AccountError(f"Chưa lưu: lãi thấp nhất chỉ còn {margin:.0f}%, dưới mức {after['min_margin_percent']}% bạn đặt. Hãy tăng giá, giảm thưởng hoặc giảm lượt miễn phí.", 422)
+        if (days := changes.get("keep_days")) and not 0 < db.settings()["keep_days"] <= days:
+            changes["keep_since"] = time.time()
         db.save_settings(changes)
         return shop(request)
 

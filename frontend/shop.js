@@ -288,9 +288,9 @@ export const shop = guarded({
           el("p", { className: "hint" }, "Tính theo tiền thật khách đã nạp. Tối đa 10. Mỗi mô hình chạy nhiều nhất 5 video cùng lúc, phần dư xếp hàng chờ."),
           field("Số video tạo cùng lúc", select([1, 2, 3, 4, 5].map((n) => [n, n === 1 ? "1, lần lượt từng video" : `${n} video`]), s.parallel_videos, (v) => save({ parallel_videos: Number(v) })), "Nhiều hơn thì khách chờ ít hơn, nhưng không đối chiếu riêng được số dư của từng video."),
           field("Tạm dừng tài khoản sau", select([1, 2, 3, 5, 10].map((n) => [n, `${n} mô tả bị cấm trong 24 giờ`]), s.strike_limit, (v) => save({ strike_limit: Number(v) }))),
-          field("Giữ video của khách", select([[0, "Giữ mãi"], [7, "7 ngày"], [30, "30 ngày"], [60, "60 ngày"], [90, "90 ngày"]], s.keep_days, async (v) => {
-            if (Number(v) && !await confirmBox("Tự xoá video cũ của khách?", `Video của khách quá ${v} ngày sẽ bị xoá hẳn, không khôi phục được. Khách thấy ngày hết hạn trên từng video.`, "Bật tự xoá", true)) { again(); return; }
+          field("Giữ video của khách", select([[0, "Giữ mãi"], [1, "1 ngày"], [3, "3 ngày"], [7, "7 ngày"], [30, "30 ngày"], [60, "60 ngày"], [90, "90 ngày"]], s.keep_days, async (v) => {
+            if (Number(v) && !await confirmBox("Tự xoá video cũ của khách?", `Video của khách bị xoá hẳn sau ${v} ngày, kể cả video mẫu khách tải lên, không khôi phục được. Video đang có được tính từ lúc này, để khách kịp tải về. Khách thấy giờ xoá trên từng video. Video của bạn không bị xoá.`, "Bật tự xoá", true)) { again(); return; }
             save({ keep_days: Number(v) });
-          })), el("div", { className: "form" }, el("p", { className: "hint" }, "Database được sao lưu mỗi ngày, giữ 14 bản gần nhất."), backup, el("div", {}, button("Lưu thư mục", () => save(values(backup))))))));
+          }), "Ngắn thì đỡ tốn ổ đĩa. Khách được nhắc tải về máy. Video của bạn không bị xoá."), el("div", { className: "form" }, el("p", { className: "hint" }, "Database được sao lưu mỗi ngày, giữ 14 bản gần nhất."), backup, el("div", {}, button("Lưu thư mục", () => save(values(backup))))))));
   },
 });

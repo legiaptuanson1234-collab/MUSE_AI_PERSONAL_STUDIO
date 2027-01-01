@@ -20,6 +20,15 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
+## 01/01/2027 (video của khách chỉ giữ ngắn hạn)
+- Chủ dự án yêu cầu không để video của khách nằm lâu trên hệ thống. Thêm mức giữ 1 ngày và 3 ngày ở Giá và nhận tiền, mục Giữ video của khách. Mặc định vẫn là giữ mãi, chủ tự bật vì xoá không khôi phục được.
+- Lúc bật hoặc rút ngắn, video đang có được tính hạn lại từ lúc đó (`keep_since`). Quá hạn thì xoá hẳn video, bản trong thùng rác và video mẫu khách tải lên, trừ file còn được video khác hoặc mẫu quy trình dùng. Ảnh mẫu chưa tự xoá.
+- Sửa: video của chủ tạo ở trang khách trước đây cũng bị tính là video khách, nay không bị xoá.
+- Trang khách: báo thời hạn, ghi giờ xoá trên từng video, ô chọn Tự tải về máy khi video xong (mặc định tắt).
+- Cài đặt: giải thích vì sao chưa tắt được Chế độ thử (phải có một video thử tạo xong).
+- Kiểm tra (máy chủ giả): 660 bài, 659 đạt ngay. `test_new_studio_follows_worker_that_survived` lỗi khi chạy song song, chạy lại riêng cả file thì đạt. Thêm `tests/test_keep_short.py`. Xem trên Edge: thông báo, tự tải, tiếng Anh, tiếng Trung, điện thoại. Đã chạy bản mới trên Docker máy này, số dòng dữ liệu không đổi.
+- Còn chờ chủ: cập nhật VPS, tạo một video thử trên VPS rồi tắt Chế độ thử, chọn số ngày giữ.
+
 ## 01/01/2027 (chạy trên tên miền thật sau proxy)
 - Chủ đã đưa Studio lên VPS (Docker, sau Nginx, có HTTPS) ở muse.giaptex.com.
 - `STUDIO_ALLOWED_HOSTS` thêm tên miền được nhận; 127.0.0.1 và localhost luôn giữ. Không đặt thì như cũ.

@@ -407,15 +407,42 @@ class Studio:
                 log.exception("Lỗi khi dọn dẹp định kỳ")
             self._stop.wait(3600)
 
+    def keep_until(self, job: dict) -> float | None:
+        """Lúc video của khách hết hạn giữ. None: giữ mãi, hoặc là video của chủ."""
+        settings = self.db.settings()
+        if not settings["keep_days"] or job["user_id"] in (None, self.accounts.owner_id()):
+            return None
+        return max(job["finished_at"] or 0, settings["keep_since"]) + settings["keep_days"] * 86400
+
     def forget_old_videos(self) -> None:
-        """Xoá hẳn video của khách quá hạn. Chỉ chạy khi chủ Studio đã đặt số ngày giữ."""
-        days = self.db.settings()["keep_days"]
-        if not days:
+        """Xoá hẳn video của khách quá hạn, kể cả bản khách đã bỏ vào thùng rác. Chỉ chạy khi chủ Studio đã đặt số ngày giữ.
+
+        Video của chủ không bao giờ bị đụng tới."""
+        settings = self.db.settings()
+        limit = time.time() - settings["keep_days"] * 86400
+        if not settings["keep_days"] or settings["keep_since"] >= limit:
             return
         with self.db.connect() as con:
-            old = [r["id"] for r in con.execute("SELECT id FROM jobs WHERE user_id IS NOT NULL AND status = 'completed' AND deleted_at IS NULL "
-                                                "AND finished_at < ?", (time.time() - days * 86400,))]
-        self.purge_jobs(self.delete_jobs(old)["done"])
+            rows = [dict(r) for r in con.execute("SELECT id, deleted_at FROM jobs WHERE user_id IS NOT NULL AND user_id <> ? AND status = 'completed' "
+                                                 "AND finished_at < ? AND (deleted_at IS NULL OR video_path IS NOT NULL)", (self.accounts.owner_id() or "", limit))]
+        gone = self.delete_jobs([r["id"] for r in rows if not r["deleted_at"]])["done"]
+        gone = self.purge_jobs(gone + [r["id"] for r in rows if r["deleted_at"]])["done"]
+        self._forget_ref_videos(gone)
+
+    def _forget_ref_videos(self, job_ids: list[str]) -> None:
+        """Xoá video mẫu khách đã tải lên cho những video vừa xoá, trừ file còn được video khác hay mẫu quy trình dùng."""
+        names = {n for i in job_ids for n in self.db.get_job(i)["options"].get("ref_videos") or []}
+        if not names:
+            return
+        with self.db.connect() as con:
+            used = [r["options"] or "" for r in con.execute("SELECT options FROM jobs WHERE deleted_at IS NULL")]
+        used += [p.read_text(encoding="utf-8") for p in self.paths.flows.rglob("*.json")]
+        for name in names:
+            if not any(name in text for text in used):
+                try:
+                    (self.paths.uploads / name).unlink(missing_ok=True)
+                except OSError:
+                    log.warning("Chưa xoá được video mẫu %s", name)
 
     def stop(self) -> None:
         self._stop.set()

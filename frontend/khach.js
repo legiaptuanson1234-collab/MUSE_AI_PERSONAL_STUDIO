@@ -310,7 +310,7 @@ function tips() {
 function paint(box, items, none) {
   const old = new Map([...box.children].map((c) => [c.dataset.key, c]));
   const nodes = items.map((j) => {
-    const key = `${j.id}|${j.status}|${j.stage}|${j.progress}|${j.refunded}`;
+    const key = `${j.id}|${j.status}|${j.stage}|${j.progress}|${j.refunded}|${j.keep_until}`;
     const node = old.get(key) || card(j);
     node.dataset.key = key;
     return node;
@@ -335,7 +335,8 @@ function card(j) {
     el("div", { className: "between" }, dot(j.status, STATUS[j.status]), button(tr`Mã ${j.code}`, () => copy(j.code), "text code", { title: tr("Bấm để chép mã") })),
     el("p", { className: "two" }, j.prompt), video, bar,
     j.reason ? el("div", { className: "notice" }, el("b", {}, `${srv(j.reason.title)} (${j.reason.code})`), el("p", {}, srv(j.reason.customer)), el("p", {}, j.refunded ? j.price_vnd ? tr`Đã hoàn ${token(j.price_vnd)} vào ví.` : tr("Lượt miễn phí đã được trả lại.") : j.price_vnd ? tr("Token đang được giữ, quản trị viên sẽ kiểm tra và hoàn lại nếu không có video.") : "")) : null, otherModel(j),
-    el("p", { className: "hint" }, [j.model_name, tr`${j.duration} giây`, j.price_vnd ? (j.refunded ? tr("đã hoàn token") : token(j.price_vnd)) : j.price_vnd === 0 ? tr("miễn phí") : null, when(j.created_at), j.keep_until ? tr`giữ tới ${new Date(j.keep_until * 1000).toLocaleDateString(LOCALE)}` : null].filter(Boolean).join(" · ")),
+    el("p", { className: "hint" }, [j.model_name, tr`${j.duration} giây`, j.price_vnd ? (j.refunded ? tr("đã hoàn token") : token(j.price_vnd)) : j.price_vnd === 0 ? tr("miễn phí") : null, when(j.created_at)].filter(Boolean).join(" · ")),
+    j.keep_until ? el("p", { className: "hint" }, el("b", {}, tr`Tự xoá sau ${new Date(j.keep_until * 1000).toLocaleString(LOCALE, { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}. Hãy tải về máy trước.`)) : null,
     el("div", { className: "actions" }, j.video_url ? el("a", { className: "primary", href: `${j.video_url}?download=true` }, tr("Tải về máy")) : null,
       j.video_url ? button(tr("Nối dài"), () => nextScene(j), "ghost", { title: tr("Làm cảnh tiếp theo, bắt đầu từ khung hình cuối của video này") }) : null,
       j.video_url ? button(tr("Sửa video"), () => change(j)) : null, j.video_url && !j.ref_videos.length && !j.ref_audios.length ? button(tr("Tạo biến thể"), () => variants(j)) : null,
@@ -368,6 +369,18 @@ function report(j) {
 
 // --- Video của tôi --------------------------------------------------------------------------------------------
 
+/** Lưu lần lượt từng video về máy khách. */
+async function saveVideos(rows) {
+  for (const j of rows) { el("a", { href: `/media/videos/${j.id}?download=true`, download: `${j.code}.mp4` }).click(); await new Promise((r) => setTimeout(r, 900)); }
+}
+const keepNote = () => home.keep_days ? el("p", { className: "notice" }, tr`Video chỉ được giữ ${home.keep_days} ngày rồi tự xoá hẳn. Tạo xong bạn hãy tải về máy.`) : null;
+const autoKey = () => `auto-save-${home.user.id}`;
+const autoOn = () => { try { return localStorage.getItem(autoKey()) === "1"; } catch { return false; } };
+function autoSave() {
+  const box = el("input", { type: "checkbox", checked: autoOn() });
+  box.onchange = () => { try { localStorage.setItem(autoKey(), box.checked ? "1" : "0"); } catch { /* trình duyệt không cho nhớ */ } if (box.checked) toast(tr("Đã bật. Trình duyệt có thể hỏi cho phép tải nhiều file, bạn chọn Cho phép.")); };
+  return el("label", { className: "check" }, box, el("span", {}, tr("Tự tải về máy khi video xong (cần mở trang này)")));
+}
 const videos = {
   filter: { status: "", q: "" }, size: 24,
   async open() {
@@ -379,7 +392,7 @@ const videos = {
     draw();
     this.list = el("div", { className: "cards" });
     this.more = el("div", { className: "more-row" });
-    main.append(head(tr("Video của tôi"), null, button(tr("Huỷ video chờ"), cancelWaiting), button(tr("Tải tất cả"), () => this.saveAll()), button(tr("Ghép video"), joinVideos), el("a", { className: "primary", href: "#tao" }, tr("Tạo video"))), el("div", { className: "filters" }, q, tabs), alertSwitch() || "", this.list, this.more);
+    main.append(head(tr("Video của tôi"), null, button(tr("Huỷ video chờ"), cancelWaiting), button(tr("Tải tất cả"), () => this.saveAll()), button(tr("Ghép video"), joinVideos), el("a", { className: "primary", href: "#tao" }, tr("Tạo video"))), el("div", { className: "filters" }, q, tabs), keepNote() || "", autoSave(), alertSwitch() || "", this.list, this.more);
     await this.update();
   },
   /** Tải lần lượt những video xong đang hiện. Trình duyệt có thể hỏi cho phép tải nhiều file một lần. */
@@ -387,7 +400,7 @@ const videos = {
     const rows = (this.items || []).filter((j) => j.video_url);
     if (!rows.length) { toast(tr("Chưa có video nào xong trong danh sách này.")); return; }
     if (!await confirmBox(tr`Tải ${rows.length} video về máy?`, tr("Trình duyệt có thể hỏi cho phép tải nhiều file, bạn chọn Cho phép."), tr`Tải ${rows.length} video`)) return;
-    for (const j of rows) { el("a", { href: `${j.video_url}?download=true`, download: `${j.code}.mp4` }).click(); await new Promise((r) => setTimeout(r, 900)); }
+    await saveVideos(rows);
   },
   async update() {
     const p = new URLSearchParams({ limit: Math.min(60, this.size), q: this.filter.q });
@@ -665,6 +678,7 @@ function announce() {
   try { last = localStorage.getItem(key); localStorage.setItem(key, String(Math.max(newest, Number(last)))); } catch { return; }
   if (last === null) return;  // lần đầu mở trên máy này: chưa biết khách đã xem gì
   const fresh = home.finished.filter((j) => j.finished_at > Number(last)), good = fresh.filter((j) => j.status === "completed"), bad = fresh.length - good.length;
+  if (good.length && autoOn()) saveVideos(good);
   if (fresh.length === 1) tell(good.length ? tr`Video ${good[0].code} đã xong.` : tr`Video ${fresh[0].code} bị lỗi. Mở Video của tôi để xem lý do.`, !good.length);
   else if (fresh.length) tell(bad ? tr`${good.length} video đã xong, ${bad} video bị lỗi.` : tr`${good.length} video đã xong.`, !good.length);
 }
