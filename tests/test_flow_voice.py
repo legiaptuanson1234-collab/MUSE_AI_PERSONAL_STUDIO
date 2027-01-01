@@ -7,7 +7,7 @@ from test_languages import WORDS
 
 from app import content_rules
 
-VOICE = [k for k in WORDS if k.startswith(("@Audio {0}", "nhân vật nói bằng đúng giọng này", "Không lấy giọng nói trong video mẫu"))]
+VOICE = [k for k in WORDS if k.startswith(("@Audio {0}", "chỉ để tham khảo tông giọng", "Không lấy giọng nói trong video mẫu"))]
 
 
 def test_voice_instructions_pass_the_content_rules():

@@ -2,6 +2,11 @@
 
 Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì, kiểm tra thế nào, còn dở gì.
 
+## 02/01/2027 (file giọng chỉ để tham khảo tông giọng)
+- Chủ dự án yêu cầu không dặn máy nói trùng giọng với file mẫu. Câu dặn web tự thêm ở trang Quy trình nay ghi: chỉ tham khảo tông giọng, không lấy lời, ngôn ngữ, tốc độ hay cách đọc. Áp dụng cho kiểu "Lấy giọng, nói lời mới" và ô "Giữ giọng của Cảnh X", cả chủ và khách, ba thứ tiếng. Kiểu "Nói đúng lời trong file" giữ nguyên.
+- Kiểm tra (máy chủ giả): 670 bài đạt. `tests/test_flow_voice.py` chỉ đổi đoạn chữ dùng để tìm câu dặn mới, điều kiện kiểm tra giữ nguyên. Chạy bảng 7 cảnh trên Edge, đọc prompt gửi đi đúng câu mới. Đã chạy bản mới trên Docker máy này, dữ liệu không đổi.
+- Còn dở: chưa nghe kết quả từ model thật; VPS chưa cập nhật.
+
 ## 02/01/2027 (mẫu quy trình demo 10 câu, quay riêng từng người)
 - Chủ dự án muốn demo dài cỡ video tham khảo (khoảng 3 phút) và muốn quay hết người hỏi rồi hết người trả lời, giữ mặt và giọng đồng nhất.
 - Thêm vào Studio Docker máy này (không nằm trong git) mẫu "Demo phỏng vấn quốc tịch, 10 câu, quay riêng từng người": 3 người, 7 video, 147 giây. Mỗi người một ảnh và một file giọng dùng chung; phần sau nối khung cuối phần trước vì cùng góc máy; mỗi người một khối Ghép. Dựng khoảng 3 phút bằng cách cắt xen kẽ và lặp lại câu hỏi, câu trả lời ngoài Studio.

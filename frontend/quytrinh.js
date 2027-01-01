@@ -608,7 +608,7 @@ function drawResult(n) {
   else slot.replaceChildren(...[film, ...parts].filter(Boolean));
 }
 
-const VOICE = () => tr("nhân vật nói bằng đúng giọng này, cùng độ cao, chất giọng và cách nói. Chỉ lấy giọng, không lặp lại lời trong file.");
+const VOICE = () => tr("chỉ để tham khảo tông giọng, ví dụ trầm hay cao, ấm hay sáng. Không lấy lời, ngôn ngữ, tốc độ hay cách đọc trong file. Lời nói và nhịp nói theo phần Hành động.");
 /** Gom mọi thứ nối vào khối thành một yêu cầu. Chưa gọi máy chủ. */
 function plan(n, p) {
   const from = inputs(n), images = [], clips = [], sounds = [], lines = [], traits = [], modes = p.modes, before = [], lender = speaker(n);

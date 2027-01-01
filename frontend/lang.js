@@ -169,7 +169,7 @@ const WORDS = {
   "Giữ giọng của {0}": ["Keep the voice from {0}", "保持{0}的声音"],
   "Lấy tiếng trong video của cảnh đó gửi kèm làm giọng mẫu. Máy cố theo nhưng không chắc giống hoàn toàn.": ["Sends the sound of that scene along as a voice sample. The result aims to follow it but may not match exactly.", "会把该镜头的声音作为样本一并发送。系统会尽量贴近，但不保证完全一致。"],
   "có giọng mẫu": ["with a voice sample", "含声音样本"],
-  "nhân vật nói bằng đúng giọng này, cùng độ cao, chất giọng và cách nói. Chỉ lấy giọng, không lặp lại lời trong file.": ["the character speaks in exactly this voice, with the same pitch, tone and manner. Use only the voice; do not repeat the words in the file.", "人物用完全相同的声音说话，音高、音色和说话方式一致。只取声音，不要重复文件中的话。"],
+  "chỉ để tham khảo tông giọng, ví dụ trầm hay cao, ấm hay sáng. Không lấy lời, ngôn ngữ, tốc độ hay cách đọc trong file. Lời nói và nhịp nói theo phần Hành động.": ["only a reference for the tone of voice, such as low or high, warm or bright. Do not take the words, language, speed or way of reading from the file. What is said and its pace follow the Action part.", "仅用于参考音色，例如低沉或高亢、温暖或明亮。不要采用文件中的话语、语言、语速或朗读方式。说话内容和节奏以“动作”部分为准。"],
   "@Audio {0} là lời thoại{1}: nhân vật nói đúng nguyên văn lời và giọng trong file này, miệng khớp theo từng chữ.": ["@Audio {0} is the dialogue{1}: the character says exactly these words in this voice, with lips matching every word.", "@Audio {0} 是台词{1}：人物用该文件中的声音逐字说出其中的话，口型与每个字一致。"],
   "@Audio {0} là giọng nói mẫu{1}: {2}": ["@Audio {0} is the voice sample{1}: {2}", "@Audio {0} 是声音样本{1}：{2}"],
   "File giọng dài {0} giây, cảnh này chỉ {1} giây. Tăng số giây hoặc cắt ngắn file.": ["The voice file is {0} seconds but this scene is only {1}. Make the scene longer or trim the file.", "声音文件长 {0} 秒，而此镜头只有 {1} 秒。请延长镜头或剪短文件。"],
