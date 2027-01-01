@@ -3,7 +3,7 @@
 // Bấm ở từng khối thì hỏi giá từng video. Nút "Chạy" gửi nhiều cảnh sau khi người dùng chọn cảnh và đồng ý tổng tiền.
 // Mở trang không bao giờ tự chạy tiếp: tải lại trang thì các cảnh chưa gửi dừng ở đó, chưa mất tiền.
 import { LOCALE, srv, tr } from "./lang.js";
-import { api, attempt, button, confirmBox, el, field, icon, isActive, lastFrame, openDialog, select, statusTag, toast, when } from "./ui.js";
+import { api, attempt, button, confirmBox, el, field, icon, isActive, lastFrame, openDialog, select, soundOf, statusTag, toast, when } from "./ui.js";
 
 /** Nơi đặt bảng:
  *  key, before: chỗ lưu trong trình duyệt; flows, uploads, jobs, join: đường gọi máy chủ; maxPrompt()
@@ -17,8 +17,9 @@ const TYPES = {
   character: { name: tr("Nhân vật"), out: tr("ảnh"), make: () => ({ file: null, title: "", text: "" }) },
   image: { name: tr("Ảnh khác"), out: tr("ảnh"), make: () => ({ file: null, text: "" }) },
   clip: { name: tr("Video mẫu"), out: tr("video mẫu"), make: () => ({ file: null }) },
+  voice: { name: tr("Giọng nói"), out: tr("giọng nói"), make: () => ({ file: null, title: "", exact: false }) },
   text: { name: tr("Bối cảnh"), out: tr("bối cảnh"), make: () => ({ file: null, text: "" }) },
-  video: { name: tr("Tạo video"), out: "video", takes: ["character", "image", "clip", "text", "video"], make: () => ({ text: "", provider: host.first, duration: 8, ratio: "9:16", audio: true, job: null }) },
+  video: { name: tr("Tạo video"), out: "video", takes: ["character", "image", "clip", "voice", "text", "video"], make: () => ({ text: "", provider: host.first, duration: 8, ratio: "9:16", audio: true, voice: false, job: null }) },
   join: { name: tr("Ghép video"), takes: ["video"], make: () => ({}) },
 };
 const node = (type, x, y, more = {}) => ({ id: crypto.randomUUID(), type, x, y, ...TYPES[type].make(), ...more });
@@ -41,6 +42,9 @@ function stale(n) {
   if (!prev?.job || !job?.video_url) return false;
   return stale(prev) || (n.after === undefined ? jobOf(prev)?.created_at > job.created_at : n.after !== prev.job);
 }
+const before = (n) => inputs(n).find((x) => x.type === "video");
+/** Cảnh cho mượn giọng khi tích "Giữ giọng". Cả chuỗi lấy từ một cảnh gốc, để giọng không lệch dần qua từng cảnh. Có khối Giọng nói thì khối đó được dùng. */
+const speaker = (n) => n.voice && before(n) && !inputs(n).some((x) => x.type === "voice") ? speaker(before(n)) || before(n) : null;
 const waits = (n) => run?.orders.find((o) => o.n === n && o.state === "wait");
 /** Đã đồng ý trả tiền nhưng trang bị tải lại trước khi gửi. Không tự gửi: chủ bấm "Chạy tiếp". */
 const lost = (n) => !!n.pending && !waits(n);
@@ -364,11 +368,34 @@ function filePick(n, accept, label) {
   return [input, n.file && n.type === "clip" ? el("video", { src, controls: true, preload: "metadata", playsInline: true }) : null,
     el("button", { type: "button", className: "drop", onclick: () => input.click() }, n.file && n.type !== "clip" ? el("img", { src, alt: n.file.label }) : el("b", {}, n.file ? tr("Đổi file") : label), n.file ? el("span", { className: "clip" }, n.file.label) : null)];
 }
+/** Nhận âm thanh, hoặc video thì chỉ lấy phần tiếng. Đọc thử trên máy trước, file hỏng hay im lặng thì không tải lên. */
+function voicePick(n) {
+  const input = el("input", { type: "file", accept: "audio/wav,audio/mpeg,video/mp4,video/quicktime", hidden: true });
+  input.onchange = async () => {
+    const file = input.files[0];
+    if (!file) return;
+    toast(tr`Đang tải lên ${file.name}…`);
+    const done = await attempt(async () => {
+      const sound = await soundOf(file), whole = /\.(mp3|wav)$/i.test(file.name);
+      return { ...await api(host.uploads, { method: "POST", body: whole ? file : sound.blob }), seconds: whole ? sound.full : sound.seconds };
+    }, tr("Đã tải lên."));
+    if (!done) return;
+    if (done.type !== "audio") { toast(tr("File không đúng loại của khối này."), true); return; }
+    n.file = { name: done.name, label: file.name, seconds: Math.round(done.seconds * 10) / 10 };
+    keep();
+    if (ui && find(n.id)) mount(n);
+  };
+  return [input, n.file ? el("audio", { src: `/media/uploads/${n.file.name}`, controls: true, preload: "metadata" }) : null,
+    el("button", { type: "button", className: "drop", onclick: () => input.click() }, el("b", {}, n.file ? tr("Đổi file") : tr("Chọn file giọng nói")), el("span", { className: "clip" }, n.file ? tr`${n.file.label}, ${n.file.seconds} giây` : tr("MP3, WAV, hoặc video để lấy tiếng")))];
+}
 const BODY = {
   character: (n) => { const name = el("input", { type: "text", value: n.title, maxLength: 40, placeholder: tr("Tên, ví dụ: Lan"), "aria-label": tr("Tên nhân vật") }); name.oninput = () => { n.title = name.value; keep(); };
     return [filePick(n, "image/png,image/jpeg", tr("Chọn ảnh nhân vật 6 góc")), name, area(n, 3, tr("Đặc điểm phải giữ: tóc nâu dài buộc thấp, áo sơ mi trắng, quần jean xanh…"))]; },
   image: (n) => [filePick(n, "image/png,image/jpeg", tr("Chọn ảnh")), area(n, 2, tr("Ảnh này là gì? Ví dụ: thỏi son cô ấy cầm trên tay"))],
   clip: (n) => [filePick(n, "video/mp4,video/quicktime", tr("Chọn video mẫu")), el("p", { className: "hint" }, tr("Video tạo ra làm theo động tác và góc máy của file này."))],
+  voice: (n) => { const name = el("input", { type: "text", value: n.title, maxLength: 40, placeholder: tr("Giọng của ai, ví dụ: Lan (không bắt buộc)"), "aria-label": tr("Giọng của ai") }); name.oninput = () => { n.title = name.value; keep(); };
+    return [voicePick(n), name, field(tr("Dùng file này để"), select([["", tr("Lấy giọng, nói lời mới")], ["1", tr("Nói đúng lời trong file")]], n.exact ? "1" : "", (v) => { n.exact = !!v; keep(); mount(n); })),
+      el("p", { className: "hint" }, n.exact ? tr("Mỗi cảnh một file, ngắn hơn số giây của cảnh.") : tr("Nên dài 5 tới 15 giây, chỉ có tiếng nói. Viết lời mới trong ngoặc kép ở khối Tạo video.")), el("p", { className: "hint" }, tr("Máy cố theo giọng này nhưng không chắc giống hoàn toàn. Nên thử một cảnh ngắn trước."))]; },
   text: (n) => [filePick(n, "image/png,image/jpeg", tr("Thêm ảnh bối cảnh (không bắt buộc)")), n.file ? button(tr("Bỏ ảnh"), () => { n.file = null; keep(); mount(n); }, "text") : null, area(n, 5, tr("Bối cảnh, ánh sáng, phong cách dùng chung. Ví dụ: quán cà phê sáng, nắng dịu, quay bằng điện thoại thật."))],
   video: (n) => {
     const p = engine(n);
@@ -390,33 +417,40 @@ const BODY = {
 const engines = () => host.engines();
 const engine = (n) => engines().find((p) => p.id === n.provider) || engines()[0];
 
+/** Đổi khi cảnh cho mượn giọng đổi, để dòng "Giữ giọng" được vẽ lại. */
+const voiceMark = (n) => [!!n.voice, inputs(n).some((x) => x.type === "voice"), speaker({ id: n.id, voice: true })?.id];
+
 function drawResult(n) {
   const slot = boxes.get(n.id)?.querySelector(".fl-result"), p = engine(n);
   if (!slot || !p) return;
   const job = jobOf(n), price = host.price(p, n.duration), error = errors.get(n.id) || "";
   // Chỉ vẽ lại khi có gì đổi, để video đang xem không bị ngắt.
   const shown = job?.video_url ? { id: job.id, src: job.video_url } : !job && n.sample ? { id: n.sample, src: `/media/uploads/${n.sample}` } : null;
-  const mark = JSON.stringify([n.sample, job?.id, job?.status, job?.progress, job?.stage, busy, price, error, !!waits(n), stale(n), lost(n)]);
+  const mark = JSON.stringify([n.sample, job?.id, job?.status, job?.progress, job?.stage, busy, price, error, !!waits(n), stale(n), lost(n), before(n)?.id, voiceMark(n)]);
   if (slot.dataset.mark === mark) return;
   slot.dataset.mark = mark;
   const film = !shown ? null : slot.querySelector("video")?.dataset.job === shown.id ? slot.querySelector("video") : el("video", { src: shown.src, controls: true, preload: "metadata", playsInline: true });
   if (film) film.dataset.job = shown.id;
+  const from = speaker({ id: n.id, voice: true });  // cảnh sẽ cho mượn giọng nếu tích
+  const same = from && el("input", { type: "checkbox", checked: !!n.voice, disabled: !!waits(n), onchange: () => { n.voice = same.checked; keep(); videos().forEach(drawResult); } });
+  const keepVoice = from ? el("label", { className: "check", title: tr("Lấy tiếng trong video của cảnh đó gửi kèm làm giọng mẫu. Máy cố theo nhưng không chắc giống hoàn toàn.") }, same, el("span", {}, tr`Giữ giọng của ${label(from)}`)) : null;
   const make = button(busy === n.id ? tr("Đang chuẩn bị…") : `${job ? tr("Tạo lại") : tr("Tạo video")}${price}`, () => create(n), job?.video_url ? "ghost" : "primary", { disabled: !!busy || !!waits(n) || !!job && isActive(job) });
   const queued = waits(n);
   const old = !queued && stale(n) ? el("p", { className: "notice" }, tr`Bản cũ: ${label(inputs(n).find((x) => x.type === "video"))} đã đổi nên cảnh này không còn nối khớp. Tạo lại để khớp.`) : null;
   const left = lost(n) ? el("p", { className: "notice" }, tr("Cảnh này đang chờ gửi thì trang bị tải lại, nên chưa gửi và chưa mất tiền. Bấm Chạy tiếp ở góc trên.")) : null;
   const given = film && !job ? el("p", { className: "hint" }, tr("Video của mẫu. Bấm Tạo video để có bản của bạn.")) : null;
-  const parts = [given, left, old, queued ? el("p", { className: "notice" }, queued.prev ? tr`Chờ ${label(queued.prev)} xong rồi tự gửi.` : tr("Sắp gửi…")) : null, job && !film && !queued ? statusTag(job.status) : null, job && !film && !queued ? host.status(job) : null, error ? el("p", { className: "error", role: "alert" }, error) : null, make].filter(Boolean);
+  const parts = [given, left, old, queued ? el("p", { className: "notice" }, queued.prev ? tr`Chờ ${label(queued.prev)} xong rồi tự gửi.` : tr("Sắp gửi…")) : null, job && !film && !queued ? statusTag(job.status) : null, job && !film && !queued ? host.status(job) : null, error ? el("p", { className: "error", role: "alert" }, error) : null, keepVoice, make].filter(Boolean);
   if (film && film.parentNode === slot) { while (slot.lastChild !== film) slot.lastChild.remove(); while (slot.firstChild !== film) slot.firstChild.remove(); slot.append(...parts); }
   else slot.replaceChildren(...[film, ...parts].filter(Boolean));
 }
 
+const VOICE = () => tr("nhân vật nói bằng đúng giọng này, cùng độ cao, chất giọng và cách nói. Chỉ lấy giọng, không lặp lại lời trong file.");
 /** Gom mọi thứ nối vào khối thành một yêu cầu. Chưa gọi máy chủ. */
 function plan(n, p) {
-  const from = inputs(n), images = [], clips = [], lines = [], traits = [], modes = p.modes, before = [];
+  const from = inputs(n), images = [], clips = [], sounds = [], lines = [], traits = [], modes = p.modes, before = [], lender = speaker(n);
   if (!n.text.trim()) throw new Error(tr("Viết hành động cho cảnh này trước."));
   for (const x of from) {
-    if (["character", "image", "clip"].includes(x.type) && !x.file) throw new Error(tr`Khối "${TYPES[x.type].name}" đang nối vào chưa có file.`);
+    if (["character", "image", "clip", "voice"].includes(x.type) && !x.file) throw new Error(tr`Khối "${TYPES[x.type].name}" đang nối vào chưa có file.`);
     if (x.type === "character") {
       const name = x.title.trim();
       images.push(x.file.name);
@@ -428,6 +462,11 @@ function plan(n, p) {
     } else if (x.type === "clip") {
       clips.push(x.file.name);
       lines.push(tr`@video${clips.length} là video mẫu: làm theo động tác, góc máy và nhịp của video này, không lấy khuôn mặt hay trang phục của người trong đó.`);
+    } else if (x.type === "voice") {
+      const who = x.title.trim();
+      if (x.exact && x.file.seconds > n.duration) throw new Error(tr`File giọng dài ${x.file.seconds} giây, cảnh này chỉ ${n.duration} giây. Tăng số giây hoặc cắt ngắn file.`);
+      sounds.push(x.file.name);
+      lines.push(x.exact ? tr`@Audio ${sounds.length} là lời thoại${who && ` "${who}"`}: nhân vật nói đúng nguyên văn lời và giọng trong file này, miệng khớp theo từng chữ.` : tr`@Audio ${sounds.length} là giọng nói mẫu${who && ` "${who}"`}: ${VOICE()}`);
     } else if (x.type === "text") {
       if (x.file) {
         images.push(x.file.name);
@@ -440,30 +479,45 @@ function plan(n, p) {
       lines.push(tr`@image${images.length} là khung hình cuối của cảnh trước: bắt đầu tiếp từ đó, giữ bối cảnh, ánh sáng và vị trí.`);
     }
   }
+  if (lender) lines.push(tr`@Audio ${sounds.length + 1} là giọng nói mẫu${""}: ${VOICE()}`);  // tiếng của cảnh đó, lấy lúc gửi
+  const talks = !!lender || sounds.length > 0;
+  if (talks && p.audio && !n.audio) throw new Error(tr("Cảnh này đang tắt tiếng nên không dùng được giọng nói. Tích Có tiếng trước."));
+  if (talks && !images.length && !clips.length) throw new Error(tr("Giọng nói phải đi kèm ít nhất một ảnh hoặc video mẫu. Nối thêm khối Nhân vật."));
+  if (talks && clips.length) lines.push(tr("Không lấy giọng nói trong video mẫu."));
   if (before.length > 1) throw new Error(tr("Chỉ nối được một cảnh trước vào mỗi cảnh."));
-  let mode = !images.length && !clips.length ? "text_to_video" : images.length === 1 && before.length && !clips.length ? "image_to_video" : "reference_to_video";
-  if (!modes.includes(mode)) mode = images.length === 1 && !clips.length && modes.includes("image_to_video") ? "image_to_video" : null;
+  let mode = !images.length && !clips.length ? "text_to_video" : images.length === 1 && before.length && !clips.length && !talks ? "image_to_video" : "reference_to_video";
+  if (!modes.includes(mode)) mode = images.length === 1 && !clips.length && !talks && modes.includes("image_to_video") ? "image_to_video" : null;
   if (!mode) throw new Error(tr`${p.name} không nhận kiểu nối này. Hãy chọn model khác hoặc gỡ bớt dây.`);
   // Tạo từ một ảnh thì ảnh đó là khung hình đầu, không cần gọi tên từng ảnh.
-  return { mode, images, clips, before: before[0], prompt: [...(mode === "reference_to_video" ? lines : []), ...traits, traits.length || lines.length ? tr`Hành động: ${n.text.trim()}` : n.text.trim()].join("\n") };
+  return { mode, images, clips, sounds, lender, before: before[0], prompt: [...(mode === "reference_to_video" ? lines : []), ...traits, traits.length || lines.length ? tr`Hành động: ${n.text.trim()}` : n.text.trim()].join("\n") };
 }
 
 /** Chốt lại mọi thứ của một cảnh lúc chủ xem giá. Sửa bảng sau đó không làm đổi thứ đã đồng ý trả tiền. */
 function orderOf(n) {
   const p = engine(n);
   if (!p) throw new Error(host.none);
-  const { mode, images, clips, before, prompt } = plan(n, p);
+  const { mode, images, clips, sounds, lender, before, prompt } = plan(n, p);
   if (prompt.length > host.maxPrompt()) throw new Error(tr`Các phần chữ cộng lại dài hơn ${host.maxPrompt().toLocaleString(LOCALE)} ký tự.`);
-  return { p, before, images, body: { mode, prompt, ratio: n.ratio, duration: n.duration, provider: p.id, ref_videos: clips, ...(p.audio ? { audio: n.audio } : {}) } };
+  return { p, before, lender, images, body: { mode, prompt, ratio: n.ratio, duration: n.duration, provider: p.id, ref_videos: clips, ref_audios: sounds, ...(p.audio ? { audio: n.audio } : {}) } };
+}
+/** Tối đa 15 giây tiếng của một cảnh đã xong, làm giọng mẫu cho cảnh sau. Lỗi ở đây là trước khi gửi, chưa mất tiền. */
+async function voiceFrom(n) {
+  const url = jobOf(n)?.video_url;
+  if (!url) throw new Error(tr`${label(n)} chưa có video để lấy giọng.`);
+  const file = await fetch(url);
+  if (!file.ok) throw new Error(tr`${label(n)} chưa có video để lấy giọng.`);
+  return (await soundOf(await file.blob(), 15).catch(() => { throw new Error(tr`${label(n)} không có tiếng để lấy giọng. Bỏ tích Giữ giọng rồi chạy lại.`); })).blob;
 }
 /** Gửi một cảnh đã được đồng ý giá. */
 async function send(n, order, cost) {
   const images = [...order.images];
   if (order.before) images[images.indexOf(null)] = (await api(host.uploads, { method: "POST", body: await lastFrame(jobOf(order.before).video_url) })).name;
+  const ref_audios = [...order.body.ref_audios];
+  if (order.lender) ref_audios.push((await api(host.uploads, { method: "POST", body: await voiceFrom(order.lender) })).name);
   // Giữ mã chống trùng tới khi máy chủ nhận: bấm lại sau khi đứt mạng không tạo thêm video thứ hai.
   n.request ||= crypto.randomUUID();
   keep();
-  const job = await host.submit({ request_id: n.request, ...order.body, images }, cost);
+  const job = await host.submit({ request_id: n.request, ...order.body, images, ref_audios }, cost);
   delete n.request;
   n.job = job.id;
   n.after = order.before?.job || null;  // video này nối theo bản nào của cảnh trước
@@ -479,7 +533,7 @@ async function create(n) {
     const order = orderOf(n), { p } = order;
     const prev = order.before, later = !!prev && (!!waits(prev) || !!jobOf(prev) && isActive(jobOf(prev)));
     if (prev && !later && !jobOf(prev)?.video_url) throw new Error(tr`${label(prev)} nối vào đây chưa có video. Tạo ${label(prev)} trước.`);
-    const about = [label(n), p.name, tr`${n.duration} giây`, n.ratio, tr`${order.images.length} ảnh`, ...(order.body.ref_videos.length ? [tr`${order.body.ref_videos.length} video mẫu`] : [])].join(", ");
+    const about = [label(n), p.name, tr`${n.duration} giây`, n.ratio, tr`${order.images.length} ảnh`, ...(order.body.ref_videos.length ? [tr`${order.body.ref_videos.length} video mẫu`] : []), ...(order.lender || order.body.ref_audios.length ? [tr("có giọng mẫu")] : [])].join(", ");
     const cost = await host.confirm(n, order, later ? tr`${about}. Tự gửi khi ${label(prev)} xong, nhớ giữ trang mở` : about, await host.rules(order));
     if (cost === null) return;
     if (later) { queue({ n, order, cost }); return; }
@@ -581,7 +635,7 @@ async function chooseRun() {
       total ? host.limit(total, picked.length) : null,
       loose.length ? tr`${loose.map((r) => label(r.n)).join(", ")} chưa nối vào khối Ghép video nên sẽ không có trong video cuối.` : null].filter(Boolean).map((t) => el("p", { className: "notice" }, t)));
     go.textContent = total ? tr`Trả ${(host.approx || "") + host.money(total)} và chạy ${picked.length} cảnh` : tr`Chạy ${picked.length} cảnh`;
-    const files = !!host.consent && picked.some((r) => r.order.images.length || r.order.body.ref_videos.length);
+    const files = !!host.consent && picked.some((r) => r.order.images.length || r.order.body.ref_videos.length || r.order.body.ref_audios.length);
     rights.hidden = !files;
     go.disabled = !picked.length || short.length > 0 || files && !agree.checked;
   };

@@ -19,7 +19,7 @@ const host = {
   async rules(order) {
     if (!paid(order.p.id)) return [];
     const { warnings } = await api("/api/content-check", { json: { prompt: order.body.prompt } });
-    if (order.images.length || order.body.ref_videos.length) warnings.push("Máy không kiểm tra được ảnh và file bạn tải lên. Chỉ tiếp tục nếu không có nội dung bị cấm và bạn có quyền dùng chúng.");
+    if (order.images.length || order.body.ref_videos.length || order.body.ref_audios.length) warnings.push("Máy không kiểm tra được ảnh và file bạn tải lên. Chỉ tiếp tục nếu không có nội dung bị cấm và bạn có quyền dùng chúng.");
     return warnings;
   },
   async quote(p, seconds) {

@@ -67,5 +67,6 @@ Tạo hàng loạt trả tiền, ảnh người mẫu kèm ảnh sản phẩm, �
 - Gói mẫu `backend/assets/goi_mau/` (video mẫu, mẫu quy trình cho khách và ảnh của nó) tự cài khi container mở, xem `backend/app/sample_pack.py`.
 - Khách có email: bắt buộc ở trang đăng ký, mỗi email một tài khoản, chưa xác minh vì Studio không gửi thư. Chủ tìm khách theo email ở trang Khách hàng. Đăng nhập vẫn bằng tên đăng nhập.
 - Khách cũng có trang "Quy trình", chỉ dùng Muse 2.0 Plus, trả bằng token. Bảng dùng chung nằm ở `frontend/quytrinh.js`; khách tải file này nên không viết tên nhà cung cấp hay giá gốc vào đó.
+- Giọng nói trong Quy trình: khối "Giọng nói" và ô "Giữ giọng của Cảnh X" gửi kèm file âm thanh làm giọng mẫu. Chưa kiểm chứng model thật giữ giọng tốt tới đâu.
 - Chủ có trang "Quy trình" (bản thử): bảng kéo thả nối khối để làm nhiều cảnh cùng một nhân vật rồi ghép. Bấm từng cảnh, hoặc nút "Chạy" để chọn nhiều cảnh và xác nhận tổng tiền một lần. Bảng đang làm lưu trong trình duyệt, mẫu đã đặt tên lưu ở `storage/flows`.
 - "Video mẫu" có 4 mẫu kèm video thật của chủ; 2 mẫu dính thương hiệu và mẫu Hoạt hình đang ẩn; 6 loại còn chờ video.

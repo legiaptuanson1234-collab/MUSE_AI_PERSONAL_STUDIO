@@ -20,6 +20,15 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
 
+## 01/01/2027 (giọng nói trong trang Quy trình)
+- Chủ dự án yêu cầu thêm âm thanh vào Quy trình vì mỗi cảnh ra một giọng khác nhau. Trước đây dây nối giữa hai cảnh chỉ mang khung hình cuối, không mang tiếng.
+- Khối "Giọng nói": nhận MP3, WAV, hoặc video (trình duyệt tự lấy phần tiếng thành WAV). Chọn "Lấy giọng, nói lời mới" hoặc "Nói đúng lời trong file"; kiểu sau mà file dài hơn cảnh thì báo trước khi trả tiền.
+- Ô "Giữ giọng của Cảnh X" ở cảnh có nối cảnh trước, mặc định tắt: lúc gửi thì lấy tối đa 15 giây tiếng của cảnh đó làm giọng mẫu. Cả chuỗi lấy từ một cảnh gốc để giọng không lệch dần. Có khối Giọng nói nối vào thì dùng khối đó. Cảnh gốc không có tiếng thì dừng trước khi gửi, chưa mất tiền.
+- Dùng chung cho chủ và khách, có tiếng Anh, tiếng Trung. Máy chủ không đổi vì đã nhận `ref_audios` từ trước.
+- Kiểm tra (máy chủ giả): 668 bài, 667 đạt ngay; `test_unclear_result_waits_for_the_owner` (bài hay trượt đã ghi ở trên) trượt khi chạy song song, chạy lại riêng cả file thì đạt. Thêm `tests/test_flow_voice.py`. Bấm thử trên Edge ở trang chủ và trang khách. Đã chạy bản mới trên Docker máy này.
+- **Chưa biết**: model thật có giữ đúng giọng hay khớp miệng theo file không. Tài liệu của nguồn không nói âm thanh tham chiếu dùng để làm gì. Chờ chủ thử một cảnh ngắn rồi nghe.
+- Còn chờ chủ: cập nhật VPS.
+
 ## 01/01/2027 (gói mẫu đi kèm mã nguồn, mẫu quy trình cho khách)
 - Chủ dự án yêu cầu đưa video mẫu và mẫu quy trình hoạt hình lên git để VPS có sẵn; khách bấm mẫu quy trình thì mở ra đúng bảng của chủ, tách riêng với mẫu video thường.
 - `backend/assets/goi_mau/` (khoảng 103 MB): 6 video mẫu (sách và son đang ẩn như trên máy này) và mẫu "Hoạt hình thủy mặc 3 cảnh" gồm 5 ảnh, video của 3 cảnh và video ghép. Bảng 3 cảnh này chưa từng được lưu thành mẫu, nên được dựng lại từ 3 tác vụ đã tạo (2D98C216, BC3F64D3, B4151763): mô tả và thứ tự ảnh lấy nguyên văn, vị trí khối lấy theo ảnh chụp.

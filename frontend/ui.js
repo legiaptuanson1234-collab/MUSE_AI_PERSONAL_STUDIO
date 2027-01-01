@@ -294,6 +294,22 @@ export async function lastFrame(url) {
   video.load();
   return new Promise((ok) => canvas.toBlob(ok, "image/jpeg", 0.95));
 }
+/** Lấy tiếng trong một file âm thanh hoặc video, ngay trên máy người dùng: WAV một kênh, bỏ đoạn im lặng ở đầu. seconds là độ dài của phần tiếng đó. */
+export async function soundOf(data, most = 60) {
+  const rate = 24000;
+  let heard;
+  try { heard = await new OfflineAudioContext(1, 1, rate).decodeAudioData(await data.arrayBuffer()); } catch { throw new Error(tr("Không lấy được tiếng trong file này.")); }
+  const all = Array.from({ length: heard.numberOfChannels }, (_, i) => heard.getChannelData(i));
+  const mono = all[0].map((v, i) => all.reduce((t, c) => t + c[i], 0) / all.length);
+  const first = mono.findIndex((v) => Math.abs(v) > .02);
+  if (first < 0) throw new Error(tr("File này không có tiếng."));
+  const part = mono.subarray(Math.max(0, first - rate / 10), Math.max(0, first - rate / 10) + most * rate), out = new DataView(new ArrayBuffer(44 + part.length * 2));
+  const word = (at, text) => [...text].forEach((c, i) => out.setUint8(at + i, c.charCodeAt(0)));
+  word(0, "RIFF"); out.setUint32(4, 36 + part.length * 2, true); word(8, "WAVEfmt "); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true);
+  out.setUint32(24, rate, true); out.setUint32(28, rate * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true); word(36, "data"); out.setUint32(40, part.length * 2, true);
+  part.forEach((v, i) => out.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 32767, true));
+  return { blob: new Blob([out], { type: "audio/wav" }), seconds: part.length / rate, full: heard.duration };
+}
 /** Hỏi muốn đổi gì trong video. Trả về mô tả mới, hoặc null nếu thôi. Chưa tạo gì cả. */
 export function askChange() {
   return new Promise((resolve) => {

@@ -625,7 +625,7 @@ const refused = new Map();  // mô tả đã bị từ chối: không gửi xét
 const lookAgain = async () => { await reload(); frame(); };
 const flowHost = {
   flows: "/api/my/flows", uploads: "/api/my/uploads", jobs: "/api/my/jobs", join: "/api/my/join", first: "main", pickModel: false,
-  none: tr("Muse 2.0 Plus đang bảo trì. Bạn quay lại sau nhé."), consent: tr("Tôi có quyền dùng ảnh và video này. Người trong đó từ 18 tuổi, đã đồng ý, và tôi không giả mạo ai."),
+  none: tr("Muse 2.0 Plus đang bảo trì. Bạn quay lại sau nhé."), consent: tr("Tôi có quyền dùng ảnh, video và giọng nói này. Người trong đó từ 18 tuổi, đã đồng ý, và tôi không giả mạo ai."),
   maxPrompt: () => home.max_prompt_chars,
   engines: () => plus() ? [{ id: "main", name: plus().name, durations: Array.from({ length: 27 }, (_, i) => i + 4), ratios: RATIOS.map(([v]) => v), modes: Object.keys(MODES), audio: plus().sound_choice }] : [],
   price: (_, seconds) => plus() ? `, ${token(plus().price_per_second * seconds)}` : "",
