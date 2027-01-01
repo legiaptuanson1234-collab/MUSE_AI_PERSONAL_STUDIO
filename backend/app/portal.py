@@ -410,7 +410,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         models = offers()
         return {"user": user, "balance": accounts.balance(user["id"]), "models": models, "price_per_second": models[0]["price_per_second"], "problem": models[0]["problem"],
                 "active": len(active), "max_active": accounts.max_active(user["id"]), "active_base": settings["max_active_per_user"], "active_tiers": settings["active_tiers"], "max_bulk": config.MAX_BULK, "parallel": settings["parallel_videos"], "studio_name": settings["studio_name"], "contact": settings["contact"],
-                "max_prompt_chars": config.MAX_PROMPT_CHARS, "min_topup": MIN_TOPUP, "bonus_tiers": settings["bonus_tiers"], "free": {**accounts.free(user["id"]), "ready": gift_ready()}, "token_vnd": config.TOKEN_VND,
+                "max_prompt_chars": config.MAX_PROMPT_CHARS, "min_topup": MIN_TOPUP, "auto_topup": bank.working(), "bonus_tiers": settings["bonus_tiers"], "free": {**accounts.free(user["id"]), "ready": gift_ready()}, "token_vnd": config.TOKEN_VND,
                 "max_join": config.MAX_JOIN, "max_join_seconds": config.MAX_JOIN_SECONDS, "finished": [{**j, "code": job_code(j["id"])} for j in db.just_finished(user["id"])],
                 "bank": {k: settings[f"bank_{k}"] for k in ("name", "account", "holder")} | {"qr_url": "/api/my/qr" if settings["has_qr"] else None}}
 
@@ -686,7 +686,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
                                                     "provider_job_id": job["provider_job_id"], "remote_error": job["cloud"].get("remote_error"),
                                                     **accounts.job_money(job["id"])} if job else None})
         return {"topups": [] if closed else [t for t in accounts.topups(waiting=True) if t["phase"] != "expired" or t["created_at"] > time.time() - 7 * 86400], "tickets": out,
-                "bonus_tiers": db.settings()["bonus_tiers"]}
+                "bonus_tiers": db.settings()["bonus_tiers"], "auto": bank.working()}
 
     @admin.post("/topups/{topup_id}")
     def decide(request: Request, topup_id: str, body: DecideIn):

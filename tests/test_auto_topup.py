@@ -223,3 +223,13 @@ def test_old_database_gains_the_table(paths):
     con.close()
     with Database(paths.db).connect() as con:
         assert con.execute("SELECT COUNT(*) FROM bank_entries").fetchone()[0] == 0
+
+
+def test_pages_know_whether_it_is_really_working(auto):
+    c = auto.customer()
+    ask(c)
+    assert c.get("/api/my").json()["auto_topup"] and auto.owner.get("/api/admin/inbox").json()["auto"]
+    auto.sepay.status = 500
+    with pytest.raises(Exception):
+        auto.bank.check()
+    assert not c.get("/api/my").json()["auto_topup"] and not auto.owner.get("/api/admin/inbox").json()["auto"]

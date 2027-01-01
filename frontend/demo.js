@@ -32,13 +32,14 @@ const TOURS = {
     steps: [
       [tr("Vào trang Ví tiền, chọn số tiền muốn nạp."), "a50", (s) => s.on("a50", true)],
       [tr("Bấm Tạo mã QR chuyển tiền. Mã chỉ có hạn vài phút."), "get", (s) => s.get("list").replaceChildren(el("b", {}, tr("Chuyển 50.000₫")), node("code", "sim-chip on", tr("Nội dung: NAPABC123")))],
-      [tr("Mở ứng dụng ngân hàng, quét mã QR. Số tiền và nội dung đã điền sẵn, đừng sửa. Xong thì bấm Tôi đã chuyển tiền."), "code", () => {}],
-      [tr("Quản trị viên thấy tiền về thì bấm xác nhận. Số dư của bạn tăng lên."), "money", (s) => { s.get("money").textContent = tr("1.000 token"); }],
+      [tr("Mở ứng dụng ngân hàng, quét mã QR. Số tiền và nội dung đã điền sẵn, đừng sửa. Xong thì bấm Tôi đã chuyển tiền."), "code", () => {}, tr("Mở ứng dụng ngân hàng, quét mã QR. Số tiền và nội dung đã điền sẵn, đừng sửa.")],
+      [tr("Quản trị viên thấy tiền về thì bấm xác nhận. Số dư của bạn tăng lên."), "money", (s) => { s.get("money").textContent = tr("1.000 token"); }, tr("Tiền về là token tự vào ví. Bạn không cần bấm gì thêm.")],
     ],
   },
 };
 
-export function simulation() {
+/** auto: tiền về tự vào ví, nên hai bước cuối của phần nạp tiền đọc khác đi. */
+export function simulation(auto = false) {
   const stage = el("div", { className: "sim", "aria-hidden": "true" }), cursor = el("i", { className: "sim-cursor" });
   const caption = el("p", { className: "sim-caption", role: "status" }), counter = el("span", { className: "hint num" }), tabs = el("div", { className: "choices small", role: "group", "aria-label": tr("Chọn hướng dẫn") });
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -76,8 +77,8 @@ export function simulation() {
     if (to < 0) return;
     if (to !== at + 1 || at < 0) { reset(); for (let i = 0; i < to; i++) await steps[i][2](tools(token, true)); }
     at = to;
-    const [text, target, act] = steps[to];
-    caption.textContent = text;
+    const [text, target, act, whenAuto] = steps[to];
+    caption.textContent = auto && whenAuto || text;
     label();
     point(target);
     if (!calm) await sleep(850);

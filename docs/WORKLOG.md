@@ -7,7 +7,6 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Xem bước 1 và 2 của `docs/KE_HOACH_TOKEN.md`, rồi mới làm bước 3 (nạp tự động).
 - Cách thu tiền khách nước ngoài (thẻ, PayPal, Alipay, WeChat Pay...) và có hiện giá USD hay CNY không.
 - Sửa hai phụ đề sai trong video quán cà phê `C6F7659F`: cắt đoạn 15,5 tới 17,6 giây; đoạn 27 giây tới hết phải là "Tới lượt bạn. Bạn uống cà phê thế nào?". Lưu thành file mới, giữ bản gốc. Phần tiếng chưa ai kiểm tra.
-- Tự động nhận tiền qua SePay: đã làm xong phần Studio, đang tắt. Chủ đăng ký SePay, dán khoá ở trang Giá và nhận tiền, bật lên rồi chuyển thử 10.000₫.
 - Gói tuần, tháng, 3 tháng (đã đề xuất, chưa làm).
 
 - Mở bán Muse 1.5: chủ bật ở trang Giá và nhận tiền. Trước đó nâng giới hạn chi mỗi ngày và nạp thêm credit.
@@ -20,6 +19,14 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bản Docker: mục "GPU và model" trong Cài đặt vẫn báo đỏ thiếu GPU và file Wan. Không ảnh hưởng Muse Video 2.
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
+
+## 01/01/2027 (SePay đã bật, sắp lại trang Ví tiền)
+- **Nhận tiền tự động đã chạy thật:** chủ dán khoá, bật lên và chuyển thử. Khoản 10.000₫ được tự cộng đúng một lần.
+- Theo yêu cầu chủ: bỏ nút "Tôi đã chuyển tiền" khi tự động đang chạy, thay bằng dòng "Đang chờ tiền về". Nút tự hiện lại nếu SePay lỗi, để khách vẫn báo được. Chuyển quá 5 phút chưa thấy token thì có nút Nhắn quản trị viên.
+- Trang Ví tiền xếp lại: số dư, mã QR đang chờ, mã hết hạn, chọn số tiền và lịch sử, rồi tới ưu đãi. Đang có mã chờ thì phần chọn số tiền gập lại để khỏi tạo thừa mã.
+- Phần mô phỏng trong Trợ giúp và câu chữ ở Việc cần xử lý đổi theo chế độ tự động.
+- Kiểm tra: 638 bài đạt (máy chủ giả), Edge trên máy tính và cỡ điện thoại, đủ 3 thứ tiếng.
+- Sao lưu: `backups/before_no_paid_button`.
 
 ## 01/01/2027 (nhận tiền tự động, tách nháp, đăng xuất)
 - **Lỗi lẫn nháp:** chủ tạo tài khoản khách trên cùng trình duyệt thì thấy kịch bản và ảnh của tài khoản chủ ở Hàng loạt và Tạo video. Nguyên nhân: nháp lưu chung cho cả trình duyệt. Nay mỗi tài khoản một nháp; nháp cũ không ghi của ai nên chỉ tài khoản chủ nhận lại. Tab đang mở mà tài khoản đổi ở tab khác thì tự mở lại trang. Nháp chỉ nằm trên máy, chưa từng gửi sang máy khách khác.

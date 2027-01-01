@@ -28,7 +28,7 @@ async function drawInbox(force) {
   const again = () => { drawInbox(true); document.dispatchEvent(new Event("jobs-changed")); };
   const topup = (t) => el("li", { className: "panel" }, el("div", { className: "between" }, el("b", {}, `Nạp ${money(t.amount)}`), el("span", { className: "hint" }, when(t.created_at))),
     el("p", {}, `${t.user_name} (${t.username}), nội dung chuyển khoản `, el("b", { className: "code" }, t.code)),
-    el("p", { className: t.phase === "sent" ? "notice" : "hint" }, t.phase === "sent" ? "Khách báo đã chuyển. Mở ứng dụng ngân hàng, tìm đúng nội dung này, thấy tiền rồi mới bấm xác nhận." : t.phase === "expired" ? "Mã QR đã hết hạn, khách chưa báo chuyển. Nếu thấy tiền về với nội dung này thì vẫn xác nhận được." : "Khách chưa báo đã chuyển. Thấy tiền về rồi mới bấm xác nhận."),
+    el("p", { className: t.phase === "sent" && !data.auto ? "notice" : "hint" }, data.auto ? "Tiền về đúng mã và đúng số thì Studio tự cộng, bạn không cần làm gì. Chỉ bấm Đã nhận tiền khi khoản này bị báo lệch." : t.phase === "sent" ? "Khách báo đã chuyển. Mở ứng dụng ngân hàng, tìm đúng nội dung này, thấy tiền rồi mới bấm xác nhận." : t.phase === "expired" ? "Mã QR đã hết hạn, khách chưa báo chuyển. Nếu thấy tiền về với nội dung này thì vẫn xác nhận được." : "Khách chưa báo đã chuyển. Thấy tiền về rồi mới bấm xác nhận."),
     el("div", { className: "actions" }, button("Đã nhận tiền", () => received(t, data.bonus_tiers, again), "primary"), button("Không nhận được", async () => {
       if (await confirmBox("Từ chối yêu cầu nạp?", `Khách ${t.user_name} sẽ thấy yêu cầu ${t.code} không được nhận.`, "Từ chối", true)) { await attempt(() => api(`/api/admin/topups/${t.id}`, { json: { note: "Không tìm thấy khoản chuyển này" } })); again(); }
     })));

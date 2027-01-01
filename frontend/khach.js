@@ -459,17 +459,20 @@ const wallet = {
     const draw = () => { picks.replaceChildren(el("div", { className: "amounts", role: "group", "aria-label": tr("Số tiền") }, packs.map((v) => { const b = bonusOf(home.bonus_tiers, v); return el("button", { type: "button", "aria-pressed": String(!own.value && v === amount), onclick: () => { amount = v; own.value = ""; draw(); } }, el("b", {}, token(v + b.extra)), el("span", {}, money(v)), b.extra ? el("span", { className: "gift" }, tr`Đã gồm ${token(b.extra)} tặng`) : null); }))); const b = bonusOf(home.bonus_tiers, amount); about.textContent = tr`Ví được cộng ${token(amount + b.extra)}${b.extra ? tr`, trong đó tặng ${token(b.extra)}` : ""}.`; };
     own.oninput = () => { amount = Number(own.value.replace(/\D/g, "")) || 0; draw(); };
     draw();
+    /** Đang có mã chờ chuyển thì phần chọn số tiền gập lại, để khách không tạo thêm mã vì nhầm. */
+    const fold = (node) => { if (!live) return node; node.classList.remove("panel"); return el("details", { className: "panel more-topup" }, el("summary", {}, tr("Nạp số tiền khác")), node); };
     this.box.replaceChildren(...[
       head(tr("Ví tiền"), null), el("section", { className: "panel balance" }, el("p", { className: "hint" }, tr("Số dư")), el("p", { className: "big-money" }, token(w.balance)), ...(home.models.length > 1 || home.models[0].id !== "main" ? home.models.map((m) => el("p", { className: "hint" }, tr`${m.name}: ${token(m.price_per_second)} mỗi giây video.`))
-        : [el("p", { className: "hint" }, home.price_per_second ? tr`Giá ${token(home.price_per_second)} mỗi giây video.` : tr("Quản trị viên chưa đặt giá."))])), el("div", { className: "perks" }, perks()),
+        : [el("p", { className: "hint" }, home.price_per_second ? tr`Giá ${token(home.price_per_second)} mỗi giây video.` : tr("Quản trị viên chưa đặt giá."))])),
       ...waiting.filter((t) => t.phase !== "expired").map((t) => transfer(t, ahead, w.auto)),
-      el("div", { className: "wallet-main" }, live < 3 ? el("section", { className: "panel form" }, el("h2", {}, tr("Nạp tiền")), home.active_tiers.length ? el("p", { className: "hint" }, tr`Bạn đang được tạo cùng lúc ${home.max_active} video.`, " ", home.active_tiers.filter((t) => t.limit > home.max_active).map((t) => tr`Nạp tổng từ ${money(t.amount)} được ${t.limit} video. `)) : null, home.bonus_tiers.length ? el("p", { className: "hint" }, tr`Nạp từ ${money(home.bonus_tiers[0].amount)} một lần được tặng thêm vào ví, nạp càng nhiều tặng càng cao.`) : null, picks, own, about, el("div", {}, button(tr("Tạo mã QR chuyển tiền"), async () => {
+      late.length ? el("details", {}, el("summary", {}, w.auto ? tr`Mã đã hết hạn (${late.length})` : tr`Mã đã hết hạn (${late.length}). Đã chuyển tiền rồi thì mở ra để báo`), el("div", { className: "stack tight" }, late.map((t) => transfer(t, ahead, w.auto)))) : null,
+      el("div", { className: "wallet-main" }, live < 3 ? fold(el("section", { className: "panel form" }, el("h2", {}, tr("Nạp tiền")), home.active_tiers.length ? el("p", { className: "hint" }, tr`Bạn đang được tạo cùng lúc ${home.max_active} video.`, " ", home.active_tiers.filter((t) => t.limit > home.max_active).map((t) => tr`Nạp tổng từ ${money(t.amount)} được ${t.limit} video. `)) : null, home.bonus_tiers.length ? el("p", { className: "hint" }, tr`Nạp từ ${money(home.bonus_tiers[0].amount)} một lần được tặng thêm vào ví, nạp càng nhiều tặng càng cao.`) : null, picks, own, about, el("div", {}, button(tr("Tạo mã QR chuyển tiền"), async () => {
         if (amount < home.min_topup) { toast(tr`Nạp ít nhất ${money(home.min_topup)}.`, true); return; }
         if (amount % 1000) { toast(tr("Số tiền phải tròn nghìn đồng."), true); return; }
         if (await attempt(() => api("/api/my/topups", { json: { amount } }))) this.update(true);
-      }, "primary big"))) : null,
+      }, "primary big")))) : null,
       el("section", { className: "panel" }, el("h2", {}, tr("Lịch sử token")), w.entries.length ? el("div", { className: "table-wrap" }, el("table", {}, el("tbody", {}, w.entries.map((e) => el("tr", {}, el("td", {}, e.kind === "adjust" && e.note.startsWith("Thưởng nạp ") ? tr("Token tặng") : ENTRY[e.kind], el("p", { className: "hint" }, [e.job_code ? tr`Video ${e.job_code}` : srv(e.note), when(e.created_at)].filter(Boolean).join(" · "))), el("td", { className: `num ${e.amount > 0 ? "plus" : ""}` }, `${e.amount > 0 ? "+" : ""}${token(e.amount)}`)))))) : el("p", { className: "hint" }, tr("Chưa có giao dịch nào.")))),
-      late.length ? el("details", {}, el("summary", {}, tr`Mã đã hết hạn (${late.length}). Đã chuyển tiền rồi thì mở ra để báo`), el("div", { className: "stack tight" }, late.map((t) => transfer(t, ahead, w.auto)))) : null,
+      el("div", { className: "perks" }, perks()),
       old.length ? el("details", {}, el("summary", {}, tr("Các lần nạp trước")), el("ul", { className: "rows-plain" }, old.map((t) => el("li", {}, `${t.code}: ${money(t.received || t.amount)}, ${t.phase === "expired" ? tr("mã hết hạn") : TOPUP[t.status].toLowerCase()}${t.note ? `. ${srv(t.note)}` : ""}`)))) : null].filter(Boolean));
   },
 };
@@ -504,9 +507,10 @@ function transfer(t, ahead, auto) {
   const sent = act("/sent", auto ? tr("Đang chờ ngân hàng báo tiền về.") : tr("Đã báo quản trị viên."));
   const top = (kind, label) => el("div", { className: "between" }, el("h2", {}, tr`Chuyển ${money(t.amount)}`), dot(kind, label));
   const cancel = button(tr("Huỷ yêu cầu này"), async () => { if (await confirmBox(tr("Huỷ yêu cầu nạp?"), tr("Chỉ huỷ nếu bạn chưa chuyển tiền."), tr("Huỷ yêu cầu"))) await act("")(); }, "text");
+  const lost = auto ? el("p", { className: "hint" }, tr("Chuyển xong quá 5 phút mà token chưa vào ví? "), button(tr("Nhắn quản trị viên"), () => report(null), "text strong")) : null;
   if (t.phase === "expired") return el("section", { className: "panel form topup" }, top("cancelled", tr("Mã hết hạn")),
-    el("p", {}, tr("Chưa chuyển thì hiện lại mã. Đã chuyển rồi thì bấm nút báo, tiền của bạn không mất.")),
-    el("div", { className: "actions" }, button(tr("Hiện lại mã QR"), act("/renew"), "primary"), button(tr("Tôi đã chuyển tiền"), sent), cancel));
+    el("p", {}, auto ? tr("Chưa chuyển thì hiện lại mã. Đã chuyển rồi thì không cần làm gì, tiền về là token tự vào ví.") : tr("Chưa chuyển thì hiện lại mã. Đã chuyển rồi thì bấm nút báo, tiền của bạn không mất.")),
+    el("div", { className: "actions" }, button(tr("Hiện lại mã QR"), act("/renew"), "primary"), auto ? null : button(tr("Tôi đã chuyển tiền"), sent), cancel), lost);
   if (t.phase === "sent") return el("section", { className: "panel form topup" }, top("processing", tr("Chờ xác nhận")),
     el("p", {}, auto ? tr`Đang chờ ngân hàng báo có khoản ${money(t.amount)}, nội dung ${t.code}. Tiền về là token tự vào ví, bạn không cần làm gì thêm.` : tr`Đã báo quản trị viên. Tiền vào ví sau khi quản trị viên thấy khoản chuyển có nội dung ${t.code}.`), home.contact ? el("p", { className: "hint" }, tr`Chờ lâu thì liên hệ ${home.contact}.`) : null);
   const image = t.qr_url || b.qr_url;
@@ -517,7 +521,8 @@ function transfer(t, ahead, auto) {
       el("div", { className: "stack tight" }, t.qr_url ? el("ol", { className: "numbered" }, [tr`Mở ứng dụng ngân hàng và quét mã. Trên điện thoại thì bấm Lưu ảnh QR, rồi chọn ảnh đó trong mục quét mã.`, b.holder ? tr`Kiểm tra tên người nhận đúng là ${b.holder} rồi chuyển. Khác tên thì đừng chuyển.` : tr("Kiểm tra số tài khoản khớp bên dưới rồi chuyển."), auto ? tr("Chuyển xong thì chờ ở đây. Ngân hàng báo tiền về là token tự vào ví.") : tr("Quay lại đây bấm Tôi đã chuyển tiền. Quản trị viên thấy tiền về thì cộng vào ví của bạn.")].map((x) => el("li", {}, x))) : el("p", {}, tr("Chuyển đúng số tiền và nội dung bên dưới.")),
         line(tr("Ngân hàng"), b.name), line(tr("Số tài khoản"), b.account), line(tr("Chủ tài khoản"), b.holder), line(tr("Số tiền"), String(t.amount)), line(tr("Nội dung chuyển khoản"), t.code), !image && t.expires_at ? countdown(t, ahead) : null)),
     el("p", { className: "hint" }, auto ? tr`Đừng sửa số tiền và nội dung ${t.code}, sai thì token không tự vào ví được.` : tr`Đừng sửa nội dung ${t.code}. Chuyển xong thì bấm nút dưới đây.`),
-    el("div", { className: "actions" }, button(tr("Tôi đã chuyển tiền"), sent, "primary"), cancel));
+    auto ? el("div", { className: "pay-wait" }, el("span", { className: "pulse", "aria-hidden": "true" }), el("div", {}, el("b", {}, tr("Đang chờ tiền về")), el("p", { className: "hint" }, tr("Trang tự cập nhật. Bạn không cần bấm gì, đóng trang token vẫn vào ví.")))) : null,
+    el("div", { className: "between" }, lost, el("div", { className: "actions" }, auto ? null : button(tr("Tôi đã chuyển tiền"), sent, "primary"), cancel)));
 }
 
 // --- Trợ giúp và tài khoản ------------------------------------------------------------------------------------------------
@@ -548,7 +553,7 @@ const help = {
     showMail();
     main.append(head(tr("Trợ giúp"), home.contact ? tr`Liên hệ quản trị viên: ${home.contact}` : null, button(tr("Nhắn quản trị viên"), () => report(null), "primary")),
       guide ? el("section", { className: "panel" }, el("h2", {}, tr("Video hướng dẫn")), sampleMedia(guide)) : "",
-      el("section", { className: "panel section" }, simulation()),
+      el("section", { className: "panel section" }, simulation(home.auto_topup)),
       el("section", { className: "panel section" }, el("h2", {}, tr("Hỏi nhanh")), QUESTIONS.map(([q, a]) => el("details", {}, el("summary", {}, q), el("p", {}, a)))),
       el("section", { className: "panel section" }, el("h2", {}, tr("Không được tạo")), el("ul", { className: "banned" }, BANNED.map((t) => el("li", {}, t))), el("p", { className: "hint" }, tr("Mô tả vi phạm bị chặn ngay và không mất token. Lặp lại nhiều lần thì tài khoản bị tạm dừng."))),
       el("section", { className: "panel section" }, el("h2", {}, tr("Tin đã gửi")), this.tickets),
