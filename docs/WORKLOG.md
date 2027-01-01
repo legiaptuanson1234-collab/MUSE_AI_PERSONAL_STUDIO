@@ -2,6 +2,12 @@
 
 Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì, kiểm tra thế nào, còn dở gì.
 
+## 02/01/2027 (mẫu quy trình demo 7 cảnh)
+- Thêm vào Studio đang chạy bằng Docker (`/app/storage/flows` trong container, không nằm trong git) mẫu "Demo phỏng vấn tiếng Anh, 7 cảnh": ba người, mỗi người nối Nhân vật, Bối cảnh, Giọng nói vào cảnh của mình, không nối cảnh với cảnh, ghép theo thứ tự.
+- Kiểm tra: mở bản sao trên Studio thử (máy chủ giả), đủ 17 khối, 28 dây. Không đổi mã nguồn, không tạo video.
+- Kiểm tra lại (phiên sau): hàm đọc mẫu của Studio trong container trả về mẫu này, dây không hỏng; ArgoLink đang bật, Chế độ thử đang tắt. Bản sao trên Studio thử (máy chủ giả) hiện ở Bảng của tôi, mục Mẫu, mở ra đủ 7 cảnh; chưa có ảnh thì nút Chạy chặn cả 7 cảnh. Chưa xem được trên trình duyệt của chủ vì cần đăng nhập.
+- Còn dở: chủ thêm ảnh và file giọng; chưa biết model thật giữ giọng tới đâu.
+
 ## Đang chờ
 **Chờ chủ quyết**
 - Xem bước 1 và 2 của `docs/KE_HOACH_TOKEN.md`, rồi mới làm bước 3 (nạp tự động).
