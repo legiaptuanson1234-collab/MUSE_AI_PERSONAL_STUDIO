@@ -3,6 +3,7 @@
 Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì, kiểm tra thế nào, còn dở gì.
 
 ## 02/01/2027 (chủ chạy thật bảng 10 câu)
+- Đóng gói cách giữ mặt và giọng thành `TRICK_DONG_BO_NHAN_VAT.md` (ghi chú riêng, `.gitignore` chặn `TRICK_*.md`) và một mẫu trống 1 nhân vật 3 cảnh trong Studio Docker máy này. Kiểm tra (máy chủ giả, trình duyệt thật): mở mẫu, gắn ảnh và giọng, chạy 3 cảnh nối tiếp, ghép xong, không lỗi. Không đổi mã nguồn nên không chạy lại bộ kiểm thử. Chưa chạy mẫu trống bằng model thật.
 - Xếp lại số cảnh của bảng demo cho đúng thứ tự người (hỏi 1, 2; đáp 3, 4, 5; dẫn 6, 7, 8), giữ nguyên video. Lưu thành mẫu "Demo phỏng vấn quốc tịch, 8 cảnh (bản chuẩn)" trong Studio Docker máy này. Đã đọc lại: đủ 8 cảnh, đúng dây nối, đủ ảnh và file giọng. Mẫu chưa có trên VPS và không nằm trong git.
 - Bảng demo quốc tịch (không nằm trong git): cảnh trả lời thứ hai lỗi hai lần, đã bỏ số nhà và số điện thoại khỏi lời, tách thành hai cảnh 14 và 10 giây. Chủ dự án tự bấm tạo, cả hai đã xong; giờ đủ 8 video. Đã xem 6 khung hình mỗi cảnh mới (mặt, áo, phòng giữ nguyên) và đo mốc ngắt tiếng của 8 video để hướng dẫn cắt dựng. Agent chưa nghe tiếng. Còn lại: chủ dự án dựng bản cuối ngoài Studio.
 - Kết quả thật, chủ tự bấm: 6 trên 7 cảnh xong qua APIMax (18 tới 23 giây, có ảnh và file giọng). Xem khung hình: mặt, áo, phòng giữ đồng nhất giữa các phần. Chưa nghe tiếng.

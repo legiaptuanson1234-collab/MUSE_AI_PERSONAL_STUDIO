@@ -8,6 +8,7 @@ __pycache__/
 
 # Ghi chú riêng và dữ liệu đo thử
 BAN_GIAO_CLAUDE.md
+TRICK_*.md
 benchmarks/
 
 # Mật khẩu database và cài đặt riêng của từng máy chạy Docker
