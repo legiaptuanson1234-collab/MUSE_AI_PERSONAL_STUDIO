@@ -6,6 +6,7 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Chủ dự án muốn demo dài cỡ video tham khảo (khoảng 3 phút) và muốn quay hết người hỏi rồi hết người trả lời, giữ mặt và giọng đồng nhất.
 - Thêm vào Studio Docker máy này (không nằm trong git) mẫu "Demo phỏng vấn quốc tịch, 10 câu, quay riêng từng người": 3 người, 7 video, 147 giây. Mỗi người một ảnh và một file giọng dùng chung; phần sau nối khung cuối phần trước vì cùng góc máy; mỗi người một khối Ghép. Dựng khoảng 3 phút bằng cách cắt xen kẽ và lặp lại câu hỏi, câu trả lời ngoài Studio.
 - Kiểm tra (máy chủ giả): mở mẫu, thêm ảnh và giọng, chạy đủ 7 video, ghép đủ 3 khối, prompt có dòng khoá mặt và giọng. Không đổi mã nguồn, không tạo video thật.
+- Chủ đã thêm ảnh, giọng và chọn APIMax. Soát lại thấy mô tả Người dẫn lệch ảnh, tên khối giọng của Lan dính mã thừa, ảnh nhân vật có chữ, thiếu cỡ khung hình. Lưu bản sửa thành bảng riêng "Demo quốc tịch 10 câu (đã sửa)", bảng của chủ giữ nguyên. Chạy thử đủ 7 cảnh bằng ảnh và giọng đó trên máy chủ giả. Trong Studio cũng có mẫu "2 người" (4 video).
 - Còn dở: 10 câu do agent soạn theo chủ đề thông tin cá nhân, chưa đối chiếu với video tham khảo hay đề chính thức; chưa biết model thật giữ mặt, giọng và khoảng nghỉ tới đâu.
 
 ## 02/01/2027 (mẫu quy trình demo 7 cảnh)
