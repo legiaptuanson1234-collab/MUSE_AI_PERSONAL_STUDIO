@@ -12,7 +12,7 @@ import socket
 import sys
 import threading
 
-ALLOWED_HOSTS = frozenset({"argolink.io", "api.apimax.ai"})
+ALLOWED_HOSTS = frozenset({"argolink.io", "api.apimax.ai", "my.sepay.vn"})
 
 
 class OutboundBlocked(RuntimeError):

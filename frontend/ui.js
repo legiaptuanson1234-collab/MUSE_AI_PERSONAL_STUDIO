@@ -343,6 +343,14 @@ export function joinBox(jobs, path, limit, seconds) {
   draw();
 }
 
+/** Nháp của riêng một tài khoản. Bản cũ lưu chung cho cả máy, không ghi của ai: chỉ chủ nhận lại, khách không thấy. */
+export function draft(key, user) {
+  try {
+    const own = localStorage.getItem(`${key}-${user.id}`), old = user.role === "owner" ? localStorage.getItem(key) : null;
+    if (old) { localStorage.removeItem(key); if (!own) { localStorage.setItem(`${key}-${user.id}`, old); return JSON.parse(old); } }
+    return JSON.parse(own) || {};
+  } catch { return {}; }
+}
 /** Che tên đăng nhập, chỉ chừa vài ký tự cuối. */
 export const masked = (text) => `****${text.slice(text.length < 8 ? -2 : -4)}`;
 /** Người không đặt tên hiển thị thì tên chính là tên đăng nhập, nên cũng che. */

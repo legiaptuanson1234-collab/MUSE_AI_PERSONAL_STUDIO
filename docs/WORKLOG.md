@@ -7,7 +7,7 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Xem bước 1 và 2 của `docs/KE_HOACH_TOKEN.md`, rồi mới làm bước 3 (nạp tự động).
 - Cách thu tiền khách nước ngoài (thẻ, PayPal, Alipay, WeChat Pay...) và có hiện giá USD hay CNY không.
 - Sửa hai phụ đề sai trong video quán cà phê `C6F7659F`: cắt đoạn 15,5 tới 17,6 giây; đoạn 27 giây tới hết phải là "Tới lượt bạn. Bạn uống cà phê thế nào?". Lưu thành file mới, giữ bản gốc. Phần tiếng chưa ai kiểm tra.
-- Tự động nhận tiền qua SePay: đã duyệt, là bước 3. Chủ tự đăng ký và tự dán khoá.
+- Tự động nhận tiền qua SePay: đã làm xong phần Studio, đang tắt. Chủ đăng ký SePay, dán khoá ở trang Giá và nhận tiền, bật lên rồi chuyển thử 10.000₫.
 - Gói tuần, tháng, 3 tháng (đã đề xuất, chưa làm).
 
 - Mở bán Muse 1.5: chủ bật ở trang Giá và nhận tiền. Trước đó nâng giới hạn chi mỗi ngày và nạp thêm credit.
@@ -20,6 +20,16 @@ Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì,
 - Bản Docker: mục "GPU và model" trong Cài đặt vẫn báo đỏ thiếu GPU và file Wan. Không ảnh hưởng Muse Video 2.
 - Bộ kiểm thử chưa chạy gọn trong Linux: các bài phụ thuộc Windows (chủ yếu Wan) trượt, vài bài treo.
 - Hook tự đẩy git chỉ chạy trong phiên Claude Code; sửa tay ngoài Claude thì được đẩy ở lượt agent kế tiếp.
+
+## 01/01/2027 (nhận tiền tự động, tách nháp, đăng xuất)
+- **Lỗi lẫn nháp:** chủ tạo tài khoản khách trên cùng trình duyệt thì thấy kịch bản và ảnh của tài khoản chủ ở Hàng loạt và Tạo video. Nguyên nhân: nháp lưu chung cho cả trình duyệt. Nay mỗi tài khoản một nháp; nháp cũ không ghi của ai nên chỉ tài khoản chủ nhận lại. Tab đang mở mà tài khoản đổi ở tab khác thì tự mở lại trang. Nháp chỉ nằm trên máy, chưa từng gửi sang máy khách khác.
+- **Đăng xuất:** thêm nút ở góc trên bên phải mọi trang khách (trước chỉ có trong Trợ giúp). Đăng xuất không xoá nháp nữa. Trang đăng nhập có ô ghi nhớ tên đăng nhập, tắt sẵn, không nhớ mật khẩu.
+- **Nhận tiền tự động (bước 3 của `KE_HOACH_TOKEN.md`):** `backend/app/bank.py` tự hỏi SePay (`GET /userapi/transactions/list`), không cần địa chỉ công khai. Đúng mã và đúng số thì cộng ví kèm thưởng. Sai số, thiếu mã, chuyển hai lần, mã đã huỷ thì không cộng, tạo phiếu "Tiền vào cần xem". Bảng `bank_entries` giữ mỗi giao dịch dùng một lần; khoản không liên quan tới khách thì không lưu. Khoá lưu mã hoá, chủ tự dán ở trang Giá và nhận tiền. **Đang tắt**, chờ chủ dán khoá.
+- Nhịp hỏi: 10 giây khi có khách đang nạp, 60 giây khi chỉ còn mã hết hạn, 5 phút lúc rảnh. Thêm `my.sepay.vn` vào `netguard.py`.
+- Tài liệu SePay không nói rõ: gói nào có API, giá, múi giờ, thứ tự kết quả. Khoá API của SePay không có loại chỉ đọc.
+- Kiểm tra (máy chủ giả): 637 bài đạt, Edge đủ 3 thứ tiếng, PostgreSQL ở vùng thử riêng (8 lần cùng lúc cộng đúng 1 lần). **Chưa thử với SePay thật và tiền thật.**
+- Chưa làm: chốt số token tặng ngay lúc tạo đơn nạp; trang đối soát riêng; quên mật khẩu qua email; điều khoản; đưa lên mạng.
+- Sao lưu: `backups/before_draft_split`, `backups/before_auto_topup` (có bản chép database).
 
 ## 01/01/2027 (email của khách)
 - Chủ yêu cầu có email cho dễ quản lý. Trang đăng ký có ô Email bắt buộc; khách cũ thêm hoặc đổi ở Trợ giúp, mục Tài khoản; chủ thêm hoặc đổi ở trang chi tiết khách và lúc Thêm khách.

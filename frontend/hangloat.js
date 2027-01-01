@@ -1,6 +1,6 @@
 // Trang tạo hàng loạt: ảnh người mẫu, ảnh sản phẩm, nhiều kịch bản. Xem đủ từng video và tổng tiền rồi mới tạo.
 import { srv, tr } from "./lang.js";
-import { api, button, choices, count, el, field, head, icon, openDialog, subtitleField, toast, tokens, withSubtitles } from "./ui.js";
+import { api, button, choices, count, draft, el, field, head, icon, openDialog, subtitleField, toast, tokens, withSubtitles } from "./ui.js";
 
 const KEY = "bulk-form", MODEL = tr("{người mẫu}"), PRODUCT = tr("{sản phẩm}");
 const SCRIPTS = [
@@ -19,8 +19,10 @@ export function modelPicker(models, now, price, set) {
 
 export function bulkPage({ main, home, refresh, isOpen, done }) {
   let form = { model: [], products: [], text: "", perLine: false, together: false, pair: false, lead: null, engine: "main", ratio: "9:16", duration: 5, audio: true, subs: false, subText: null };
-  try { form = { ...form, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* dùng mặc định */ }
-  const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(form)); } catch { /* chỉ mất bản nháp */ } };
+  let loaded = false;
+  /** Đọc nháp của tài khoản đang đăng nhập. Chỉ gọi được khi đã biết là ai, nên không đọc ngay lúc tải trang. */
+  const load = () => { if (!loaded) { loaded = true; form = { ...form, ...draft(KEY, home().user) }; } };
+  const keep = () => { try { localStorage.setItem(`${KEY}-${home().user.id}`, JSON.stringify(form)); } catch { /* chỉ mất bản nháp */ } };
   const money = (v) => tokens(v, home().token_vnd);  // giá và số dư, hiện bằng token
   const engine = () => home().models.find((m) => m.id === form.engine) || home().models[0];
   /** Ảnh dùng được với mô hình đang chọn. */
@@ -125,8 +127,9 @@ export function bulkPage({ main, home, refresh, isOpen, done }) {
 
   return {
     /** Điền sẵn từ nơi khác, ví dụ Tạo biến thể. Không tạo gì. */
-    fill(change) { Object.assign(form, change); off.clear(); keep(); },
+    fill(change) { load(); Object.assign(form, change); off.clear(); keep(); },
     async open() {
+      load();
       const text = el("textarea", { id: "scripts", rows: 9, value: form.text, placeholder: tr("Dán các kịch bản vào đây, cách nhau một dòng trống.\n\nCô gái cầm chai sữa rửa mặt, mỉm cười…\n\nCận cảnh bọt mịn trên tay…") });
       text.oninput = () => { form.text = text.value; keep(); preview(); };
       const put = (t) => { form.text = text.value = [form.text.trim(), t].filter(Boolean).join(form.perLine ? "\n" : "\n\n"); keep(); preview(); };

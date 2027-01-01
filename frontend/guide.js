@@ -21,5 +21,5 @@ export function open(main) {
       el("p", { className: "hint" }, "Prompt vi phạm bị chặn trước khi gửi và không mất tiền. Ảnh và file bạn tải lên không được máy kiểm tra, nên bạn phải tự bảo đảm.")),
     el("section", { className: "panel section" }, el("h2", {}, "Dành cho chủ Studio"), el("ul", { className: "banned" },
       el("li", {}, "Cài đặt: nhập key, xem số dư, bật tắt video trả tiền."), el("li", {}, "Chi phí: tiền đã chi và giới hạn mỗi ngày, mỗi tháng."),
-      el("li", {}, "Việc cần xử lý: xác nhận khách nạp tiền, xem video lỗi và lý do, trả lời khách."), el("li", {}, "Video mẫu: gắn video cho từng loại và video hướng dẫn."), el("li", {}, "Giá và nhận tiền: đặt giá bán, tài khoản ngân hàng, quy định."), el("li", {}, "Trang của khách, ở cuối cột trái: xem đúng những gì khách thấy."))));
+      el("li", {}, "Việc cần xử lý: xác nhận khách nạp tiền (bật Nhận tiền tự động ở trang Giá và nhận tiền thì khoản đúng mã, đúng số được cộng sẵn), xem video lỗi và lý do, trả lời khách."), el("li", {}, "Video mẫu: gắn video cho từng loại và video hướng dẫn."), el("li", {}, "Giá và nhận tiền: đặt giá bán, tài khoản ngân hàng, quy định."), el("li", {}, "Trang của khách, ở cuối cột trái: xem đúng những gì khách thấy."))));
 }

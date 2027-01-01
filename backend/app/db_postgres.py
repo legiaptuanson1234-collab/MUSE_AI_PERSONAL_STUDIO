@@ -17,7 +17,7 @@ import psycopg
 from . import config
 
 # Thứ tự chép: bảng được tham chiếu đứng trước.
-TABLES = ("settings", "users", "jobs", "prompts", "sessions", "ledger", "topups", "tickets", "samples")
+TABLES = ("settings", "users", "jobs", "prompts", "sessions", "ledger", "topups", "tickets", "samples", "bank_entries")
 SERIAL = ("ledger", "tickets")  # cột id tự tăng
 
 # Hai hàm có trong SQLite mà PostgreSQL thiếu: fold() bỏ dấu tiếng Việt, và SUM() trên điều kiện đúng/sai.

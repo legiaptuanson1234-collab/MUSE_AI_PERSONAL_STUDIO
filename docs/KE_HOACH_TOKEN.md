@@ -91,7 +91,7 @@ Mỗi bước chạy được, có kiểm thử, có báo cáo, chủ xem rồi 
 
 1. (Xong) **Nâng cấp database:** cơ chế đổi bảng có số phiên bản cho PostgreSQL và SQLite, sao lưu và thử khôi phục.
 2. (Xong) **Token và gói nạp:** ví hiện bằng token, gói nạp, giá theo token, chặn lỗ, lịch sử token.
-3. **Nạp tự động** qua cổng đã chọn, trang đối soát.
+3. (Xong phần Studio ngày 01/01/2027, chờ chủ dán khoá và chuyển thử) **Nạp tự động** qua SePay. Trang đối soát riêng chưa làm, tạm dùng Việc cần xử lý.
 4. **Nhật ký và quản lý:** nhật ký quản trị, lịch sử hoạt động, lọc và phân trang khách, doanh thu, CSV.
 5. **Phân quyền:** bốn vai trò, bật tắt chức năng theo người.
 6. **Đưa lên mạng:** tên miền, HTTPS, email, xác thực 2 lớp cho chủ, điều khoản sử dụng.

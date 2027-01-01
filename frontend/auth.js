@@ -28,13 +28,20 @@ function secret(label, autocomplete, hint) {
   return [box, node];
 }
 
+/** Chỉ nhớ tên đăng nhập, không bao giờ nhớ mật khẩu. Tắt sẵn vì có người dùng máy chung. */
+const LAST = "last-username";
+const lastUser = () => { try { return localStorage.getItem(LAST) || ""; } catch { return ""; } };
+const remember = (name) => { try { if (name) localStorage.setItem(LAST, name); else localStorage.removeItem(LAST); } catch { /* lần sau gõ lại */ } };
+
 function login(state) {
-  const user = input("username", "text", "username", { autocapitalize: "none", spellcheck: false });
+  const user = input("username", "text", "username", { autocapitalize: "none", spellcheck: false, value: lastUser() });
+  const keepName = el("input", { type: "checkbox", checked: !!user.value });
   const [pass, passField] = secret(tr("Mật khẩu"), "current-password");
-  form(tr("Đăng nhập"), state.studio_name, [field(tr("Tên đăng nhập"), user), passField], tr("Đăng nhập"),
-    async () => { const r = await api("/api/auth/login", { json: { username: user.value, password: pass.value } }); if (r.user.must_change) change(r.user, pass.value); else go(r.user); },
+  form(tr("Đăng nhập"), state.studio_name, [field(tr("Tên đăng nhập"), user), passField, el("label", { className: "check" }, keepName, el("span", {}, tr("Ghi nhớ tên đăng nhập trên máy này")))], tr("Đăng nhập"),
+    async () => { const r = await api("/api/auth/login", { json: { username: user.value, password: pass.value } }); remember(keepName.checked ? user.value.trim() : ""); if (r.user.must_change) change(r.user, pass.value); else go(r.user); },
     state.signup_open ? el("p", {}, tr("Chưa có tài khoản? "), button(tr("Tạo tài khoản"), () => signup(state), "text strong")) : null,
     el("p", { className: "hint" }, tr`Quên mật khẩu? Hãy nhắn quản trị viên để được cấp lại${state.contact ? `: ${state.contact}` : ""}.`));
+  if (user.value) pass.focus();
 }
 
 function signup(state, owner = false) {

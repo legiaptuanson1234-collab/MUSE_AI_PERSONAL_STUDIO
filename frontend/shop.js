@@ -5,7 +5,7 @@ const money = (v) => `${count(Math.round(v))}₫`;
 const TOKEN = 50;  // 1 token = 50₫, khớp TOKEN_VND trong config.py
 const token = (v) => `${count(Math.trunc(v / TOKEN))} token`;
 const STANDING = { active: ["completed", "Đang dùng"], paused: ["waiting", "Tạm dừng"], locked: ["failed", "Đã khoá"] };
-const KIND = { auto: "Video lỗi", report: "Khách báo", blocked: "Nội dung bị chặn", system: "Chưa nhận được video" };
+const KIND = { auto: "Video lỗi", report: "Khách báo", blocked: "Nội dung bị chặn", system: "Chưa nhận được video", bank: "Tiền vào cần xem" };
 const standing = (u) => el("span", { className: `status ${STANDING[u.status][0]}` }, STANDING[u.status][1]);
 const switchBox = (checked, text, onchange) => { const box = el("input", { type: "checkbox", checked, onchange: () => onchange(box.checked) }); return el("label", { className: "check" }, box, el("span", {}, text)); };
 
@@ -33,7 +33,7 @@ async function drawInbox(force) {
       if (await confirmBox("Từ chối yêu cầu nạp?", `Khách ${t.user_name} sẽ thấy yêu cầu ${t.code} không được nhận.`, "Từ chối", true)) { await attempt(() => api(`/api/admin/topups/${t.id}`, { json: { note: "Không tìm thấy khoản chuyển này" } })); again(); }
     })));
   const ticket = (t) => el("li", { className: "panel" }, el("div", { className: "between" }, el("b", {}, `${KIND[t.kind]}${t.reason ? `: ${t.reason.title} (${t.reason.code})` : ""}`), el("span", { className: "hint" }, `${t.code} · ${when(t.created_at)}`)),
-    el("p", { className: "hint" }, t.kind === "system" ? "Khách bấm tạo nhưng hệ thống từ chối. Chưa ai bị trừ tiền." : [t.user_name || "Video của bạn", t.job ? `video ${t.job.code}` : null, t.job?.price_vnd != null ? `${t.job.price_vnd ? money(t.job.price_vnd) : "lượt miễn phí"}, ${t.job.refunded ? "đã hoàn" : "chưa hoàn"}` : null].filter(Boolean).join(" · ")),
+    el("p", { className: "hint" }, t.kind === "system" ? "Khách bấm tạo nhưng hệ thống từ chối. Chưa ai bị trừ tiền." : [t.user_name || (t.kind === "bank" ? "Chưa rõ khách nào" : "Video của bạn"), t.job ? `video ${t.job.code}` : null, t.job?.price_vnd != null ? `${t.job.price_vnd ? money(t.job.price_vnd) : "lượt miễn phí"}, ${t.job.refunded ? "đã hoàn" : "chưa hoàn"}` : null].filter(Boolean).join(" · ")),
     t.job ? el("a", { className: "link two", href: `#video/${t.job_id}` }, t.job.prompt) : null,
     t.kind === "auto" ? el("p", { className: "error" }, t.job?.error || t.message) : el("p", { className: t.kind === "system" ? "error" : "" }, t.message),
     t.job?.remote_error ? el("p", { className: "hint" }, `Lời máy chủ: ${t.job.remote_error}`) : null, t.job?.provider_job_id ? el("p", { className: "hint" }, `Mã phía máy chủ: ${t.job.provider_job_id}`) : null,
@@ -42,7 +42,7 @@ async function drawInbox(force) {
       t.kind === "report" ? button("Trả lời", () => answer(t, again), "primary") : null,
       t.job?.price_vnd != null && !t.job.refunded && !["waiting", "processing"].includes(t.job.status) ? button("Hoàn tiền", async () => {
         if (await confirmBox("Hoàn tiền video này?", `${t.job.price_vnd ? `${money(t.job.price_vnd)} sẽ về ví của` : "Một lượt miễn phí được trả lại cho"} ${t.user_name}. Không rút lại được bằng nút này.`, "Hoàn tiền")) { await attempt(() => api(`/api/admin/jobs/${t.job_id}/refund`, { method: "POST" }), "Đã hoàn tiền."); again(); }
-      }) : null, t.user_id && t.kind === "blocked" ? el("a", { className: "ghost", href: `#customers/${t.user_id}` }, "Xem khách") : null,
+      }) : null, t.user_id && (t.kind === "blocked" || t.kind === "bank") ? el("a", { className: "ghost", href: `#customers/${t.user_id}` }, "Xem khách") : null,
       button("Đã xử lý", async () => { await attempt(() => api(`/api/admin/tickets/${t.id}`, { json: {} })); again(); }, t.kind === "report" ? "ghost" : "primary")));
   const late = data.topups.filter((t) => t.phase === "expired"), live = data.topups.filter((t) => t.phase !== "expired").sort((a, b) => (b.phase === "sent") - (a.phase === "sent"));
   const rest = late.length ? [el("li", {}, el("details", {}, el("summary", {}, `Mã nạp hết hạn, khách chưa báo chuyển (${late.length})`), el("ul", { className: "inbox" }, late.map(topup))))] : [];
@@ -94,6 +94,28 @@ export const customers = guarded({
         : empty("Chưa có khách nào", "Khách tự tạo tài khoản ở trang đăng nhập, hoặc bạn tạo giúp họ."));
   },
 });
+/** Nhận tiền tự động. Khoá chỉ dán vào được, không hiện lại ở đâu. */
+function autoMoney(first, hasBank) {
+  const box = el("section", { className: "panel form" }), key = el("input", { type: "password", autocomplete: "off", maxLength: 512, spellcheck: false });
+  const act = async (path, options, done) => { const b = await attempt(() => api(`/api/admin/bank${path}`, options)); if (b) { draw(b); if (done) toast(b.error || done, !!b.error); } else draw(first); };
+  const draw = (b) => {
+    first = b;
+    box.replaceChildren(...[el("div", { className: "between" }, el("h2", {}, "Nhận tiền tự động"), el("span", { className: `status ${b.on ? b.working ? "completed" : "failed" : "waiting"}` }, b.on ? b.working ? "Đang chạy" : "Có vấn đề" : "Đang tắt")),
+      el("p", { className: "hint" }, "Studio hỏi SePay xem tiền đã về chưa. Đúng mã và đúng số tiền thì tự cộng ví khách. Sai số tiền, sai mã hoặc chuyển hai lần thì không cộng, báo ở Việc cần xử lý."),
+      b.has_key ? null : el("ol", { className: "numbered" }, ["Đăng ký SePay và nối đúng tài khoản ngân hàng đang dùng để nhận tiền.", "Ở SePay, mở Cấu hình Công ty, API Access, bấm Thêm API. Mục IP chọn Mọi IP.", "Chép khoá rồi dán vào ô dưới đây."].map((t) => el("li", {}, t))),
+      b.error ? el("p", { className: "error" }, b.error) : null,
+      b.other_account ? el("p", { className: "notice" }, "SePay chưa thấy giao dịch nào của số tài khoản bạn đang cho khách chuyển vào. Kiểm tra xem đã nối đúng tài khoản chưa.") : null,
+      b.has_key ? el("p", { className: "hint" }, `${b.checked_at ? `Hỏi gần nhất ${when(b.checked_at)}. ` : ""}Đã tự cộng ${count(b.credited.count)} lần, ${money(b.credited.amount)}.`) : null,
+      b.has_key ? switchBox(b.on, "Tự cộng ví khi tiền về", (on) => act("/enabled", { json: { on } }, on ? "Đã bật nhận tiền tự động." : "Đã tắt.")) : null,
+      hasBank || !b.has_key ? null : el("p", { className: "notice" }, "Hãy lưu ngân hàng và số tài khoản ở mục Nhận tiền trước."),
+      field(b.has_key ? "Thay khoá khác" : "Khoá API của SePay", key, "Lưu mã hoá trên máy này. Khách không thấy tên SePay."),
+      el("div", { className: "actions" }, button("Lưu và thử khoá", async () => { const v = key.value.trim(); key.value = ""; if (v) await act("/key", { method: "PUT", json: { api_key: v } }, "Khoá dùng được."); else toast("Hãy dán khoá vào ô trước.", true); }, b.has_key ? "ghost" : "primary"),
+        b.has_key ? button("Kiểm tra ngay", () => act("/check", { method: "POST" }, "SePay trả lời bình thường.")) : null,
+        b.has_key ? button("Xoá khoá", async () => { if (await confirmBox("Xoá khoá SePay?", "Nhận tiền tự động tắt ngay. Bạn vẫn xác nhận tay được.", "Xoá khoá", true)) act("/key", { method: "DELETE" }, "Đã xoá khoá."); }, "danger") : null)].filter(Boolean));
+  };
+  draw(first);
+  return box;
+}
 function addCustomer() {
   const user = el("input", { type: "text", autocomplete: "off" }), pass = el("input", { type: "text", autocomplete: "off" }), name = el("input", { type: "text" }), mail = el("input", { type: "email", autocomplete: "off" }), contact = el("input", { type: "text" });
   const dialog = openDialog("Thêm khách", el("div", { className: "form" }, field("Tên đăng nhập", user, "Chữ không dấu và số, viết liền."), field("Mật khẩu ban đầu", pass, "Từ 8 ký tự. Khách đổi lại sau trong Trợ giúp."), field("Tên hiển thị", name), field("Email", mail, "Không bắt buộc. Để tìm khách khi cộng ví."), field("Số điện thoại hoặc Zalo", contact)),
@@ -186,6 +208,7 @@ function editSample(s, again) {
 export const shop = guarded({
   async open(main) {
     let s = await api("/api/admin/shop");
+    const bankState = await api("/api/admin/bank");
     const again = async () => { main.replaceChildren(); await shop.open(main); };
     const save = async (changes) => { const r = await attempt(() => api("/api/admin/shop", { method: "PUT", json: changes }), "Đã lưu."); if (r) { s = r; again(); } };
     const text = (key, label, hint, extra = {}) => { const i = el("input", { type: "text", value: String(s[key] || ""), autocomplete: "off", ...extra }); i.dataset.key = key; return field(label, i, hint); };
@@ -251,10 +274,11 @@ export const shop = guarded({
           el("p", { className: "notice" }, "Lưu ý: điều khoản APIMax (đọc ngày 31/12/2026) không cho bán lại khi chưa được họ đồng ý. Nếu vẫn bán, nên nạp ít một: bị khoá tài khoản thì tiền đã nạp hầu như không được hoàn."),
           switchBox(s.lite_open, `Bán ${s.lite_name} cho khách`, (v) => save({ lite_open: v })), s.lite_open && s.lite_problem ? el("p", { className: "error" }, "Đã mở nhưng khách chưa dùng được. Kiểm tra key và công tắc APIMax trong Cài đặt.") : ""),
         offers,
-        el("section", { className: "panel form" }, el("h2", {}, "Nhận tiền"), el("p", { className: "hint" }, "Khách nhìn thấy thông tin này khi nạp. Studio không nối với ngân hàng: bạn tự xem tiền về rồi bấm xác nhận."), bank,
+        el("section", { className: "panel form" }, el("h2", {}, "Nhận tiền"), el("p", { className: "hint" }, "Khách nhìn thấy thông tin này khi nạp. Chưa bật nhận tiền tự động thì bạn tự xem tiền về rồi bấm xác nhận."), bank,
           el("div", { className: "actions" }, button("Lưu thông tin", () => save(receive()), "primary"), s.auto_qr ? null : button(s.has_qr ? "Thay mã QR" : "Thêm ảnh mã QR", () => qr.click()), qr),
           s.auto_qr ? el("div", { className: "qr-box" }, el("img", { className: "qr", src: `/api/admin/test-qr?t=${Date.now()}`, alt: "Mã QR thử 10.000₫" }), el("p", { className: "notice" }, "Quét thử bằng ứng dụng ngân hàng: tên hiện ra phải đúng tên bạn. Chỉ cần xem, không cần chuyển.")) : null,
           field("Mã QR của khách có hạn", select([5, 10, 15, 30, 60].map((n) => [n, `${n} phút`]), s.topup_minutes, (v) => save({ topup_minutes: Number(v) }))), !s.auto_qr && s.has_qr ? el("img", { className: "qr", src: `/api/my/qr?t=${Date.now()}`, alt: "Mã QR hiện tại" }) : null),
+        autoMoney(bankState, s.auto_qr),
         el("section", { className: "panel form" }, el("h2", {}, "Quy định"), switchBox(s.signup_open, "Cho khách tự tạo tài khoản", (v) => save({ signup_open: v })),
           switchBox(s.one_per_ip, "Mỗi IP chỉ tạo được 1 tài khoản", (v) => save({ one_per_ip: v })), el("p", { className: "hint" }, "Người chung wifi hoặc 4G có thể trùng IP. Khách bị chặn oan thì bạn tạo giúp ở trang Khách hàng. Vào từ chính máy này thì không tính."),
           field("Mỗi khách được tạo cùng lúc", select([1, 2, 3, 5, 10].map((n) => [n, `${n} video`]), s.max_active_per_user, (v) => save({ max_active_per_user: Number(v) })), "Mức cho khách nạp ít."),

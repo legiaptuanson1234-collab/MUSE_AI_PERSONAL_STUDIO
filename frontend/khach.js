@@ -1,6 +1,6 @@
 // Ứng dụng của khách: tạo video, video của tôi, video mẫu, ví tiền, trợ giúp.
 import { LOCALE, srv, tr } from "./lang.js";
-import { alertSwitch, api, askChange, attempt, BANNED, bonusOf, button, choices, confirmBox, copy, count, el, empty, field, head, icon, joinBox, lastFrame, masked, openDialog, select, shapeOf, shownName, splitSubtitles, subtitleField, tell, toast, tokens, when, withSubtitles } from "./ui.js";
+import { alertSwitch, api, askChange, attempt, BANNED, bonusOf, button, choices, confirmBox, copy, count, draft, el, empty, field, head, icon, joinBox, lastFrame, masked, openDialog, select, shapeOf, shownName, splitSubtitles, subtitleField, tell, toast, tokens, when, withSubtitles } from "./ui.js";
 import { simulation } from "./demo.js";
 import { bulkPage, modelPicker } from "./hangloat.js";
 import * as flowBoard from "./quytrinh.js";
@@ -20,9 +20,12 @@ const active = (j) => j.status === "waiting" || j.status === "processing";
 
 let home = null, page = null, timer = null, signature = "", shownModels = "";
 let form = { model: "main", mode: "text_to_video", prompt: "", ratio: "9:16", duration: 4, audio: true, subs: false, subText: null, files: [] };
-try { form = { ...form, ...JSON.parse(localStorage.getItem(FORM)) }; } catch { /* dùng mặc định */ }
-if (!MODES[form.mode]) form.mode = "reference_to_video";  // nháp cũ còn ghi cách đã bỏ
-const keep = () => { try { localStorage.setItem(FORM, JSON.stringify(form)); } catch { /* chỉ mất bản nháp */ } };
+/** Nháp để riêng từng tài khoản, vì nhiều người có thể đăng nhập trên cùng một máy. */
+function loadDraft() {
+  form = { ...form, ...draft(FORM, home.user) };
+  if (!MODES[form.mode]) form.mode = "reference_to_video";  // nháp cũ còn ghi cách đã bỏ
+}
+const keep = () => { try { localStorage.setItem(`${FORM}-${home.user.id}`, JSON.stringify(form)); } catch { /* chỉ mất bản nháp */ } };
 
 // --- Ưu đãi ------------------------------------------------------------------------------------------
 
@@ -441,9 +444,11 @@ export function sampleMedia(s) {
 const wallet = {
   async open() { this.box = el("div", { className: "stack" }); main.append(this.box); await this.update(true); },
   async update(force) {
-    const { now, ...w } = await api("/api/my/wallet"), key = JSON.stringify([w, home.bank, home.bonus_tiers, home.free, home.max_active]);
+    const { now, ...w } = await api("/api/my/wallet"), before = this.paid, key = JSON.stringify([w, home.bank, home.bonus_tiers, home.free, home.max_active]);
     if (page !== this || (key === this.key && !force)) return;
     this.key = key;
+    this.paid = new Map(w.topups.map((t) => [t.id, t.status]));
+    for (const t of w.topups) if (t.status === "done" && before?.get(t.id) === "waiting") toast(tr`Đã nhận ${money(t.received)}. Token đã vào ví.`);
     const ahead = Date.now() / 1000 - now, fresh = (t) => t.phase !== "expired" || t.created_at > now - 86400;
     const waiting = w.topups.filter((t) => t.status === "waiting" && fresh(t)), live = waiting.filter((t) => t.phase !== "expired").length, old = w.topups.filter((t) => !waiting.includes(t)), late = waiting.filter((t) => t.phase === "expired");
     let amount = this.want || 50000;
@@ -457,14 +462,14 @@ const wallet = {
     this.box.replaceChildren(...[
       head(tr("Ví tiền"), null), el("section", { className: "panel balance" }, el("p", { className: "hint" }, tr("Số dư")), el("p", { className: "big-money" }, token(w.balance)), ...(home.models.length > 1 || home.models[0].id !== "main" ? home.models.map((m) => el("p", { className: "hint" }, tr`${m.name}: ${token(m.price_per_second)} mỗi giây video.`))
         : [el("p", { className: "hint" }, home.price_per_second ? tr`Giá ${token(home.price_per_second)} mỗi giây video.` : tr("Quản trị viên chưa đặt giá."))])), el("div", { className: "perks" }, perks()),
-      ...waiting.filter((t) => t.phase !== "expired").map((t) => transfer(t, ahead)),
+      ...waiting.filter((t) => t.phase !== "expired").map((t) => transfer(t, ahead, w.auto)),
       el("div", { className: "wallet-main" }, live < 3 ? el("section", { className: "panel form" }, el("h2", {}, tr("Nạp tiền")), home.active_tiers.length ? el("p", { className: "hint" }, tr`Bạn đang được tạo cùng lúc ${home.max_active} video.`, " ", home.active_tiers.filter((t) => t.limit > home.max_active).map((t) => tr`Nạp tổng từ ${money(t.amount)} được ${t.limit} video. `)) : null, home.bonus_tiers.length ? el("p", { className: "hint" }, tr`Nạp từ ${money(home.bonus_tiers[0].amount)} một lần được tặng thêm vào ví, nạp càng nhiều tặng càng cao.`) : null, picks, own, about, el("div", {}, button(tr("Tạo mã QR chuyển tiền"), async () => {
         if (amount < home.min_topup) { toast(tr`Nạp ít nhất ${money(home.min_topup)}.`, true); return; }
         if (amount % 1000) { toast(tr("Số tiền phải tròn nghìn đồng."), true); return; }
         if (await attempt(() => api("/api/my/topups", { json: { amount } }))) this.update(true);
       }, "primary big"))) : null,
       el("section", { className: "panel" }, el("h2", {}, tr("Lịch sử token")), w.entries.length ? el("div", { className: "table-wrap" }, el("table", {}, el("tbody", {}, w.entries.map((e) => el("tr", {}, el("td", {}, e.kind === "adjust" && e.note.startsWith("Thưởng nạp ") ? tr("Token tặng") : ENTRY[e.kind], el("p", { className: "hint" }, [e.job_code ? tr`Video ${e.job_code}` : srv(e.note), when(e.created_at)].filter(Boolean).join(" · "))), el("td", { className: `num ${e.amount > 0 ? "plus" : ""}` }, `${e.amount > 0 ? "+" : ""}${token(e.amount)}`)))))) : el("p", { className: "hint" }, tr("Chưa có giao dịch nào.")))),
-      late.length ? el("details", {}, el("summary", {}, tr`Mã đã hết hạn (${late.length}). Đã chuyển tiền rồi thì mở ra để báo`), el("div", { className: "stack tight" }, late.map((t) => transfer(t, ahead)))) : null,
+      late.length ? el("details", {}, el("summary", {}, tr`Mã đã hết hạn (${late.length}). Đã chuyển tiền rồi thì mở ra để báo`), el("div", { className: "stack tight" }, late.map((t) => transfer(t, ahead, w.auto)))) : null,
       old.length ? el("details", {}, el("summary", {}, tr("Các lần nạp trước")), el("ul", { className: "rows-plain" }, old.map((t) => el("li", {}, `${t.code}: ${money(t.received || t.amount)}, ${t.phase === "expired" ? tr("mã hết hạn") : TOPUP[t.status].toLowerCase()}${t.note ? `. ${srv(t.note)}` : ""}`)))) : null].filter(Boolean));
   },
 };
@@ -493,25 +498,25 @@ async function saveQr(url, name) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 10000);
 }
-function transfer(t, ahead) {
+function transfer(t, ahead, auto) {
   const b = home.bank, line = (label, value) => value ? el("div", { className: "between" }, el("span", { className: "hint" }, label), el("span", { className: "between" }, el("b", {}, value), button(tr("Chép"), () => copy(value), "text"))) : null;
   const act = (path, done) => async () => { await attempt(() => api(`/api/my/topups/${t.id}${path}`, { method: path ? "POST" : "DELETE" }), done); wallet.update(true); };
-  const sent = act("/sent", tr("Đã báo quản trị viên."));
+  const sent = act("/sent", auto ? tr("Đang chờ ngân hàng báo tiền về.") : tr("Đã báo quản trị viên."));
   const top = (kind, label) => el("div", { className: "between" }, el("h2", {}, tr`Chuyển ${money(t.amount)}`), dot(kind, label));
   const cancel = button(tr("Huỷ yêu cầu này"), async () => { if (await confirmBox(tr("Huỷ yêu cầu nạp?"), tr("Chỉ huỷ nếu bạn chưa chuyển tiền."), tr("Huỷ yêu cầu"))) await act("")(); }, "text");
   if (t.phase === "expired") return el("section", { className: "panel form topup" }, top("cancelled", tr("Mã hết hạn")),
     el("p", {}, tr("Chưa chuyển thì hiện lại mã. Đã chuyển rồi thì bấm nút báo, tiền của bạn không mất.")),
     el("div", { className: "actions" }, button(tr("Hiện lại mã QR"), act("/renew"), "primary"), button(tr("Tôi đã chuyển tiền"), sent), cancel));
   if (t.phase === "sent") return el("section", { className: "panel form topup" }, top("processing", tr("Chờ xác nhận")),
-    el("p", {}, tr`Đã báo quản trị viên. Tiền vào ví sau khi quản trị viên thấy khoản chuyển có nội dung ${t.code}.`), home.contact ? el("p", { className: "hint" }, tr`Chờ lâu thì liên hệ ${home.contact}.`) : null);
+    el("p", {}, auto ? tr`Đang chờ ngân hàng báo có khoản ${money(t.amount)}, nội dung ${t.code}. Tiền về là token tự vào ví, bạn không cần làm gì thêm.` : tr`Đã báo quản trị viên. Tiền vào ví sau khi quản trị viên thấy khoản chuyển có nội dung ${t.code}.`), home.contact ? el("p", { className: "hint" }, tr`Chờ lâu thì liên hệ ${home.contact}.`) : null);
   const image = t.qr_url || b.qr_url;
   if (!image && !b.account) return el("section", { className: "panel form topup" }, top("processing", TOPUP.waiting),
     el("p", { className: "notice" }, tr`Quản trị viên chưa thêm tài khoản nhận tiền. Hãy liên hệ${home.contact ? ` ${home.contact}` : tr(" trực tiếp")} và đọc mã ${t.code}.`), home.user.role === "owner" ? el("div", {}, el("p", {}, tr("Bạn là chủ Studio: nhập số tài khoản xong thì mã QR tự hiện ở đây.")), el("a", { className: "primary", href: "/#shop" }, tr("Nhập tài khoản nhận tiền"))) : null, el("div", {}, cancel));
   return el("section", { className: "panel form topup" }, top("processing", tr("Chờ bạn chuyển")),
     el("div", { className: "bank" }, image ? el("div", { className: "qr-box" }, el("img", { src: image, alt: tr`Mã QR chuyển ${money(t.amount)}, nội dung ${t.code}`, className: "qr" }), t.expires_at ? countdown(t, ahead) : null, t.qr_url ? button(tr("Lưu ảnh QR"), () => attempt(() => saveQr(t.qr_url, t.code), tr("Đã lưu ảnh QR.")), "ghost") : null) : null,
-      el("div", { className: "stack tight" }, t.qr_url ? el("ol", { className: "numbered" }, [tr`Mở ứng dụng ngân hàng và quét mã. Trên điện thoại thì bấm Lưu ảnh QR, rồi chọn ảnh đó trong mục quét mã.`, b.holder ? tr`Kiểm tra tên người nhận đúng là ${b.holder} rồi chuyển. Khác tên thì đừng chuyển.` : tr("Kiểm tra số tài khoản khớp bên dưới rồi chuyển."), tr("Quay lại đây bấm Tôi đã chuyển tiền. Quản trị viên thấy tiền về thì cộng vào ví của bạn.")].map((x) => el("li", {}, x))) : el("p", {}, tr("Chuyển đúng số tiền và nội dung bên dưới.")),
+      el("div", { className: "stack tight" }, t.qr_url ? el("ol", { className: "numbered" }, [tr`Mở ứng dụng ngân hàng và quét mã. Trên điện thoại thì bấm Lưu ảnh QR, rồi chọn ảnh đó trong mục quét mã.`, b.holder ? tr`Kiểm tra tên người nhận đúng là ${b.holder} rồi chuyển. Khác tên thì đừng chuyển.` : tr("Kiểm tra số tài khoản khớp bên dưới rồi chuyển."), auto ? tr("Chuyển xong thì chờ ở đây. Ngân hàng báo tiền về là token tự vào ví.") : tr("Quay lại đây bấm Tôi đã chuyển tiền. Quản trị viên thấy tiền về thì cộng vào ví của bạn.")].map((x) => el("li", {}, x))) : el("p", {}, tr("Chuyển đúng số tiền và nội dung bên dưới.")),
         line(tr("Ngân hàng"), b.name), line(tr("Số tài khoản"), b.account), line(tr("Chủ tài khoản"), b.holder), line(tr("Số tiền"), String(t.amount)), line(tr("Nội dung chuyển khoản"), t.code), !image && t.expires_at ? countdown(t, ahead) : null)),
-    el("p", { className: "hint" }, tr`Đừng sửa nội dung ${t.code}. Chuyển xong thì bấm nút dưới đây.`),
+    el("p", { className: "hint" }, auto ? tr`Đừng sửa số tiền và nội dung ${t.code}, sai thì token không tự vào ví được.` : tr`Đừng sửa nội dung ${t.code}. Chuyển xong thì bấm nút dưới đây.`),
     el("div", { className: "actions" }, button(tr("Tôi đã chuyển tiền"), sent, "primary"), cancel));
 }
 
@@ -566,8 +571,8 @@ function swapTheme() {
   try { localStorage.setItem("studio-theme", theme); } catch { /* lần sau về nền mặc định */ }
 }
 async function logout() {
+  if (!await confirmBox(tr("Đăng xuất?"), tr("Video đang tạo vẫn chạy tiếp. Nháp của bạn vẫn còn khi đăng nhập lại."), tr("Đăng xuất"))) return;
   await attempt(() => api("/api/auth/logout", { method: "POST" }));
-  try { localStorage.removeItem(FORM); } catch { /* không có gì để xoá */ }
   location.replace("/login.html");
 }
 
@@ -579,7 +584,7 @@ const bulk = bulkPage({ main, home: () => home, refresh: () => refresh(), isOpen
 /** Bảng kéo thả nối nhiều cảnh. Chỉ dùng Muse 2.0 Plus: nối cảnh cần ảnh nhân vật và ảnh cảnh trước (chủ chốt ngày 01/01/2027). */
 const plus = () => home.models.find((m) => m.id === "main" && !m.problem);
 const refused = new Map();  // mô tả đã bị từ chối: không gửi xét lại, để một mô tả không bị tính vi phạm nhiều lần
-const lookAgain = async () => { home = await api("/api/my"); frame(); };
+const lookAgain = async () => { await reload(); frame(); };
 const flowHost = {
   flows: "/api/my/flows", uploads: "/api/my/uploads", jobs: "/api/my/jobs", join: "/api/my/join", first: "main", pickModel: false,
   none: tr("Muse 2.0 Plus đang bảo trì. Bạn quay lại sau nhé."), consent: tr("Tôi có quyền dùng ảnh và video này. Người trong đó từ 18 tuổi, đã đồng ý, và tôi không giả mạo ai."),
@@ -658,10 +663,16 @@ function announce() {
   if (fresh.length === 1) tell(good.length ? tr`Video ${good[0].code} đã xong.` : tr`Video ${fresh[0].code} bị lỗi. Mở Video của tôi để xem lý do.`, !good.length);
   else if (fresh.length) tell(bad ? tr`${good.length} video đã xong, ${bad} video bị lỗi.` : tr`${good.length} video đã xong.`, !good.length);
 }
+/** Tab khác vừa đăng nhập tài khoản khác: mở lại trang, để nháp người trước không lẫn sang người sau. */
+async function reload() {
+  const now = await api("/api/my");
+  if (now.user.id !== home.user.id) { location.reload(); await new Promise(() => {}); }
+  home = now;
+}
 async function refresh() {
   clearTimeout(timer);
   try {
-    home = await api("/api/my");
+    await reload();
     frame();
     announce();
     const now = JSON.stringify([home.balance, home.active, home.problem, home.user.status, home.free]), offered = JSON.stringify(home.models);
@@ -679,6 +690,8 @@ async function start() {
     setTimeout(start, 2000);
     return;
   }
+  loadDraft();
+  document.querySelector(".lang-bar")?.append(button([icon("exit"), tr("Đăng xuất")], logout, "log-out"));
   document.title = document.getElementById("studio-name").textContent = home.studio_name;
   document.getElementById("nav").replaceChildren(...Object.entries(PAGES).map(([id, [label, , pic]]) => el("a", { href: `#${id}`, title: label }, icon(pic), el("span", {}, label), id === "video" ? el("b", { className: "count", id: "active-count", hidden: true }) : null)));
   frame();

@@ -73,6 +73,10 @@ SCHEMA = (JOBS.format(name="jobs") + INDEXES + "CREATE TABLE settings (key TEXT 
           + "ALTER TABLE jobs ADD COLUMN cloud TEXT;")
 # Phase 05 -> 06: một cột JSON cho mọi thứ chỉ API trả tiền mới có (mã chống trùng, giá, tiền thật, âm thanh).
 ADD_5 = "ALTER TABLE jobs ADD COLUMN cloud TEXT;"
+# Mỗi giao dịch ngân hàng chỉ được dùng một lần: id là mã giao dịch bên SePay. Chỉ lưu khoản liên quan tới khách nạp.
+BANK_TABLE = """CREATE TABLE IF NOT EXISTS bank_entries (
+    id TEXT PRIMARY KEY, amount INTEGER NOT NULL, content TEXT NOT NULL, topup_id TEXT, result TEXT NOT NULL, created_at REAL NOT NULL
+)"""
 # Phase 06 -> 07: tài khoản, ví, phiếu và video mẫu. user_id trống là tác vụ của chủ Studio.
 ADD_6 = """
 CREATE TABLE IF NOT EXISTS users (
@@ -165,6 +169,8 @@ DEFAULT_SETTINGS = {
     "keep_days": 0,  # 0: giữ video của khách mãi
     "backup_dir": "",
     "contact": "",
+    "auto_topup": False,  # chủ bật sau khi dán khoá; đọc tiền về qua SePay (bank.py)
+    "bank_cursor": 0,  # giao dịch cuối cùng đã xem
     "bank_bin": "", "topup_minutes": 5, "bank_name": "", "bank_account": "", "bank_holder": "", "has_qr": False,
 }
 
@@ -186,7 +192,7 @@ class Database:
         else:
             self._open_sqlite()
         with self.connect() as con:
-            self._add_email(con)
+            self._add_late_parts(con)
 
     def _open_postgres(self, url: str) -> None:
         from .db_postgres import Postgres  # cần gói psycopg, chỉ có trong ảnh Docker
@@ -195,6 +201,8 @@ class Database:
         source = None
         if self.path.is_file():  # dữ liệu SQLite cũ: nâng lên bản mới nhất rồi chép sang một lần
             self._open_sqlite()
+            with self.connect() as con:
+                self._add_late_parts(con)
             source = sqlite3.connect(self.path)
         script = SCHEMA + ADD_6 + "ALTER TABLE jobs ADD COLUMN user_id TEXT;CREATE INDEX jobs_user ON jobs (user_id, created_at DESC);"
         try:
@@ -243,7 +251,7 @@ class Database:
         target.executescript(SCHEMA)
         self._add_accounts(target)
         self._migrate(target, BASE_VERSION, version or latest())
-        self._add_email(target)
+        self._add_late_parts(target)
         self.pg.export(target)
 
     def _open_sqlite(self) -> None:
@@ -299,12 +307,13 @@ class Database:
         con.execute(f"PRAGMA user_version={BASE_VERSION}")
 
     @staticmethod
-    def _add_email(con) -> None:
-        """Thêm cột email cho database cũ. Chỉ thêm, không đổi dữ liệu có sẵn, nên không cần lên số phiên bản."""
+    def _add_late_parts(con) -> None:
+        """Thêm cột email và bảng giao dịch ngân hàng cho database cũ. Chỉ thêm, không đổi dữ liệu có sẵn, nên không lên số phiên bản."""
         con.execute("BEGIN IMMEDIATE")
         if "email" not in {c[0] for c in con.execute("SELECT * FROM users LIMIT 0").description}:
             con.execute("ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''")
         con.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users (email) WHERE email != ''")
+        con.execute(BANK_TABLE.replace(" REAL", " double precision") if not isinstance(con, sqlite3.Connection) else BANK_TABLE)
 
     def _backup(self, con: sqlite3.Connection, name: str) -> None:
         backup = sqlite3.connect(self.path.with_name(name))

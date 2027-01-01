@@ -31,6 +31,7 @@ EMAIL = re.compile(r"[a-z0-9._%+'-]{1,64}@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+
 EMAIL_TAKEN = "Email này đã có tài khoản khác dùng."
 CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # bỏ các chữ dễ nhầm: I, L, O, 0, 1
 BACKUPS_KEPT = 14
+TOPUP_CODE = re.compile(rf"(?=(NAP[{CODE_LETTERS}]{{6}}))")  # nhìn trước để không bỏ sót mã nằm chồng chữ
 BONUS = "Thưởng nạp"  # mở đầu ghi chú của dòng thưởng trong ví
 
 
@@ -429,7 +430,6 @@ class Accounts:
         """received: số tiền thật sự đã nhận. None: từ chối. Bấm hai lần cũng chỉ cộng một lần. Trả về tiền thưởng.
 
         Thưởng tính trên tiền thật nhận và nằm ở dòng riêng, nên tổng tiền khách đã nạp vẫn là tiền thật."""
-        percent, extra = self.bonus(received or 0)
         with self.db.connect() as con:
             con.execute("BEGIN IMMEDIATE")
             row = con.execute("SELECT * FROM topups WHERE id = ?", (topup_id,)).fetchone()
@@ -437,15 +437,76 @@ class Accounts:
                 raise AccountError("Không tìm thấy yêu cầu nạp.", 404)
             if row["status"] != "waiting":
                 raise AccountError("Yêu cầu này đã được xử lý rồi.", 409)
-            con.execute("UPDATE topups SET status = ?, received = ?, note = ?, decided_at = ? WHERE id = ?",
-                        ("done" if received else "rejected", received, note, time.time(), topup_id))
-            if received:
-                con.execute("INSERT INTO ledger (user_id, amount, kind, note, by_user, created_at) VALUES (?, ?, 'topup', ?, ?, ?)",
-                            (row["user_id"], received, f"Nạp tiền {row['code']}", by, time.time()))
-            if extra:
-                con.execute("INSERT INTO ledger (user_id, amount, kind, note, by_user, created_at) VALUES (?, ?, 'adjust', ?, ?, ?)",
-                            (row["user_id"], extra, f"{BONUS} {percent}% của {row['code']}", by, time.time()))
+            return self._settle_topup(con, row, received, by, note)
+
+    def _settle_topup(self, con, row, received: int | None, by: str | None, note: str = "") -> int:
+        """Chốt một yêu cầu đang chờ, trong giao dịch database của nơi gọi."""
+        percent, extra = self.bonus(received or 0)
+        now = time.time()
+        con.execute("UPDATE topups SET status = ?, received = ?, note = ?, decided_at = ? WHERE id = ?",
+                    ("done" if received else "rejected", received, note, now, row["id"]))
+        if received:
+            con.execute("INSERT INTO ledger (user_id, amount, kind, note, by_user, created_at) VALUES (?, ?, 'topup', ?, ?, ?)",
+                        (row["user_id"], received, f"Nạp tiền {row['code']}", by, now))
+        if extra:
+            con.execute("INSERT INTO ledger (user_id, amount, kind, note, by_user, created_at) VALUES (?, ?, 'adjust', ?, ?, ?)",
+                        (row["user_id"], extra, f"{BONUS} {percent}% của {row['code']}", by, now))
         return extra
+
+    def topups_waiting(self) -> str:
+        """live: có khách đang nạp. late: chỉ còn mã hết hạn trong 7 ngày. Trống: không có gì."""
+        now = time.time()
+        with self.db.connect() as con:
+            if con.execute(f"SELECT 1 FROM topups WHERE {self.LIVE} AND created_at > ? LIMIT 1", (now, now - 7 * 86400)).fetchone():
+                return "live"
+            return "late" if con.execute("SELECT 1 FROM topups WHERE status = 'waiting' AND created_at > ? LIMIT 1", (now - 7 * 86400,)).fetchone() else ""
+
+    def auto_credited(self) -> dict:
+        with self.db.connect() as con:
+            row = con.execute("SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM bank_entries WHERE result = 'credited'").fetchone()
+        return {"count": row[0], "amount": row[1]}
+
+    def bank_in(self, entry_id: str, amount: int, content: str) -> str:
+        """Một khoản tiền vào tài khoản của chủ. Đúng mã và đúng số tiền thì cộng ví; lệch chỗ nào thì để chủ xem.
+
+        Ghi giao dịch và cộng ví nằm chung một giao dịch database, nên đọc lại bao nhiêu lần cũng chỉ cộng một lần.
+        Khoản không dính tới khách nào thì không lưu, vì đó là chuyện riêng của chủ."""
+        plain = re.sub(r"[^A-Z0-9]", "", content.upper())
+        found = sorted(set(TOPUP_CODE.findall(plain)))
+        now, money = time.time(), f"{amount:,}₫".replace(",", ".")
+        with self.db.connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            if con.execute("SELECT 1 FROM bank_entries WHERE id = ?", (entry_id,)).fetchone():
+                return "seen"
+            rows = [r for c in found if (r := con.execute("SELECT * FROM topups WHERE code = ?", (c,)).fetchone())]
+            row, problem, result = rows[0] if len(rows) == 1 else None, None, "review"
+            if len(rows) > 1:
+                problem = f"Tiền vào {money} ghi nhiều mã nạp: {', '.join(r['code'] for r in rows)}. Chưa cộng cho ai."
+            elif row is None:
+                same = con.execute(f"SELECT 1 FROM topups WHERE amount = ? AND {self.LIVE} LIMIT 1", (amount, now)).fetchone()
+                if not same:
+                    return "other"
+                problem = f"Tiền vào {money} đúng số một khách đang nạp nhưng không có mã. Nội dung: {content.strip()[:200]}. Hỏi khách rồi xác nhận tay."
+            elif row["status"] == "waiting" and row["amount"] == amount:
+                self._settle_topup(con, row, amount, None)
+                result = "credited"
+            elif row["status"] == "waiting":
+                con.execute("UPDATE topups SET sent_at = COALESCE(sent_at, ?) WHERE id = ?", (now, row["id"]))  # tiền đã tới, không để mã hết hạn
+                wanted = f"{row['amount']:,}₫".replace(",", ".")
+                problem = f"Mã {row['code']} đặt {wanted} nhưng tiền vào là {money}. Chưa cộng. Bấm Đã nhận tiền ở yêu cầu đó và nhập đúng {money}."
+            elif row["status"] == "done" and row["received"] == amount and not con.execute("SELECT 1 FROM bank_entries WHERE topup_id = ? AND result != 'review'", (row["id"],)).fetchone():
+                result = "manual"  # chủ đã xác nhận tay khoản này trước đó
+            elif row["status"] == "done":
+                problem = f"Mã {row['code']} đã cộng rồi nhưng lại có thêm {money} tiền vào. Chưa cộng lần này."
+            else:
+                problem = f"Mã {row['code']} đã huỷ hoặc bị từ chối nhưng có {money} tiền vào. Chưa cộng."
+            con.execute("INSERT INTO bank_entries (id, amount, content, topup_id, result, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                        (entry_id, amount, content.strip()[:300], row["id"] if row else None, result, now))
+            if problem:
+                ticket = {"code": code("SC"), "kind": "bank", "user_id": row["user_id"] if row else None, "job_id": None, "message": problem, "status": "open",
+                          "created_at": now, "updated_at": now}
+                con.execute(f"INSERT INTO tickets ({', '.join(ticket)}) VALUES ({', '.join(':' + k for k in ticket)})", ticket)
+        return result
 
     def cancel_topup(self, topup_id: str, user_id: str) -> None:
         with self.db.connect() as con:

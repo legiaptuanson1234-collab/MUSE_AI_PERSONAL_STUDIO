@@ -19,7 +19,9 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from . import config, content_rules, reasons, samples, vietqr
 from .accounts import BONUS, AccountError, job_code
+from .credentials import KEY
 from .db import ACTIVE
+from .providers.argolink_client import ApiError, NetworkProblem
 from .providers.base import ProviderError, Unsupported
 from .providers.manager import BudgetExceeded
 from .service import NotEnoughMoney
@@ -125,6 +127,14 @@ class DecideIn(Strict):
     note: Annotated[str, Field(max_length=200)] = ""
 
 
+class BankKeyIn(Strict):
+    api_key: SecretStr
+
+
+class SwitchIn(Strict):
+    on: bool
+
+
 class AdjustIn(Strict):
     amount: Annotated[int, Field(ge=-MAX_TOPUP, le=MAX_TOPUP)]
     note: Annotated[str, Field(min_length=1, max_length=200)]
@@ -189,7 +199,7 @@ class FromJobIn(Strict):
 
 
 def install(app: FastAPI, studio, upload_reference, argolink) -> None:
-    accounts, db = studio.accounts, studio.db
+    accounts, db, bank = studio.accounts, studio.db, app.state.bank
     creating = threading.Lock()
 
     # --- Ai được vào đâu -------------------------------------------------------------------------------
@@ -581,13 +591,14 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         user = me(request)
         accounts.sweep()
         qr = bank_ready(db.settings())
-        return {"balance": accounts.balance(user["id"]), "entries": accounts.entries(user["id"]), "now": time.time(),
+        return {"balance": accounts.balance(user["id"]), "entries": accounts.entries(user["id"]), "now": time.time(), "auto": bank.working(),
                 "topups": [{k: t[k] for k in ("id", "code", "amount", "received", "status", "phase", "note", "created_at", "expires_at")}
                            | {"qr_url": f"/api/my/topups/{t['id']}/qr" if qr and t["phase"] == "open" else None} for t in accounts.topups(user["id"])]}
 
     @my.post("/topups", status_code=201)
     def topup(request: Request, body: TopupIn):
         row = accounts.request_topup(me(request)["id"], body.amount, db.settings()["topup_minutes"])
+        bank.wake()
         return {k: row[k] for k in ("id", "code", "amount", "status")}
 
     @my.get("/topups/{topup_id}/qr")
@@ -600,11 +611,13 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
     @my.post("/topups/{topup_id}/renew")
     def renew(request: Request, topup_id: str):
         accounts.renew_topup(topup_id, me(request)["id"], db.settings()["topup_minutes"])
+        bank.wake()
         return {"done": True}
 
     @my.post("/topups/{topup_id}/sent")
     def sent(request: Request, topup_id: str):
         accounts.topup_sent(topup_id, me(request)["id"])
+        bank.wake()
         return {"done": True}
 
     @my.delete("/topups/{topup_id}")
@@ -784,6 +797,50 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
             raise AccountError(f"Chưa lưu: lãi thấp nhất chỉ còn {margin:.0f}%, dưới mức {after['min_margin_percent']}% bạn đặt. Hãy tăng giá, giảm thưởng hoặc giảm lượt miễn phí.", 422)
         db.save_settings(changes)
         return shop(request)
+
+    # Nhận tiền tự động. Khoá chỉ đi một chiều: chủ dán vào, không trang nào đọc ra được.
+    @admin.get("/bank")
+    def bank_state(request: Request):
+        me(request)
+        return bank.state()
+
+    @admin.put("/bank/key")
+    def bank_key(request: Request, body: BankKeyIn):
+        me(request)
+        key = body.api_key.get_secret_value().strip()
+        if not KEY.fullmatch(key):
+            raise AccountError("Khoá này không đúng dạng. Hãy chép lại nguyên khoá từ trang SePay.", 422)
+        bank.save_key(key)
+        return bank_try(request)
+
+    @admin.delete("/bank/key")
+    def bank_forget(request: Request):
+        me(request)
+        bank.delete_key()
+        return bank.state()
+
+    @admin.post("/bank/check")
+    def bank_try(request: Request):
+        """Thử khoá. Đang tắt thì chỉ đọc, không cộng ví."""
+        me(request)
+        try:
+            bank.check(credit=db.settings()["auto_topup"])
+        except (ApiError, NetworkProblem):
+            pass  # lý do nằm trong trạng thái
+        return bank.state()
+
+    @admin.post("/bank/enabled")
+    def bank_switch(request: Request, body: SwitchIn):
+        me(request)
+        if body.on:
+            if not bank_ready(db.settings()):
+                raise AccountError("Hãy lưu ngân hàng và số tài khoản nhận tiền trước.", 409)
+            try:
+                bank.check(credit=False)
+            except (ApiError, NetworkProblem):
+                raise AccountError(bank.error or "Chưa có khoá SePay.", 409) from None
+        bank.turn(body.on)
+        return bank.state()
 
     @admin.get("/test-qr")
     def test_qr(request: Request):

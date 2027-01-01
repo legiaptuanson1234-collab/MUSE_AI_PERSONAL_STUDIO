@@ -312,7 +312,7 @@ input[type=range] { padding: 0; border: 0; background: none; accent-color: var(-
 @media (max-width: 860px) { .page-create .perks { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 10px; padding-bottom: 4px; } .page-create .perk { flex: 0 0 82%; scroll-snap-align: start; padding: 13px 15px; } }
 .subs { display: grid; gap: 10px; border-left: 2px solid var(--accent); padding-left: 14px; } .subs[hidden] { display: none; }
 .lang-bar { display: flex; justify-content: flex-end; gap: 2px; padding: 12px 28px 0; } .lang-bar button { background: none; border: 1px solid transparent; border-radius: 9px; padding: 5px 10px; color: var(--muted); font-size: .87rem; white-space: nowrap; }
-.lang-bar button:hover { color: var(--text); } .lang-bar button[aria-pressed="true"] { color: var(--text); background: var(--raised); border-color: var(--line); } .auth .lang-bar { position: absolute; top: 0; right: 0; padding: 14px 16px 0; } @media (max-width: 860px) { .lang-bar { padding: 10px 16px 0; } }
+.lang-bar .log-out { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; border-color: var(--line); } .lang-bar .log-out .icon { width: 16px; height: 16px; } .lang-bar button:hover { color: var(--text); } .lang-bar button[aria-pressed="true"] { color: var(--text); background: var(--raised); border-color: var(--line); } .auth .lang-bar { position: absolute; top: 0; right: 0; padding: 14px 16px 0; } @media (max-width: 860px) { .lang-bar { padding: 10px 16px 0; } }
 
 /* Quy trình: bảng kéo thả, khối nối dây. */
 .page-flow { max-width: none; padding: 16px; display: flex; flex-direction: column; gap: 10px; height: 100dvh; min-height: 520px; }

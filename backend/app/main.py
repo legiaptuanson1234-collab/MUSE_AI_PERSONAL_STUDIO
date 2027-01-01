@@ -24,6 +24,7 @@ from .accounts import job_code
 from .cloud import public as public_cloud
 from .credentials import CredentialError
 from .db import day_start, month_start
+from .bank import BankWatch
 from .providers import apimax as apimax_info
 from .providers.argolink import EXPECTED_PRICE, MEDIA, MODEL_URL
 from .providers.argolink_client import ApiError, NetworkProblem
@@ -202,6 +203,7 @@ def create_app(paths: config.Paths | None = None, providers: dict | None = None)
     providers = providers or build_providers(paths)
     argolink, apimax = providers["argolink"], providers["apimax"]
     studio = Studio(paths, providers, argolink.credentials)
+    bank = BankWatch(studio.accounts, studio.db, argolink.credentials)
 
     def show(job: dict) -> dict:
         """Tác vụ cho chủ Studio, kèm tên khách."""
@@ -211,11 +213,14 @@ def create_app(paths: config.Paths | None = None, providers: dict | None = None)
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         studio.start()
+        bank.start()
         yield
+        bank.stop()
         studio.stop()
 
     app = FastAPI(title="Muse AI Personal Studio", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.studio = studio
+    app.state.bank = bank
 
     @app.middleware("http")
     async def protect(request: Request, call_next):
