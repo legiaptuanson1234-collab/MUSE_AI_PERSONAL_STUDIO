@@ -2,6 +2,7 @@
 import { api, askChange, attempt, button, clock, copy, el, gb, head, isActive, lastFrame, MODE, progress, ratioName, shapeOf, provider, providerName, quality, reason, removeJobs, state, statusTag, toast, usd, when } from "./ui.js";
 import { edit, reuse, startFrom } from "./create.js";
 import { retry } from "./queue.js";
+import { canShare, shareAsSample } from "./themmau.js";
 import { cancelJob, canFollow, facts as cloudFacts, follow } from "./argolink.js";
 
 let box, id, live, list, settling = false;
@@ -75,7 +76,7 @@ async function draw() {
     el("a", { className: "link back", href: "#library" }, "Thư viện"),
     el("div", { className: "detail" },
       el("div", { className: "stack" }, el("div", { className: "viewer-wrap" }, frame),
-        el("div", { className: "actions" }, job.video_url ? el("a", { className: "primary", href: `${job.video_url}?download=true` }, "Tải MP4") : null,
+        el("div", { className: "actions" }, job.video_url ? el("a", { className: "primary", href: `${job.video_url}?download=true` }, "Tải MP4") : null, canShare(job) ? button("Thêm vào mẫu", () => shareAsSample(job)) : null,
           button("Nhân bản", () => reuse(job), "ghost", { title: "Điền lại đúng mô tả và cài đặt cũ, chưa tạo" }),
           job.video_url ? button("Nối dài", () => extend(job)) : null, job.video_url && provider("argolink") && !provider("argolink").locked ? button("Sửa video", () => change(job)) : null, waiting && !job.cloud && provider(job.provider)?.kind !== "cloud" ? button("Sửa", () => edit(job)) : null,
           canFollow(job) ? button("Tải lại video", () => follow(job)) : null,

@@ -1,5 +1,6 @@
 // Phần bán hàng của chủ Studio: việc cần xử lý, khách hàng, video mẫu, giá và nhận tiền.
-import { api, attempt, bonusOf, button, choices, confirmBox, copy, count, el, empty, field, head, openDialog, select, state, STATUS, toast, when } from "./ui.js";
+import { api, attempt, bonusOf, button, choices, confirmBox, copy, count, el, empty, field, head, MODE, openDialog, select, state, STATUS, toast, when } from "./ui.js";
+import { countFiles, shareById } from "./themmau.js";
 
 const KEEPS = [[2, "2 phút"], [3, "3 phút"], [5, "5 phút"], [10, "10 phút"], [15, "15 phút"], [30, "30 phút"], [60, "1 giờ"], [180, "3 giờ"], [720, "12 giờ"]];
 
@@ -171,13 +172,14 @@ export const samples = guarded({
   async open(main) {
     const items = await api("/api/samples"), missing = items.filter((s) => !s.video_url && !s.hidden).length;
     const again = async () => { main.replaceChildren(); await samples.open(main); };
-    main.append(head("Video mẫu", missing ? `Còn ${missing} mục chưa có video. Khách vẫn dùng được mô tả mẫu.` : "Mọi mục đều đã có video.", button("Thêm loại mới", () => editSample(null, again), "primary")),
+    main.append(head("Video mẫu", missing ? `Còn ${missing} mục chưa có video. Khách vẫn dùng được mô tả mẫu.` : "Mọi mục đều đã có video.", button("Thêm loại mới", () => editSample(null, again)), button("Thêm từ video đã tạo", () => pickVideo("Chọn video làm mẫu", (j) => shareById(j.id, again)), "primary")),
       el("div", { className: "cards" }, items.map((s) => el("article", { className: "panel job-card" },
         el("div", { className: "sample" }, s.video_url ? el("video", { src: s.video_url, controls: true, preload: "metadata", playsInline: true }) : el("p", { className: "hint" }, "Chưa có video")),
-        el("div", { className: "between" }, el("h2", {}, s.title), s.hidden ? el("span", { className: "hint" }, "Đang ẩn") : null), el("p", { className: "hint" }, s.note), s.prompt ? el("p", { className: "four" }, s.prompt) : null,
+        el("div", { className: "between" }, el("h2", {}, s.title), s.hidden ? el("span", { className: "hint" }, "Đang ẩn") : null), el("p", { className: "hint" }, s.note), s.prompt ? el("p", { className: "four" }, s.prompt) : null, s.setup ? el("p", { className: "hint" }, [MODE[s.setup.mode], `${s.duration} giây`, s.ratio, countFiles(s.setup.need) && `${countFiles(s.setup.need)}, ${s.setup.files.length ? "khách dùng luôn" : "khách tự thêm"}`].filter(Boolean).join(" · ")) : null,
         el("div", { className: "actions" }, button(s.video_url ? "Thay video" : "Tải video lên", () => uploadSample(s, again), s.video_url ? "ghost" : "primary"), button("Lấy từ thư viện", () => fromLibrary(s, again)),
           s.is_guide ? null : button("Sửa", () => editSample(s, again), "text"),
-          s.video_url ? button("Gỡ video", async () => { if (await confirmBox("Gỡ video mẫu này?", "File mẫu bị xoá khỏi máy. Video gốc trong Thư viện, nếu có, không bị ảnh hưởng.", "Gỡ", true)) { release(); await attempt(() => api(`/api/admin/samples/${s.id}/video`, { method: "DELETE" })); again(); } }, "text") : null)))));
+          s.video_url ? button("Gỡ video", async () => { if (await confirmBox("Gỡ video mẫu này?", "File mẫu bị xoá khỏi máy. Video gốc trong Thư viện, nếu có, không bị ảnh hưởng.", "Gỡ", true)) { release(); await attempt(() => api(`/api/admin/samples/${s.id}/video`, { method: "DELETE" })); again(); } }, "text") : null,
+          s.is_guide ? null : button("Xoá mẫu", async () => { if (await confirmBox("Xoá mẫu này?", `"${s.title}" biến mất khỏi trang của khách, không lấy lại được. Video gốc trong Thư viện vẫn còn.`, "Xoá", true)) { release(); await attempt(() => api(`/api/admin/samples/${s.id}`, { method: "DELETE" }), "Đã xoá mẫu."); again(); } }, "text"))))));
   },
 });
 const release = () => { for (const v of document.querySelectorAll("main video")) { v.pause(); v.removeAttribute("src"); v.load(); } };
@@ -186,20 +188,19 @@ function uploadSample(s, again) {
   file.onchange = async () => { if (!file.files[0]) return; release(); toast("Đang tải lên…"); await attempt(() => api(`/api/admin/samples/${s.id}/video`, { method: "PUT", body: file.files[0] }), "Đã gắn video."); again(); };
   file.click();
 }
-async function fromLibrary(s, again) {
+const fromLibrary = (s, again) => pickVideo(`Chọn video cho ${s.title}`, async (j) => { release(); await attempt(() => api(`/api/admin/samples/${s.id}/from-job`, { json: { job_id: j.id } }), "Đã gắn video."); again(); });
+async function pickVideo(title, use) {
   const data = await attempt(() => api("/api/library?status=completed&limit=60"));
   if (!data) return;
   const mine = data.items.filter((j) => !j.is_demo && !j.user_name);
-  const dialog = openDialog(`Chọn video cho ${s.title}`, mine.length ? el("ul", { className: "picks" }, mine.map((j) => el("li", {}, el("button", { type: "button", className: "pick", onclick: async () => {
-    dialog.close(); release(); await attempt(() => api(`/api/admin/samples/${s.id}/from-job`, { json: { job_id: j.id } }), "Đã gắn video."); again();
-  } }, el("b", {}, `Mã ${j.code}, ${j.duration} giây`), el("span", { className: "two" }, j.prompt))))) : el("p", {}, "Thư viện chưa có video thật nào do bạn tạo."));
+  const dialog = openDialog(title, mine.length ? el("ul", { className: "picks" }, mine.map((j) => el("li", {}, el("button", { type: "button", className: "pick", onclick: () => { dialog.close(); use(j); } }, el("b", {}, `Mã ${j.code}, ${j.duration} giây`), el("span", { className: "two" }, j.prompt))))) : el("p", {}, "Thư viện chưa có video thật nào do bạn tạo."));
 }
 function editSample(s, again) {
   const title = el("input", { type: "text", value: s?.title || "", maxLength: 80 }), note = el("input", { type: "text", value: s?.note || "", maxLength: 160 }), prompt = el("textarea", { rows: 6, value: s?.prompt || "" });
-  const now = { ratio: s?.ratio || "9:16", duration: s?.duration || 4, hidden: s?.hidden || false };
+  const now = { ratio: s?.ratio || "9:16", duration: s?.duration || 4, hidden: s?.hidden || false, ...(s?.setup ? { share_files: s.setup.share } : {}) };
   const dialog = openDialog(s ? "Sửa mục mẫu" : "Thêm loại mới", el("div", { className: "form" }, field("Tên loại", title), field("Mô tả ngắn", note), field("Prompt mẫu cho khách", prompt),
-    field("Khung hình", select([["9:16", "Dọc 9:16"], ["16:9", "Ngang 16:9"], ["1:1", "Vuông 1:1"]], now.ratio, (v) => { now.ratio = v; })), field("Số giây", select([4, 5, 6, 8, 9, 10, 15].map((n) => [n, `${n} giây`]), now.duration, (v) => { now.duration = Number(v); })),
-    switchBox(now.hidden, "Ẩn khỏi trang của khách", (v) => { now.hidden = v; })),
+    field("Khung hình", select([["9:16", "Dọc 9:16"], ["16:9", "Ngang 16:9"], ["1:1", "Vuông 1:1"]], now.ratio, (v) => { now.ratio = v; })), field("Số giây", select([...new Set([4, 5, 6, 8, 9, 10, 15, now.duration])].sort((a, b) => a - b).map((n) => [n, `${n} giây`]), now.duration, (v) => { now.duration = Number(v); })),
+    switchBox(now.hidden, "Ẩn khỏi trang của khách", (v) => { now.hidden = v; }), s?.setup && countFiles(s.setup.need) ? switchBox(now.share_files, `Cho khách dùng luôn ${countFiles(s.setup.need)} của video gốc`, (v) => { now.share_files = v; }) : null),
   el("div", { className: "actions end" }, button("Thôi", () => dialog.close()), button("Lưu", async () => {
     if (await attempt(() => api(`/api/admin/samples${s ? `/${s.id}` : ""}`, { method: s ? "PUT" : "POST", json: { title: title.value, note: note.value, prompt: prompt.value, ...now } }), "Đã lưu.")) { dialog.close(); again(); }
   }, "primary")));

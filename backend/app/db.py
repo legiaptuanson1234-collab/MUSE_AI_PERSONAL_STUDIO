@@ -314,11 +314,13 @@ class Database:
 
     @staticmethod
     def _add_late_parts(con) -> None:
-        """Thêm cột email và bảng giao dịch ngân hàng cho database cũ. Chỉ thêm, không đổi dữ liệu có sẵn, nên không lên số phiên bản."""
+        """Thêm cột email, cài đặt của video mẫu và bảng giao dịch ngân hàng cho database cũ. Chỉ thêm, không đổi dữ liệu có sẵn, nên không lên số phiên bản."""
         con.execute("BEGIN IMMEDIATE")
         if "email" not in {c[0] for c in con.execute("SELECT * FROM users LIMIT 0").description}:
             con.execute("ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''")
         con.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users (email) WHERE email != ''")
+        if "setup" not in {c[0] for c in con.execute("SELECT * FROM samples LIMIT 0").description}:
+            con.execute("ALTER TABLE samples ADD COLUMN setup TEXT NOT NULL DEFAULT ''")
         con.execute(BANK_TABLE.replace(" REAL", " double precision") if not isinstance(con, sqlite3.Connection) else BANK_TABLE)
 
     def _backup(self, con: sqlite3.Connection, name: str) -> None:

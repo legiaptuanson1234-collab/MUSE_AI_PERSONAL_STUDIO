@@ -445,12 +445,23 @@ async function cancelWaiting() {
   refresh();
 }
 
-// Mở đúng cách đã tạo ra video mẫu: có nhắc @image1 hay @video1 là "Theo mẫu" (chỉ Plus), còn lại là "Viết mô tả".
-const wayOf = (sample) => /@(image|video)1\b/i.test(sample.prompt) ? "reference_to_video" : "text_to_video";
-const useSample = (sample) => {
+// Mở đúng cách đã tạo ra video mẫu. Mẫu cũ chưa ghi cách tạo thì đoán: có nhắc @image1 hay @video1 là "Theo mẫu" (chỉ Plus), còn lại là "Viết mô tả".
+const wayOf = (sample) => sample.setup?.mode || (/@(image|video)1\b/i.test(sample.prompt) ? "reference_to_video" : "text_to_video");
+const needText = ({ need }) => [[need.image, tr`${need.image} ảnh`], [need.video, tr`${need.video} video`], [need.audio, tr`${need.audio} file giọng`]].filter(([n]) => n).map(([, t]) => t).join(", ");
+const sampleModel = (sample) => home.models.find((m) => m.id === (sample.setup?.model || "main")) || home.models[0];
+const useSample = async (sample) => {
   const way = wayOf(sample);
   const { prompt, subs, subText } = splitSubtitles(sample.prompt);
-  Object.assign(form, { mode: way, prompt, subs: !!subs, subText: subText ?? form.subText, ratio: sample.ratio, duration: sample.duration, model: "main" });  // các video mẫu đều tạo bằng Muse 2.0 Plus
+  Object.assign(form, { mode: way, prompt, subs: !!subs, subText: subText ?? form.subText, ratio: sample.ratio, duration: sample.duration, model: sample.setup?.model || "main" });  // mẫu cũ đều tạo bằng Muse 2.0 Plus
+  const { setup } = sample;
+  form.files = form.files.filter((f) => !f.sample);  // file của mẫu chọn trước đó; file khách tự tải lên thì giữ
+  if (setup) {
+    form.audio = setup.audio;
+    if (setup.files.length) {
+      const n = { image: 0, video: 0, audio: 0 }, label = { image: (i) => tr`Ảnh ${i} của mẫu`, video: (i) => tr`Video ${i} của mẫu`, audio: (i) => tr`Giọng ${i} của mẫu` };
+      form.files = await Promise.all(setup.files.map(async (f) => ({ ...f, sample: true, label: label[f.type](++n[f.type]), ...(f.type === "video" ? { seconds: await videoLength(`/media/uploads/${f.name}`) } : {}) })));
+    } else if (needText(setup)) toast(tr`Mẫu này cần ${needText(setup)}. Hãy thêm file của bạn theo đúng thứ tự.`);
+  }
   keep(); location.hash = "tao";
 };
 
@@ -480,7 +491,7 @@ const gallery = {
   },
   async videos() {
     const items = (await api("/api/samples")).filter((s) => !s.is_guide && !s.hidden).map((s) => ({ ...s, title: srv(s.title), note: srv(s.note), prompt: srv(s.prompt) }));
-    return [items.length ? el("div", { className: "cards" }, items.map((s) => el("article", { className: "panel job-card" }, sampleMedia(s), el("h2", {}, s.title), el("p", { className: "hint" }, s.note), el("p", { className: "four" }, s.prompt), el("p", { className: "hint" }, ["Muse 2.0 Plus", MODES[wayOf(s)], tr`${s.duration} giây`, s.ratio].join(" · ")),
+    return [items.length ? el("div", { className: "cards" }, items.map((s) => el("article", { className: "panel job-card" }, sampleMedia(s), el("h2", {}, s.title), el("p", { className: "hint" }, s.note), el("p", { className: "four" }, s.prompt), el("p", { className: "hint" }, [sampleModel(s).name, MODES[wayOf(s)], tr`${s.duration} giây`, s.ratio].join(" · ")), s.setup && needText(s.setup) ? el("p", { className: "hint" }, s.setup.files.length ? tr`Có sẵn ${needText(s.setup)}.` : tr`Bạn cần thêm ${needText(s.setup)}.`) : null,
         el("div", { className: "actions" }, button(tr("Dùng mẫu này"), () => useSample(s), "primary"))))) : empty(tr("Chưa có mẫu nào"), "")];
   },
 };

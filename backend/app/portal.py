@@ -5,12 +5,15 @@ nhà cung cấp, giá gốc, số dư hay lỗi kỹ thuật; những thứ đó
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import secrets
+import shutil
 import threading
 import time
 import uuid
+from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
@@ -203,10 +206,20 @@ class SampleIn(Strict):
     ratio: Literal["16:9", "9:16", "1:1"] = "16:9"
     duration: Annotated[int, Field(ge=4, le=30)] = 4
     hidden: bool = False
+    share_files: bool | None = None  # None: giữ nguyên lựa chọn cũ
 
 
 class FromJobIn(Strict):
     job_id: Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
+
+
+class SampleFromJobIn(FromJobIn):
+    title: Annotated[str, Field(min_length=1, max_length=80)]
+    note: Annotated[str, Field(max_length=160)] = ""
+    prompt: Annotated[str, Field(min_length=1, max_length=config.MAX_PROMPT_CHARS)]
+    ratio: Literal["16:9", "9:16", "1:1"]
+    hidden: bool = False
+    share_files: bool = False  # cho khách dùng luôn ảnh, video, giọng của video gốc
 
 
 def install(app: FastAPI, studio, upload_reference, argolink) -> None:
@@ -692,11 +705,11 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         row = next((r for r in sample_rows() if r["id"] == sample_id), None)
         if row is None:
             raise AccountError("Không tìm thấy mục mẫu này.", 404)
-        return samples.public(row, studio.paths.samples)
+        return samples.public(row, studio.paths.samples, studio.paths.uploads)
 
     @app.get("/api/samples")
     def list_samples(request: Request):
-        rows = [samples.public(r, studio.paths.samples) for r in sample_rows()]
+        rows = [samples.public(r, studio.paths.samples, studio.paths.uploads) for r in sample_rows()]
         user = request.state.user
         return [r for r in rows if not r["hidden"]] if user and user["role"] != "owner" else rows
 
@@ -955,6 +968,9 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         me(request)
         sample(sample_id)
         with db.connect() as con:
+            setup = samples.setup_of(con.execute("SELECT setup FROM samples WHERE id = ?", (sample_id,)).fetchone())
+            if setup and body.share_files is not None:
+                con.execute("UPDATE samples SET setup = ? WHERE id = ?", (json.dumps({**setup, "share": body.share_files}), sample_id))
             con.execute("UPDATE samples SET title = ?, note = ?, prompt = ?, ratio = ?, duration = ?, hidden = ? WHERE id = ?",
                         (body.title, body.note, body.prompt, body.ratio, body.duration, body.hidden, sample_id))
         return sample(sample_id)
@@ -971,17 +987,58 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         await receive(request, MAX_SAMPLE_BYTES, lambda head: f"{sample_id}.mp4" if head[4:8] == b"ftyp" and head[8:12] != b"qt  " else None)
         return mark_video(sample_id, time.time())
 
+    def own_video(user: dict, job_id: str) -> tuple[dict, Path]:
+        """Chỉ video thật của chủ: video của khách là của khách."""
+        job, source = db.get_job(job_id), studio.paths.videos / f"{job_id}.mp4"
+        if job is None or job["user_id"] not in (None, user["id"]) or job["is_demo"] or not source.is_file():
+            raise AccountError("Chỉ dùng được video thật do chính bạn tạo.", 409)
+        return job, source
+
+    def copy_video(source: Path, sample_id: str) -> None:
+        partial = studio.paths.samples / f"{uuid.uuid4().hex}.tmp"
+        try:
+            shutil.copyfile(source, partial)
+            os.replace(partial, studio.paths.samples / f"{sample_id}.mp4")
+        finally:
+            partial.unlink(missing_ok=True)
+
+    @admin.post("/samples/from-job", status_code=201)
+    def add_sample_from_job(request: Request, body: SampleFromJobIn):
+        """Một video của chủ thành mẫu mới, nhớ luôn cách tạo và cài đặt để khách bấm là có sẵn."""
+        job, source = own_video(me(request), body.job_id)
+        if broken := content_rules.check(body.prompt):
+            raise AccountError(f"Khách dùng prompt này sẽ bị chặn ({broken.title}). Hãy sửa prompt rồi thêm lại.", 422)
+        options = job["options"]
+        files = [{"name": n, "type": t} for t, names in (("image", job["images"]), ("video", options.get("ref_videos")), ("audio", options.get("ref_audios"))) for n in names or []]
+        setup = {"mode": job["mode"], "model": "lite" if job["provider"] == MODELS["lite"][1] and not files else "main",  # Flash của khách chỉ nhận mô tả
+                 "audio": options.get("audio") is not False, "share": body.share_files and bool(files), "files": files}
+        sample_id = f"mau-{uuid.uuid4().hex[:8]}"
+        copy_video(source, sample_id)
+        with db.connect() as con:
+            con.execute("INSERT INTO samples (id, title, note, prompt, ratio, duration, hidden, setup, video_at, position) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(MIN(position), 0) - 1 FROM samples",
+                        (sample_id, body.title, body.note, body.prompt, body.ratio, job["duration"], body.hidden, json.dumps(setup), time.time()))
+        return sample(sample_id)
+
+    @admin.delete("/samples/{sample_id}")
+    def delete_sample(request: Request, sample_id: str):
+        """Xoá mẫu và video của mẫu. Video gốc trong Thư viện và các file đã dùng vẫn còn."""
+        me(request)
+        if sample(sample_id)["is_guide"]:
+            raise AccountError("Mục video hướng dẫn không xoá được, chỉ gỡ video.", 409)
+        try:
+            (studio.paths.samples / f"{sample_id}.mp4").unlink(missing_ok=True)
+        except OSError:
+            raise AccountError("Video đang được phát. Dừng phát rồi thử lại.", 409) from None
+        with db.connect() as con:
+            con.execute("DELETE FROM samples WHERE id = ?", (sample_id,))
+        return {"deleted": sample_id}
+
     @admin.post("/samples/{sample_id}/from-job")
     def sample_from_job(request: Request, sample_id: str, body: FromJobIn):
         """Chép một video đã tạo thành video mẫu. Chỉ video của chủ: video của khách là của khách."""
-        user, job = me(request), db.get_job(body.job_id)
+        user = me(request)
         sample(sample_id)
-        source = studio.paths.videos / f"{body.job_id}.mp4"
-        if job is None or job["user_id"] not in (None, user["id"]) or job["is_demo"] or not source.is_file():
-            raise AccountError("Chỉ dùng được video thật do chính bạn tạo.", 409)
-        partial = studio.paths.samples / f"{uuid.uuid4().hex}.tmp"
-        partial.write_bytes(source.read_bytes())
-        os.replace(partial, studio.paths.samples / f"{sample_id}.mp4")
+        copy_video(own_video(user, body.job_id)[1], sample_id)
         return mark_video(sample_id, time.time())
 
     @admin.delete("/samples/{sample_id}/video")

@@ -144,7 +144,15 @@ class EditDesk:
             raise HTTPException(413, "Dự án này quá lớn để lưu.")
         temporary = path.parent / f"{uuid.uuid4().hex}.tmp"
         temporary.write_bytes(data)
-        os.replace(temporary, path)
+        for left in range(40, -1, -1):
+            try:
+                os.replace(temporary, path)
+                return
+            except PermissionError:  # Windows không cho thay file đúng lúc có nơi khác đang đọc
+                if not left:
+                    temporary.unlink(missing_ok=True)
+                    raise
+                time.sleep(.05)
 
     # --- Dự án ------------------------------------------------------------------------------------------------
 

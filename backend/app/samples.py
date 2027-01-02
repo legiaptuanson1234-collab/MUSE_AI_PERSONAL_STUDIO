@@ -1,6 +1,8 @@
 """Video mẫu theo từng loại. Mô tả mẫu có sẵn; file video do chủ Studio thêm sau, chưa có thì trang nói rõ là chưa có."""
 from __future__ import annotations
 
+import json
+
 GUIDE = "huong-dan"  # mục đặc biệt: video hướng dẫn sử dụng
 
 # id, loại, mô tả ngắn, prompt, tỷ lệ, giây
@@ -47,7 +49,17 @@ def seed(con) -> None:
                         [(*row, n) for n, row in enumerate(SEED)])
 
 
-def public(row, folder) -> dict:
+def setup_of(row) -> dict:
+    return json.loads(row["setup"] or "{}")
+
+
+def public(row, folder, uploads) -> dict:
+    """setup: cách tạo và cài đặt của video gốc. None với mẫu cũ, khi đó trang tự đoán từ mô tả. File gốc chỉ đưa ra khi chủ cho dùng và còn đủ."""
+    setup = setup_of(row)
+    if setup:
+        files = setup.pop("files")
+        setup["need"] = {t: sum(f["type"] == t for f in files) for t in ("image", "video", "audio")}
+        setup["files"] = files if setup["share"] and all((uploads / f["name"]).is_file() for f in files) else []
     ready = row["video_at"] is not None and (folder / f"{row['id']}.mp4").is_file()
-    return {**{k: row[k] for k in ("id", "title", "note", "prompt", "ratio", "duration")}, "hidden": bool(row["hidden"]), "is_guide": row["id"] == GUIDE,
+    return {**{k: row[k] for k in ("id", "title", "note", "prompt", "ratio", "duration")}, "hidden": bool(row["hidden"]), "is_guide": row["id"] == GUIDE, "setup": setup or None,
             "video_url": f"/media/samples/{row['id']}?v={int(row['video_at'])}" if ready else None}

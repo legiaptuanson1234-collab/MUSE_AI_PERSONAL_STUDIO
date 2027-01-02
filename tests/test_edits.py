@@ -2,6 +2,7 @@
 import base64
 import struct
 import subprocess
+import threading
 import time
 import zlib
 from pathlib import Path
@@ -137,6 +138,15 @@ def test_one_export_at_a_time_and_cancel(shop):  # noqa: F811
     assert c.post(f"{URL}/exports/{first}/cancel").status_code == 200
     assert finished(c, first)["status"] == "cancelled" and c.get(f"{URL}/exports/{first}/file").status_code == 404
     assert c.post(f"{URL}/exports/{first}/cancel").status_code == 409
+
+
+def test_state_is_written_even_while_someone_reads_it(tmp_path):
+    path = tmp_path / "a.json"
+    edits.EditDesk.write(path, {"n": 0})
+    reader = open(path, "rb")  # Windows giữ file khi đang mở
+    threading.Timer(.3, reader.close).start()
+    edits.EditDesk.write(path, {"n": 1})
+    assert edits.EditDesk.read(path) == {"n": 1} and not list(tmp_path.glob("*.tmp"))
 
 
 def test_export_cut_by_a_shutdown_is_reported(paths):

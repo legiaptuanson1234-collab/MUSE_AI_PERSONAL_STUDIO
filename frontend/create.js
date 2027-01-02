@@ -3,6 +3,7 @@ import { api, attempt, bytes, button, choices, clock, confirmBox, copy, el, empt
   select, selectable, state, shapeOf, nearestRatio, ratioName, statusTag, toast, usable, usd, vnd, when, reason, splitSubtitles, subtitleField, withSubtitles } from "./ui.js";
 import { argo, cancelJob, canFollow, confirmPaid, costLine, follow, priceText, refresh as refreshArgo, soundTag, stale } from "./argolink.js";
 import * as apimax from "./apimax.js";
+import { canShare, shareAsSample } from "./themmau.js";
 
 const DRAFT = "studio-draft";
 const SELECTED = "studio-selected";
@@ -426,7 +427,7 @@ async function submit(event) {
 let shown = null;
 function renderStage(full) {
   const job = selected;
-  const [w, h] = shapeOf(job?.ratio || form.ratio);
+  const [w, h] = job?.video_url && job.metadata.width ? [job.metadata.width, job.metadata.height] : shapeOf(job?.ratio || form.ratio);  // xong rồi thì theo hình thật, không thêm viền đen
   const kind = job ? `${job.id}${job.status}` : `${form.ratio}${form.duration}${engine().id}`;
   if (!full && job?.status !== "processing" && kind === shown) return;
   shown = kind;
@@ -443,7 +444,7 @@ function renderStage(full) {
   ui.stage.replaceChildren(el("div", { className: "stage" }, frame), job ? el("div", { className: "stage-meta" },
     el("div", {}, el("p", { className: "two" }, job.prompt), el("p", { className: "hint" }, [`mã ${job.code}`, jobLine(job), when(job.created_at), job.metadata.render_seconds ? `tạo trong ${clock(job.metadata.render_seconds)}` : null, soundTag(job), costLine(job)].filter(Boolean).join(" · ")),
       ...(job.cloud?.warnings || []).map((w) => el("p", { className: "error" }, w))),
-    el("div", { className: "actions" }, isActive(job) ? button(job.cloud && job.submitted_at ? "Ngừng theo dõi" : "Huỷ", () => cancelJob(job)) : null, canFollow(job) ? button("Tải lại video", () => follow(job)) : null, job.video_url ? el("a", { className: "ghost", href: `${job.video_url}?download=true` }, "Tải MP4") : null,
+    el("div", { className: "actions" }, isActive(job) ? button(job.cloud && job.submitted_at ? "Ngừng theo dõi" : "Huỷ", () => cancelJob(job)) : null, canFollow(job) ? button("Tải lại video", () => follow(job)) : null, job.video_url ? el("a", { className: "ghost", href: `${job.video_url}?download=true` }, "Tải MP4") : null, canShare(job) ? button("Thêm vào mẫu", () => shareAsSample(job)) : null,
       el("a", { className: "ghost", href: `#video/${job.id}` }, "Chi tiết"))) : "");
 }
 

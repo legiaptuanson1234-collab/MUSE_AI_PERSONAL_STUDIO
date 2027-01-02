@@ -463,12 +463,13 @@ class Studio:
         self._forget_ref_videos(gone)
 
     def _forget_ref_videos(self, job_ids: list[str]) -> None:
-        """Xoá video mẫu khách đã tải lên cho những video vừa xoá, trừ file còn được video khác hay mẫu quy trình dùng."""
+        """Xoá video mẫu khách đã tải lên cho những video vừa xoá, trừ file còn được video khác, video mẫu hay mẫu quy trình dùng."""
         names = {n for i in job_ids for n in self.db.get_job(i)["options"].get("ref_videos") or []}
         if not names:
             return
         with self.db.connect() as con:
             used = [r["options"] or "" for r in con.execute("SELECT options FROM jobs WHERE deleted_at IS NULL")]
+            used += [r["setup"] for r in con.execute("SELECT setup FROM samples")]
         used += [p.read_text(encoding="utf-8") for p in self.paths.flows.rglob("*.json")]
         for name in names:
             if not any(name in text for text in used):

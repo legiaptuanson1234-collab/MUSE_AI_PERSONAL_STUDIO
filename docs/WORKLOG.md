@@ -2,6 +2,16 @@
 
 Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì, kiểm tra thế nào, còn dở gì.
 
+## 02/01/2027 (thêm video đã tạo vào mẫu cho khách)
+- Nút "Thêm vào mẫu" ở trang Tạo video, trang chi tiết video, và nút "Thêm từ video đã tạo" ở trang Video mẫu. Mẫu nhớ cách tạo, prompt, khung hình, số giây, có tiếng hay không, mô hình. Khách bấm "Dùng mẫu này" là form có sẵn các cài đặt đó.
+- Ảnh, video, giọng của video gốc chỉ đưa cho khách khi chủ tích "Cho khách dùng luôn các file này" (mặc định tắt). Không tích thì khách được nhắc cần thêm file gì. Prompt bị bộ lọc của khách chặn thì không cho thêm. Chủ xoá được mẫu; video gốc vẫn còn.
+- Khung xem trước ở trang Tạo video nay theo cỡ hình thật, không còn viền đen khi nguồn trả khung khác khung đã chọn.
+- Chủ yêu cầu video tạo ở tài khoản admin không tự xoá: mã vốn đã chừa video của chủ, nay có thêm bài kiểm thử cho cả hai kiểu hạn (phút và ngày).
+- Sửa lỗi trang Dựng video trên Windows: bản xuất có thể kẹt ở "đang xuất" nếu trang đọc trạng thái đúng lúc ghi. Nay thử ghi lại.
+- Kiểm tra (máy chủ giả): 710 bài, 709 đạt ở lượt chạy đủ. Bài `test_unclear_result_waits_for_the_owner` lúc đạt lúc hỏng; chạy riêng 6 lần sau đó hỏng 1, bản git trước khi sửa cũng hỏng 1 trên 5, nghi do bài thử sửa dữ liệu đúng lúc luồng nền chốt phí, chưa sửa. Chạy thử trên Edge bằng ba thứ tiếng: thêm mẫu, khách dùng mẫu có file và không có file.
+- Đã chạy bản mới trên Docker máy này, số khách, video, giao dịch và mẫu không đổi.
+- Còn dở: VPS chưa cập nhật. Mẫu thêm ở máy nào chỉ nằm ở máy đó.
+
 ## 02/01/2027 (tự xoá video theo phút, trang Dựng video, link nhóm Zalo)
 - Tự xoá video của khách theo phút: "Giá và nhận tiền", mục "Tự xoá video của khách", chọn 2 phút tới 12 giờ hoặc 1 tới 90 ngày. Mặc định vẫn giữ mãi. Khách thấy lời nhắc trước khi tạo và đồng hồ đếm ngược trên từng video. Video làm ở trang Quy trình có hạn riêng (mặc định 1 giờ), chỉ bắt đầu đếm khi mọi video của khách đã chạy xong, nên cảnh trước không mất trước khi làm cảnh sau. Khi mới bật, video khách đang có được giữ thêm tới 1 ngày.
 - Trang "Dựng video", chỉ chủ vào được: cắt, tách, xếp, tốc độ, âm lượng, khung hình, màu, chuyển cảnh, chữ, ảnh chồng, nhạc tự nhỏ khi có lời, dừng hình, phụ đề SRT, hoàn tác, tự lưu dự án, xuất MP4. Nút "Tự cắt theo câu thoại" tìm chỗ lặng, tách từng câu và gắn phụ đề lấy từ mô tả. Dựng trên máy này bằng PyAV, không gọi nguồn tạo video, không mất tiền.
