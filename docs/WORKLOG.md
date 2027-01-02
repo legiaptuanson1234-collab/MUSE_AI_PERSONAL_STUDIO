@@ -2,6 +2,15 @@
 
 Mới nhất ở trên. Sau mỗi buổi làm, thêm một mục: đã làm gì, kiểm tra thế nào, còn dở gì.
 
+## 02/01/2027 (tự xoá video theo phút, trang Dựng video, link nhóm Zalo)
+- Tự xoá video của khách theo phút: "Giá và nhận tiền", mục "Tự xoá video của khách", chọn 2 phút tới 12 giờ hoặc 1 tới 90 ngày. Mặc định vẫn giữ mãi. Khách thấy lời nhắc trước khi tạo và đồng hồ đếm ngược trên từng video. Video làm ở trang Quy trình có hạn riêng (mặc định 1 giờ), chỉ bắt đầu đếm khi mọi video của khách đã chạy xong, nên cảnh trước không mất trước khi làm cảnh sau. Khi mới bật, video khách đang có được giữ thêm tới 1 ngày.
+- Trang "Dựng video", chỉ chủ vào được: cắt, tách, xếp, tốc độ, âm lượng, khung hình, màu, chuyển cảnh, chữ, ảnh chồng, nhạc tự nhỏ khi có lời, dừng hình, phụ đề SRT, hoàn tác, tự lưu dự án, xuất MP4. Nút "Tự cắt theo câu thoại" tìm chỗ lặng, tách từng câu và gắn phụ đề lấy từ mô tả. Dựng trên máy này bằng PyAV, không gọi nguồn tạo video, không mất tiền.
+- Link nhóm Zalo: chủ dán ở "Giá và nhận tiền"; khách thấy ở góc trên mọi trang và trong Trợ giúp. Chỉ nhận link `zalo.me`.
+- Kiểm tra (máy chủ giả): 702 bài đạt, thêm `test_keep_minutes.py`, `test_edits.py`, `test_group_link.py`. Chạy thử trên Edge: đếm ngược rồi tự gỡ video, bảng 2 cảnh giữ tới cuối, ba thứ tiếng, khách bị chặn khỏi trang dựng. So 9 khung hình giữa xem thử và bản xuất: khớp, trừ 1 khung xem thử chưa kịp tải, chạy lại thì đúng.
+- Kiểm tra (video thật có sẵn, không tạo mới): tự cắt 8 cảnh demo ra mốc gần trùng bảng cắt làm tay, và xuất bản 2 phút 58 giây 1080p trong 88 giây. Bộ xuất cũng chạy được trong Docker. Agent xem hình, chưa nghe tiếng.
+- Đã chạy bản mới trên Docker máy này, số khách, video và giao dịch không đổi. Thêm dự án "Bản thô: 10 câu phỏng vấn quốc tịch" vào trang Dựng video ở máy này.
+- Còn dở: VPS chưa cập nhật; trên VPS phải dán link Zalo và chọn hạn giữ. Chủ chưa chọn số phút.
+
 ## 02/01/2027 (chủ chạy thật bảng 10 câu)
 - Đóng gói cách giữ mặt và giọng thành `TRICK_DONG_BO_NHAN_VAT.md` (ghi chú riêng, `.gitignore` chặn `TRICK_*.md`) và một mẫu trống 1 nhân vật 3 cảnh trong Studio Docker máy này. Kiểm tra (máy chủ giả, trình duyệt thật): mở mẫu, gắn ảnh và giọng, chạy 3 cảnh nối tiếp, ghép xong, không lỗi. Không đổi mã nguồn nên không chạy lại bộ kiểm thử. Chưa chạy mẫu trống bằng model thật.
 - Xếp lại số cảnh của bảng demo cho đúng thứ tự người (hỏi 1, 2; đáp 3, 4, 5; dẫn 6, 7, 8), giữ nguyên video. Lưu thành mẫu "Demo phỏng vấn quốc tịch, 8 cảnh (bản chuẩn)" trong Studio Docker máy này. Đã đọc lại: đủ 8 cảnh, đúng dây nối, đủ ảnh và file giọng. Mẫu chưa có trên VPS và không nằm trong git.

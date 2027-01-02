@@ -97,6 +97,7 @@ class OrderIn(VideoIn):
     request_id: Annotated[str, Field(pattern=r"^[0-9A-Za-z-]{8,64}$")]
     confirmed_vnd: Annotated[int, Field(ge=0)]  # giá khách đã thấy và đồng ý
     free: bool = False  # dùng một lượt miễn phí
+    flow: bool = False  # làm ở trang Quy trình: giữ tới khi các cảnh xong hết
 
 
 class BulkItem(Strict):
@@ -183,8 +184,11 @@ class ShopIn(Strict):
     active_tiers: Annotated[list[Room], Field(max_length=4)] | None = None
     strike_limit: Annotated[int, Field(ge=1, le=20)] | None = None
     keep_days: Literal[0, 1, 3, 7, 30, 60, 90] | None = None
+    keep_minutes: Literal[0, 2, 3, 5, 10, 15, 30, 60, 180, 720] | None = None
+    flow_keep_minutes: Literal[15, 30, 60, 120, 360, 720, 1440] | None = None
     backup_dir: Annotated[str, Field(max_length=260)] | None = None
     contact: Annotated[str, Field(max_length=200)] | None = None
+    group_url: Annotated[str, Field(max_length=200)] | None = None
     bank_bin: Annotated[str, Field(pattern=r"^(\d{6})?$")] | None = None
     topup_minutes: Literal[5, 10, 15, 30, 60] | None = None
     bank_name: Annotated[str, Field(max_length=80)] | None = None
@@ -417,7 +421,8 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
             "images": job["images"], "ref_videos": options.get("ref_videos") or [], "ref_audios": options.get("ref_audios") or [],
             "created_at": job["created_at"], "submitted_at": job["submitted_at"], "finished_at": job["finished_at"], **money,
             "reason": {k: why[k] for k in ("code", "title", "customer")} if why else None,
-            "keep_until": studio.keep_until(job) if done else None,
+            "keep_until": (until := studio.keep_until(job)) if done else None,
+            "keep_flow": done and until is None and bool(options.get("flow")) and bool(studio.keep_periods(db.settings())[0]) and job["user_id"] != accounts.owner_id(),
             "width": meta.get("width"), "height": meta.get("height"), "has_audio": meta.get("audio"),
             "video_url": f"/media/videos/{job['id']}" if done else None, "thumb_url": f"/media/thumbs/{job['id']}" if done and job["cloud"].get("decoded") else None}
 
@@ -448,8 +453,8 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         active = [j for j in db.active_jobs() if j["user_id"] == user["id"]]
         models = offers()
         return {"user": user, "balance": accounts.balance(user["id"]), "models": models, "price_per_second": models[0]["price_per_second"], "problem": models[0]["problem"],
-                "active": len(active), "max_active": accounts.max_active(user["id"]), "active_base": settings["max_active_per_user"], "active_tiers": settings["active_tiers"], "max_bulk": config.MAX_BULK, "parallel": settings["parallel_videos"], "studio_name": settings["studio_name"], "contact": settings["contact"],
-                "max_prompt_chars": config.MAX_PROMPT_CHARS, "min_topup": MIN_TOPUP, "auto_topup": bank.working(), "keep_days": settings["keep_days"] if user["role"] != "owner" else 0, "bonus_tiers": settings["bonus_tiers"], "free": {**accounts.free(user["id"]), "ready": gift_ready()}, "token_vnd": config.TOKEN_VND,
+                "active": len(active), "max_active": accounts.max_active(user["id"]), "active_base": settings["max_active_per_user"], "active_tiers": settings["active_tiers"], "max_bulk": config.MAX_BULK, "parallel": settings["parallel_videos"], "studio_name": settings["studio_name"], "contact": settings["contact"], "group_url": settings["group_url"],
+                "max_prompt_chars": config.MAX_PROMPT_CHARS, "min_topup": MIN_TOPUP, "auto_topup": bank.working(), **{k: settings[k] if user["role"] != "owner" else 0 for k in ("keep_days", "keep_minutes", "flow_keep_minutes")}, "now": time.time(), "bonus_tiers": settings["bonus_tiers"], "free": {**accounts.free(user["id"]), "ready": gift_ready()}, "token_vnd": config.TOKEN_VND,
                 "max_join": config.MAX_JOIN, "max_join_seconds": config.MAX_JOIN_SECONDS, "finished": [{**j, "code": job_code(j["id"])} for j in db.just_finished(user["id"])],
                 "bank": {k: settings[f"bank_{k}"] for k in ("name", "account", "holder")} | {"qr_url": "/api/my/qr" if settings["has_qr"] else None}}
 
@@ -513,7 +518,7 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
                 job = studio.create_jobs([{
                     "request_id": body.request_id, "mode": body.mode, "prompt": body.prompt, "ratio": body.ratio, "duration": body.duration, "images": body.images,
                     "provider_id": pid, "confirmed_cost_usd": base,
-                    "options": {"audio": body.audio, "ref_videos": body.ref_videos, "ref_audios": body.ref_audios, **({"gift": True} if body.free else {})}}], user["id"], cost_vnd)[0]
+                    "options": {"audio": body.audio, "ref_videos": body.ref_videos, "ref_audios": body.ref_audios, **({"gift": True} if body.free else {}), **({"flow": True} if body.flow else {})}}], user["id"], cost_vnd)[0]
             except NotEnoughMoney as exc:
                 raise AccountError(f"{exc} Hãy nạp thêm.", 402) from None
             except Unsupported as exc:
@@ -816,6 +821,10 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         changes = body.model_dump(exclude_none=True)
         if changes.get("backup_dir") and not os.path.isdir(changes["backup_dir"]):
             raise AccountError("Không thấy thư mục sao lưu này. Hãy tạo thư mục trước.", 422)
+        if link := changes.get("group_url"):
+            link = changes["group_url"] = f"https://{link}" if link.startswith("zalo.me/") else link
+            if not re.fullmatch(r"https://zalo\.me/[0-9A-Za-z/_-]+", link):
+                raise AccountError("Link nhóm phải có dạng https://zalo.me/g/...", 422)
         if changes.get("bank_bin") and changes["bank_bin"] not in vietqr.BANKS:
             raise AccountError("Ngân hàng này chưa hỗ trợ mã QR tự động.", 422)
         if changes.get("bank_bin") and not vietqr.ACCOUNT.fullmatch(vietqr.clean_account(changes.get("bank_account", db.settings()["bank_account"]))):
@@ -834,8 +843,16 @@ def install(app: FastAPI, studio, upload_reference, argolink) -> None:
         margin = min((m for kind in MODELS if (kind == "main" or after["lite_open"]) and (m := worst_margin(after, kind)) is not None), default=None)
         if margin is not None and margin < after["min_margin_percent"] and {*PRICE_KEY.values(), "lite_open", "bonus_tiers", "free_every_vnd", "free_seconds", "min_margin_percent"} & changes.keys():
             raise AccountError(f"Chưa lưu: lãi thấp nhất chỉ còn {margin:.0f}%, dưới mức {after['min_margin_percent']}% bạn đặt. Hãy tăng giá, giảm thưởng hoặc giảm lượt miễn phí.", 422)
-        if (days := changes.get("keep_days")) and not 0 < db.settings()["keep_days"] <= days:
-            changes["keep_since"] = time.time()
+        # Chỉ một hạn có hiệu lực: chọn theo phút thì bỏ số ngày, và ngược lại.
+        if changes.get("keep_minutes"):
+            changes["keep_days"] = 0
+        elif changes.get("keep_days"):
+            changes["keep_minutes"] = 0
+        now, was = time.time(), db.settings()
+        shorter = [(a, b) for a, b in zip(studio.keep_periods(was), studio.keep_periods({**was, **changes})) if b and not 0 < a <= b]
+        if shorter:  # video đã có được giữ thêm như hạn cũ đã hứa, nhiều nhất một ngày, để khách kịp tải
+            changes["keep_grace"] = max(was["keep_since"] + was["keep_grace"] - now, *(min(a or 86400, 86400) for a, _ in shorter))
+            changes["keep_since"] = now
         db.save_settings(changes)
         return shop(request)
 

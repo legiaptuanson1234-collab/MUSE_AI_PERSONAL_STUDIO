@@ -234,6 +234,7 @@ function confirmOrder(seen) {
       seen.warnings.map((w) => el("p", { className: "notice" }, srv(w))), el("div", { className: "total" }, home.models.length > 1 || model().id !== "main" ? row(tr("Mô hình"), model().name) : "", row(tr("Giá"), token(seen.price)), row(tr("Còn lại trong ví"), enough ? token(seen.balance - seen.price) : tr("Không đủ"))),
       el("p", { className: "hint" }, free ? tr`Bạn còn ${seen.free.left} lượt miễn phí. Dùng lượt thì ví không bị trừ. Khi đã bắt đầu tạo thì không huỷ được.` : tr("Video lỗi thì token tự về ví. Khi đã bắt đầu tạo thì không huỷ được.")),
       free && model().sound_choice ? el("p", { className: "hint" }, tr("Video miễn phí: thường chờ vài phút, tiếng do máy tự chọn.")) : "",
+      home.keep_minutes ? el("p", { className: "notice" }, tr`Video tự xoá ${span(home.keep_minutes)} sau khi tạo xong. Hãy giữ trang mở và tải về máy ngay.`) : "",
       el("div", { className: "actions end" }, button(tr("Thôi"), () => box.close()), want && want !== form.duration ? button(tr`Chỉnh thành ${want} giây`, pick("match"), "ghost") : null, paid, free ? button(tr("Dùng 1 video Muse 2.0 miễn phí"), pick("free"), "primary") : null));
     box.addEventListener("close", () => resolve(how), { once: true });
   });
@@ -310,7 +311,7 @@ function tips() {
 function paint(box, items, none) {
   const old = new Map([...box.children].map((c) => [c.dataset.key, c]));
   const nodes = items.map((j) => {
-    const key = `${j.id}|${j.status}|${j.stage}|${j.progress}|${j.refunded}|${j.keep_until}`;
+    const key = `${j.id}|${j.status}|${j.stage}|${j.progress}|${j.refunded}|${j.keep_until}|${j.keep_flow}`;
     const node = old.get(key) || card(j);
     node.dataset.key = key;
     return node;
@@ -336,7 +337,7 @@ function card(j) {
     el("p", { className: "two" }, j.prompt), video, bar,
     j.reason ? el("div", { className: "notice" }, el("b", {}, `${srv(j.reason.title)} (${j.reason.code})`), el("p", {}, srv(j.reason.customer)), el("p", {}, j.refunded ? j.price_vnd ? tr`Đã hoàn ${token(j.price_vnd)} vào ví.` : tr("Lượt miễn phí đã được trả lại.") : j.price_vnd ? tr("Token đang được giữ, quản trị viên sẽ kiểm tra và hoàn lại nếu không có video.") : "")) : null, otherModel(j),
     el("p", { className: "hint" }, [j.model_name, tr`${j.duration} giây`, j.price_vnd ? (j.refunded ? tr("đã hoàn token") : token(j.price_vnd)) : j.price_vnd === 0 ? tr("miễn phí") : null, when(j.created_at)].filter(Boolean).join(" · ")),
-    j.keep_until ? el("p", { className: "hint" }, el("b", {}, tr`Tự xoá sau ${new Date(j.keep_until * 1000).toLocaleString(LOCALE, { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}. Hãy tải về máy trước.`)) : null,
+    home.keep_minutes ? keepLine(j) : j.keep_until ? el("p", { className: "hint" }, el("b", {}, tr`Tự xoá sau ${new Date(j.keep_until * 1000).toLocaleString(LOCALE, { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}. Hãy tải về máy trước.`)) : null,
     el("div", { className: "actions" }, j.video_url ? el("a", { className: "primary", href: `${j.video_url}?download=true` }, tr("Tải về máy")) : null,
       j.video_url ? button(tr("Nối dài"), () => nextScene(j), "ghost", { title: tr("Làm cảnh tiếp theo, bắt đầu từ khung hình cuối của video này") }) : null,
       j.video_url ? button(tr("Sửa video"), () => change(j)) : null, j.video_url && !j.ref_videos.length && !j.ref_audios.length ? button(tr("Tạo biến thể"), () => variants(j)) : null,
@@ -369,11 +370,28 @@ function report(j) {
 
 // --- Video của tôi --------------------------------------------------------------------------------------------
 
+let clockAhead = 0;  // đồng hồ máy khách chạy trước máy chủ bao nhiêu giây
 /** Lưu lần lượt từng video về máy khách. */
 async function saveVideos(rows) {
   for (const j of rows) { el("a", { href: `/media/videos/${j.id}?download=true`, download: `${j.code}.mp4` }).click(); await new Promise((r) => setTimeout(r, 900)); }
 }
-const keepNote = () => home.keep_days ? el("p", { className: "notice" }, tr`Video chỉ được giữ ${home.keep_days} ngày rồi tự xoá hẳn. Tạo xong bạn hãy tải về máy.`) : null;
+const span = (m) => m % 60 ? tr`${m} phút` : tr`${m / 60} giờ`;
+const flowNote = () => tr`Video làm ở trang Quy trình được giữ tới khi mọi video của bạn chạy xong, rồi thêm ${span(Math.max(home.keep_minutes, home.flow_keep_minutes))}.`;
+/** Còn bao lâu thì video bị xoá. Hết giờ thì hỏi lại máy chủ cho tới khi thẻ được gỡ. */
+function keepLine(j) {
+  if (j.keep_flow) return el("p", { className: "hint" }, tr("Đang được giữ cho các cảnh sau. Mọi video chạy xong mới bắt đầu đếm giờ xoá."));
+  if (!j.keep_until) return null;
+  const box = el("p", { className: "keep-left", role: "timer" });
+  const tick = () => {
+    const left = Math.ceil(j.keep_until + clockAhead - Date.now() / 1000), two = (n) => String(n).padStart(2, "0"), h = Math.floor(left / 3600);
+    box.textContent = left <= 0 ? tr("Đã hết hạn giữ, video đang được xoá.") : tr`Còn ${h ? `${h}:${two(Math.floor(left / 60) % 60)}` : Math.floor(left / 60)}:${two(left % 60)} là tự xoá hẳn. Hãy tải về máy ngay.`;
+    box.classList.toggle("soon", left <= 60);
+    setTimeout(() => { if (!box.isConnected) return; if (left <= 0) page?.update?.()?.catch?.(() => {}); tick(); }, left <= 0 ? 6000 : 1000);
+  };
+  tick();
+  return box;
+}
+const keepNote = () => home.keep_minutes ? el("p", { className: "notice" }, el("b", {}, tr`Video chỉ nằm trong thư viện ${span(home.keep_minutes)} kể từ lúc tạo xong, rồi tự xoá hẳn.`), " ", tr("Hãy giữ trang mở và tải về máy ngay khi xong."), " ", flowNote()) : home.keep_days ? el("p", { className: "notice" }, tr`Video chỉ được giữ ${home.keep_days} ngày rồi tự xoá hẳn. Tạo xong bạn hãy tải về máy.`) : null;
 const autoKey = () => `auto-save-${home.user.id}`;
 const autoOn = () => { try { return localStorage.getItem(autoKey()) === "1"; } catch { return false; } };
 function autoSave() {
@@ -577,6 +595,8 @@ function editEmail(done) {
       if (user) { home.user.email = user.email; dialog.close(); done(); }
     }, "primary")));
 }
+/** Link nhóm do chủ dán ở trang quản lý. Chưa dán thì không hiện gì. */
+const groupLink = (className, text) => home.group_url ? el("a", { className, href: home.group_url, target: "_blank", rel: "noopener noreferrer" }, icon("users"), el("span", {}, text)) : null;
 const help = {
   async open() {
     const guide = (await api("/api/samples")).find((s) => s.is_guide && s.video_url);
@@ -585,6 +605,7 @@ const help = {
     const showMail = () => { mail.textContent = home.user.email ? `Email: ${home.user.email.replace(/^[^@]+/, masked)}` : tr("Chưa có email. Hãy thêm để quản trị viên tìm đúng tài khoản của bạn."); mailButton.textContent = home.user.email ? tr("Đổi email") : tr("Thêm email"); };
     showMail();
     main.append(head(tr("Trợ giúp"), home.contact ? tr`Liên hệ quản trị viên: ${home.contact}` : null, button(tr("Nhắn quản trị viên"), () => report(null), "primary")),
+      home.group_url ? el("section", { className: "panel group-card" }, el("div", {}, el("h2", {}, tr("Nhóm Zalo của khách hàng")), el("p", { className: "hint" }, tr("Nhận thông báo, ưu đãi, mẹo viết mô tả và hỏi đáp nhanh với quản trị viên."))), groupLink("primary", tr("Vào nhóm"))) : "",
       guide ? el("section", { className: "panel" }, el("h2", {}, tr("Video hướng dẫn")), sampleMedia(guide)) : "",
       el("section", { className: "panel section" }, simulation(home.auto_topup)),
       el("section", { className: "panel section" }, el("h2", {}, tr("Hỏi nhanh")), QUESTIONS.map(([q, a]) => el("details", {}, el("summary", {}, q), el("p", {}, a)))),
@@ -657,15 +678,16 @@ const flowHost = {
     });
   },
   async submit({ provider, ...body }, cost) {
-    const job = await api("/api/my/jobs", { json: { ...body, model: "main", confirmed_vnd: cost } });
+    const job = await api("/api/my/jobs", { json: { ...body, model: "main", flow: true, confirmed_vnd: cost } });
     refresh();
     return job;
   },
+  kept: (j) => home.keep_minutes ? keepLine(j) : null,
   ready: lookAgain, today: lookAgain,
   async room() { await lookAgain(); return home.max_active - home.active; },
 };
 const flowPage = {
-  open: () => flowBoard.open(main, { ...flowHost, key: `customer-flow-${home.user.id}`, before: `customer-flow-before-${home.user.id}` }),
+  open: () => { if (home.keep_minutes) main.append(el("p", { className: "notice" }, flowNote(), " ", tr("Xong thì tải về máy ngay."))); return flowBoard.open(main, { ...flowHost, key: `customer-flow-${home.user.id}`, before: `customer-flow-before-${home.user.id}` }); },
   update: () => flowBoard.update(), leave: () => flowBoard.leave(),
 };
 
@@ -707,6 +729,7 @@ async function reload() {
   const now = await api("/api/my");
   if (now.user.id !== home.user.id) { location.reload(); await new Promise(() => {}); }
   home = now;
+  clockAhead = Date.now() / 1000 - home.now;
 }
 async function refresh() {
   clearTimeout(timer);
@@ -729,7 +752,10 @@ async function start() {
     setTimeout(start, 2000);
     return;
   }
+  clockAhead = Date.now() / 1000 - home.now;
   loadDraft();
+  const group = groupLink("group-link", tr("Nhóm Zalo"));
+  if (group) document.querySelector(".lang-bar")?.prepend(group);
   document.querySelector(".lang-bar")?.append(button([icon("exit"), tr("Đăng xuất")], logout, "log-out"));
   document.title = document.getElementById("studio-name").textContent = home.studio_name;
   document.getElementById("nav").replaceChildren(...Object.entries(PAGES).map(([id, [label, , pic]]) => el("a", { href: `#${id}`, title: label }, icon(pic), el("span", {}, label), id === "video" ? el("b", { className: "count", id: "active-count", hidden: true }) : null)));

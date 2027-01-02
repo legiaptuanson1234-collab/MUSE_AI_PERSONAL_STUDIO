@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import config, content_rules, flows, gpu, netguard, portal, reasons, sample_pack, system
+from . import config, content_rules, edits, flows, gpu, netguard, portal, reasons, sample_pack, system
 from . import stats as numbers
 from .accounts import job_code
 from .cloud import public as public_cloud
@@ -208,6 +208,7 @@ def create_app(paths: config.Paths | None = None, providers: dict | None = None)
     argolink, apimax = providers["argolink"], providers["apimax"]
     studio = Studio(paths, providers, argolink.credentials)
     bank = BankWatch(studio.accounts, studio.db, argolink.credentials)
+    desk = edits.EditDesk(studio)
 
     def show(job: dict) -> dict:
         """Tác vụ cho chủ Studio, kèm tên khách."""
@@ -221,6 +222,7 @@ def create_app(paths: config.Paths | None = None, providers: dict | None = None)
         app.state.announce_setup()
         yield
         bank.stop()
+        desk.stop()
         studio.stop()
 
     app = FastAPI(title="Muse AI Personal Studio", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -453,6 +455,7 @@ def create_app(paths: config.Paths | None = None, providers: dict | None = None)
         return studio.purge_jobs(body.ids)
 
     app.include_router(flows.router(lambda _: studio.paths.flows))
+    app.include_router(edits.router(desk))
 
     @app.get("/api/my/flow-samples")
     def flow_samples():

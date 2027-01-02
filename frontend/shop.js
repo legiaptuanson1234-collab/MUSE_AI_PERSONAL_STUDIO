@@ -1,6 +1,8 @@
 // Phần bán hàng của chủ Studio: việc cần xử lý, khách hàng, video mẫu, giá và nhận tiền.
 import { api, attempt, bonusOf, button, choices, confirmBox, copy, count, el, empty, field, head, openDialog, select, state, STATUS, toast, when } from "./ui.js";
 
+const KEEPS = [[2, "2 phút"], [3, "3 phút"], [5, "5 phút"], [10, "10 phút"], [15, "15 phút"], [30, "30 phút"], [60, "1 giờ"], [180, "3 giờ"], [720, "12 giờ"]];
+
 const money = (v) => `${count(Math.round(v))}₫`;
 const TOKEN = 50;  // 1 token = 50₫, khớp TOKEN_VND trong config.py
 const token = (v) => `${count(Math.trunc(v / TOKEN))} token`;
@@ -261,7 +263,7 @@ export const shop = guarded({
     bin.onchange = swap;
     swap();
     const receive = () => { const v = values(bank), known = s.banks[bin.value]; return { ...v, bank_bin: known ? bin.value : "", bank_name: known || (other.hidden ? "" : v.bank_name) }; };
-    const bank = el("div", { className: "form" }, field("Ngân hàng", bin), other, text("bank_account", "Số tài khoản"), text("bank_holder", "Chủ tài khoản"), text("contact", "Liên hệ cho khách", "Số điện thoại hoặc Zalo. Hiện ở trang đăng nhập và Trợ giúp."));
+    const bank = el("div", { className: "form" }, field("Ngân hàng", bin), other, text("bank_account", "Số tài khoản"), text("bank_holder", "Chủ tài khoản"), text("contact", "Liên hệ cho khách", "Số điện thoại hoặc Zalo. Hiện ở trang đăng nhập và Trợ giúp."), text("group_url", "Link nhóm Zalo", "Hiện ở góc trên mọi trang của khách và trong Trợ giúp. Để trống là ẩn."));
     const qr = el("input", { type: "file", accept: "image/png,image/jpeg", hidden: true, onchange: async () => { if (qr.files[0]) { await attempt(() => api("/api/admin/qr", { method: "PUT", body: qr.files[0] }), "Đã lưu mã QR."); again(); } } });
     const backup = el("div", {}, text("backup_dir", "Chép thêm bản sao lưu ra thư mục", "Nên để ổ khác, ví dụ E:\\SaoLuuStudio. Để trống thì chỉ lưu trong storage\\backups."));
     main.append(head("Giá và nhận tiền", null), s.problem ? el("p", { className: "notice" }, `Khách chưa tạo được video. ${s.problem}`) : el("p", { className: "hint" }, "Khách tạo được video."),
@@ -288,9 +290,13 @@ export const shop = guarded({
           el("p", { className: "hint" }, "Tính theo tiền thật khách đã nạp. Tối đa 10. Mỗi mô hình chạy nhiều nhất 5 video cùng lúc, phần dư xếp hàng chờ."),
           field("Số video tạo cùng lúc", select([1, 2, 3, 4, 5].map((n) => [n, n === 1 ? "1, lần lượt từng video" : `${n} video`]), s.parallel_videos, (v) => save({ parallel_videos: Number(v) })), "Nhiều hơn thì khách chờ ít hơn, nhưng không đối chiếu riêng được số dư của từng video."),
           field("Tạm dừng tài khoản sau", select([1, 2, 3, 5, 10].map((n) => [n, `${n} mô tả bị cấm trong 24 giờ`]), s.strike_limit, (v) => save({ strike_limit: Number(v) }))),
-          field("Giữ video của khách", select([[0, "Giữ mãi"], [1, "1 ngày"], [3, "3 ngày"], [7, "7 ngày"], [30, "30 ngày"], [60, "60 ngày"], [90, "90 ngày"]], s.keep_days, async (v) => {
-            if (Number(v) && !await confirmBox("Tự xoá video cũ của khách?", `Video của khách bị xoá hẳn sau ${v} ngày, kể cả video mẫu khách tải lên, không khôi phục được. Video đang có được tính từ lúc này, để khách kịp tải về. Khách thấy giờ xoá trên từng video. Video của bạn không bị xoá.`, "Bật tự xoá", true)) { again(); return; }
-            save({ keep_days: Number(v) });
-          }), "Ngắn thì đỡ tốn ổ đĩa. Khách được nhắc tải về máy. Video của bạn không bị xoá."), el("div", { className: "form" }, el("p", { className: "hint" }, "Database được sao lưu mỗi ngày, giữ 14 bản gần nhất."), backup, el("div", {}, button("Lưu thư mục", () => save(values(backup))))))));
+          el("h3", {}, "Tự xoá video của khách"),
+          field("Video thường, tính từ lúc tạo xong", select([["0", "Giữ mãi"], ...KEEPS.map(([m, t]) => [`m${m}`, t]), ...[1, 3, 7, 30, 60, 90].map((d) => [`d${d}`, `${d} ngày`])], s.keep_minutes ? `m${s.keep_minutes}` : s.keep_days ? `d${s.keep_days}` : "0", async (v) => {
+            const minutes = v[0] === "m" ? Number(v.slice(1)) : 0, days = v[0] === "d" ? Number(v.slice(1)) : 0, text = minutes ? KEEPS.find(([m]) => m === minutes)[1] : `${days} ngày`;
+            if ((minutes || days) && !await confirmBox("Tự xoá video của khách?", `Video của khách bị xoá hẳn sau ${text}, không khôi phục được, kể cả khi khách chưa kịp tải. ${minutes && minutes < 15 ? "Khách đang không mở trang lúc video xong sẽ mất video đã trả tiền. " : ""}Video khách đang có được giữ thêm tới 1 ngày. Video của bạn không bị xoá.`, "Bật tự xoá", true)) { again(); return; }
+            save({ keep_minutes: minutes, keep_days: days });
+          }), "Khách thấy lời nhắc trước khi tạo và đồng hồ đếm ngược trên từng video. Video của bạn không bị xoá."),
+          s.keep_minutes ? field("Video ở trang Quy trình, tính từ cảnh cuối cùng", select([[15, "15 phút"], [30, "30 phút"], [60, "1 giờ"], [120, "2 giờ"], [360, "6 giờ"], [720, "12 giờ"], [1440, "24 giờ"]], s.flow_keep_minutes, (v) => save({ flow_keep_minutes: Number(v) })), "Khách còn video đang chờ hoặc đang chạy thì chưa xoá cảnh nào. Mọi video xong mới bắt đầu đếm.") : null,
+          el("div", { className: "form" }, el("p", { className: "hint" }, "Database được sao lưu mỗi ngày, giữ 14 bản gần nhất."), backup, el("div", {}, button("Lưu thư mục", () => save(values(backup))))))));
   },
 });

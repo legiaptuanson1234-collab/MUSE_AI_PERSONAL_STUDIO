@@ -19,6 +19,9 @@ from .providers.manager import ProviderManager
 log = logging.getLogger("studio")
 
 
+KEEP_TICK = 15  # giây giữa hai lần dọn video hết hạn
+
+
 class NotEnoughMoney(Exception):
     pass
 
@@ -395,36 +398,66 @@ class Studio:
         self._keeper.start()
 
     def _keep_house(self) -> None:
-        """Mỗi giờ: sao lưu, trả tiền còn sót, dọn phiên cũ và video quá hạn giữ."""
+        """Mỗi giờ: sao lưu, trả tiền còn sót, dọn phiên cũ và video quá hạn giữ. Hạn giữ tính bằng phút thì dọn video mỗi KEEP_TICK giây."""
+        hourly = 0.0
         while not self._stop.is_set():
             try:
-                self.accounts.sweep()
-                if self.accounts.on:
-                    self.accounts.backup(self.db.settings()["backup_dir"])
-                    self.accounts.forget_sessions()
+                due = time.monotonic() >= hourly
+                if due:
+                    hourly = time.monotonic() + 3600
+                    self.accounts.sweep()
+                    if self.accounts.on:
+                        self.accounts.backup(self.db.settings()["backup_dir"])
+                        self.accounts.forget_sessions()
+                if self.accounts.on and (due or self.db.settings()["keep_minutes"]):
                     self.forget_old_videos()
             except Exception:
                 log.exception("Lỗi khi dọn dẹp định kỳ")
-            self._stop.wait(3600)
+            self._stop.wait(KEEP_TICK)
 
-    def keep_until(self, job: dict) -> float | None:
-        """Lúc video của khách hết hạn giữ. None: giữ mãi, hoặc là video của chủ."""
+    @staticmethod
+    def keep_periods(settings: dict) -> tuple[int, int]:
+        """Số giây giữ video thường và video của trang Quy trình. 0: giữ mãi."""
+        base = settings["keep_minutes"] * 60 or settings["keep_days"] * 86400
+        return base, base and max(base, settings["flow_keep_minutes"] * 60)
+
+    def _flow_state(self, user_id: str) -> tuple[bool, float]:
+        """Khách còn video nào chưa xong không, và lúc cảnh quy trình gần nhất kết thúc (kể cả cảnh lỗi, để còn kịp chạy lại)."""
+        with self.db.connect() as con:
+            busy = con.execute("SELECT COUNT(*) FROM jobs WHERE user_id = ? AND status IN ('waiting', 'processing')", (user_id,)).fetchone()[0]
+            last = con.execute("SELECT MAX(finished_at) FROM jobs WHERE user_id = ? AND options LIKE ?", (user_id, '%"flow": true%')).fetchone()[0]
+        return bool(busy), last or 0
+
+    def keep_until(self, job: dict, flows: dict | None = None) -> float | None:
+        """Lúc video của khách hết hạn giữ. None: giữ mãi, là video của chủ, hoặc là cảnh quy trình mà khách còn video đang chạy.
+
+        flows nhớ trạng thái từng khách trong một lượt xét nhiều video."""
         settings = self.db.settings()
-        if not settings["keep_days"] or job["user_id"] in (None, self.accounts.owner_id()):
+        period, flow_period = self.keep_periods(settings)
+        if not period or job["user_id"] in (None, self.accounts.owner_id()):
             return None
-        return max(job["finished_at"] or 0, settings["keep_since"]) + settings["keep_days"] * 86400
+        made = ended = job["finished_at"] or 0
+        if job["options"].get("flow"):
+            flows = {} if flows is None else flows
+            busy, last = flows.get(job["user_id"]) or flows.setdefault(job["user_id"], self._flow_state(job["user_id"]))
+            if busy:
+                return None
+            period, ended = flow_period, max(ended, last)
+        since = settings["keep_since"]
+        return max(ended + period, since + max(period, settings["keep_grace"])) if made < since else ended + period
 
     def forget_old_videos(self) -> None:
         """Xoá hẳn video của khách quá hạn, kể cả bản khách đã bỏ vào thùng rác. Chỉ chạy khi chủ Studio đã đặt số ngày giữ.
 
         Video của chủ không bao giờ bị đụng tới."""
-        settings = self.db.settings()
-        limit = time.time() - settings["keep_days"] * 86400
-        if not settings["keep_days"] or settings["keep_since"] >= limit:
+        period, _ = self.keep_periods(self.db.settings())
+        if not period:
             return
+        now, flows = time.time(), {}
         with self.db.connect() as con:
-            rows = [dict(r) for r in con.execute("SELECT id, deleted_at FROM jobs WHERE user_id IS NOT NULL AND user_id <> ? AND status = 'completed' "
-                                                 "AND finished_at < ? AND (deleted_at IS NULL OR video_path IS NOT NULL)", (self.accounts.owner_id() or "", limit))]
+            old = [self.db._job(r) for r in con.execute("SELECT * FROM jobs WHERE user_id IS NOT NULL AND user_id <> ? AND status = 'completed' "
+                                                        "AND finished_at < ? AND (deleted_at IS NULL OR video_path IS NOT NULL)", (self.accounts.owner_id() or "", now - period))]
+        rows = [j for j in old if (until := self.keep_until(j, flows)) is not None and until < now]
         gone = self.delete_jobs([r["id"] for r in rows if not r["deleted_at"]])["done"]
         gone = self.purge_jobs(gone + [r["id"] for r in rows if r["deleted_at"]])["done"]
         self._forget_ref_videos(gone)

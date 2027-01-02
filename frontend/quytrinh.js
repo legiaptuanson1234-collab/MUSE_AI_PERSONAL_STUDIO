@@ -117,14 +117,16 @@ export async function open(main, where) {
 }
 export function leave() { ui?.sizes.disconnect(); document.removeEventListener("keydown", keys); if (graph) flush(); ui = null; armed = null; }
 export async function update() {
-  if (!ui || !videos().some((n) => n.job && (!jobOf(n) || isActive(jobOf(n))))) return;
+  if (!ui || !videos().some(moving)) return;
   await load(false);
   if (ui) { videos().forEach(drawResult); drawJoins(); }
 }
+/** Video còn có thể đổi: đang chạy, đang được giữ cho cảnh sau, hoặc tới giờ bị xoá. */
+const moving = (n) => !!n.job && (!jobOf(n) || isActive(jobOf(n)) || !!jobOf(n).keep_flow || !!jobOf(n).keep_until && jobOf(n).keep_until * 1000 < Date.now());
 async function load(all) {
-  await Promise.all(videos().filter((n) => n.job && (all || !jobOf(n) || isActive(jobOf(n)))).map(async (n) => {
-    const job = await api(`${host.jobs}/${n.job}`).catch(() => null);
-    if (job?.deleted_at) { n.job = null; keep(); } else if (job) jobs.set(job.id, job);
+  await Promise.all(videos().filter((n) => n.job && (all || moving(n))).map(async (n) => {
+    const job = await api(`${host.jobs}/${n.job}`).catch((e) => e.status === 404 ? { deleted_at: 1 } : null);
+    if (job?.deleted_at) { n.job = null; n.gone = true; keep(); } else if (job) jobs.set(job.id, job);
   }));
   if (ui) drawJoins();
 }
@@ -227,7 +229,7 @@ async function saveAs() {
 
 // --- Hoàn tác ----------------------------------------------------------------------------------------
 
-const LIVE = ["job", "after", "request", "pending", "dragged"];  // gắn với video đã trả tiền: hoàn tác không đụng tới
+const LIVE = ["job", "gone", "after", "request", "pending", "dragged"];  // gắn với video đã trả tiền: hoàn tác không đụng tới
 const known = new Map();  // khối từng có trong bảng này: hoàn tác trả lại đúng khối cũ, còn cả video
 let past = [], future = [], last = "", changed = 0;
 function snap() {
@@ -279,7 +281,7 @@ async function replace(next, doc = {}, clean = true) {
   return true;
 }
 /** Mẫu giữ mọi thứ trừ video đã tạo, để mở ra là tạo video mới. */
-const bare = () => ({ wires: graph.wires, view: graph.view, nodes: graph.nodes.map(({ request, dragged, after, pending, ...n }) => n.type === "video" ? { ...n, job: null } : n) });
+const bare = () => ({ wires: graph.wires, view: graph.view, nodes: graph.nodes.map(({ gone, request, dragged, after, pending, ...n }) => n.type === "video" ? { ...n, job: null } : n) });
 const scenes = (n) => tr`${n} cảnh`;
 function askName(title, value, what = tr("Tên mẫu")) {
   return new Promise((resolve) => {
@@ -590,7 +592,7 @@ function drawResult(n) {
   const job = jobOf(n), price = host.price(p, n.duration), error = errors.get(n.id) || "";
   // Chỉ vẽ lại khi có gì đổi, để video đang xem không bị ngắt.
   const shown = job?.video_url ? { id: job.id, src: job.video_url } : !job && n.sample ? { id: n.sample, src: `/media/uploads/${n.sample}` } : null;
-  const mark = JSON.stringify([n.sample, job?.id, job?.status, job?.progress, job?.stage, busy, price, error, !!waits(n), stale(n), lost(n), before(n)?.id, voiceMark(n)]);
+  const mark = JSON.stringify([n.gone, job?.keep_until, job?.keep_flow, n.sample, job?.id, job?.status, job?.progress, job?.stage, busy, price, error, !!waits(n), stale(n), lost(n), before(n)?.id, voiceMark(n)]);
   if (slot.dataset.mark === mark) return;
   slot.dataset.mark = mark;
   const film = !shown ? null : slot.querySelector("video")?.dataset.job === shown.id ? slot.querySelector("video") : el("video", { src: shown.src, controls: true, preload: "metadata", playsInline: true });
@@ -603,7 +605,8 @@ function drawResult(n) {
   const old = !queued && stale(n) ? el("p", { className: "notice" }, tr`Bản cũ: ${label(inputs(n).find((x) => x.type === "video"))} đã đổi nên cảnh này không còn nối khớp. Tạo lại để khớp.`) : null;
   const left = lost(n) ? el("p", { className: "notice" }, tr("Cảnh này đang chờ gửi thì trang bị tải lại, nên chưa gửi và chưa mất tiền. Bấm Chạy tiếp ở góc trên.")) : null;
   const given = film && !job ? el("p", { className: "hint" }, tr("Video của mẫu. Bấm Tạo video để có bản của bạn.")) : null;
-  const parts = [given, left, old, queued ? el("p", { className: "notice" }, queued.prev ? tr`Chờ ${label(queued.prev)} xong rồi tự gửi.` : tr("Sắp gửi…")) : null, job && !film && !queued ? statusTag(job.status) : null, job && !film && !queued ? host.status(job) : null, error ? el("p", { className: "error", role: "alert" }, error) : null, keepVoice, make].filter(Boolean);
+  const gone = n.gone && !job && !queued ? el("p", { className: "notice" }, tr("Video của cảnh này đã bị xoá khỏi máy chủ. Muốn có lại thì phải tạo mới và trả tiền.")) : null;
+  const parts = [film && job ? host.kept?.(job) : null, gone, given, left, old, queued ? el("p", { className: "notice" }, queued.prev ? tr`Chờ ${label(queued.prev)} xong rồi tự gửi.` : tr("Sắp gửi…")) : null, job && !film && !queued ? statusTag(job.status) : null, job && !film && !queued ? host.status(job) : null, error ? el("p", { className: "error", role: "alert" }, error) : null, keepVoice, make].filter(Boolean);
   if (film && film.parentNode === slot) { while (slot.lastChild !== film) slot.lastChild.remove(); while (slot.firstChild !== film) slot.firstChild.remove(); slot.append(...parts); }
   else slot.replaceChildren(...[film, ...parts].filter(Boolean));
 }
@@ -684,6 +687,7 @@ async function send(n, order, cost) {
   const job = await host.submit({ request_id: n.request, ...order.body, images, ref_audios }, cost);
   delete n.request;
   n.job = job.id;
+  delete n.gone;
   n.after = order.before?.job || null;  // video này nối theo bản nào của cảnh trước
   jobs.set(job.id, job);
   keep();
@@ -757,7 +761,7 @@ async function chooseRun() {
         row.cost = q.cost;
         row.pool = q.pool;
         if (q.pool) balances.set(q.pool, q);
-        row.on = videos().some(lost) ? lost(n) : !row.job;  // cảnh đã có video hoặc lần trước bị lỗi thì chủ tự tích nếu muốn tạo lại
+        row.on = videos().some(lost) ? lost(n) : !row.job && !n.gone;  // cảnh đã có video, đã bị xoá hoặc lần trước bị lỗi thì chủ tự tích nếu muốn tạo lại
       } catch (e) { row.problem = e.message; }
     }
   } catch (e) { toast(e.message, true); return; } finally { busy = null; redraw(); }
@@ -783,7 +787,7 @@ async function chooseRun() {
     prune();
     list.replaceChildren(...rows.map((r) => {
       const why = stuck(r), prev = r.order?.before, tick = el("input", { type: "checkbox", checked: r.on, disabled: !!why, onchange: () => { r.on = tick.checked; draw(); } });
-      const note = why ? tr`Chưa chạy được: ${why}` : prev && (rowOf(prev).on || !jobOf(prev)?.video_url) ? tr`Tự gửi sau khi ${label(prev)} xong` : r.job?.video_url ? tr("Đã có video, tích để tạo lại") : r.job ? tr("Lần trước chưa thành công, tích để tạo lại") : tr("Chưa tạo");
+      const note = why ? tr`Chưa chạy được: ${why}` : prev && (rowOf(prev).on || !jobOf(prev)?.video_url) ? tr`Tự gửi sau khi ${label(prev)} xong` : r.job?.video_url ? tr("Đã có video, tích để tạo lại") : r.job ? tr("Lần trước chưa thành công, tích để tạo lại") : r.n.gone ? tr("Video đã bị xoá, tích để tạo lại") : tr("Chưa tạo");
       return el("li", {}, el("label", { className: "fl-pick" }, tick, el("span", {}, el("b", {}, `${label(r.n)}. `), r.n.text.trim().slice(0, 70) || tr("(chưa viết hành động)"), el("span", { className: "hint" }, `${r.order ? tr`${r.order.p.name}, ${r.n.duration} giây. ` : ""}${note}`)), el("b", { className: "num" }, r.order ? host.money(r.cost) : "")));
     }));
     const on = chosen().length;

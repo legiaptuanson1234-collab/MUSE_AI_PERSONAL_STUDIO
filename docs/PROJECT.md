@@ -63,10 +63,12 @@ Tạo hàng loạt trả tiền, ảnh người mẫu kèm ảnh sản phẩm, �
 - Khách đổi nhân vật theo video bằng "Theo mẫu" (Plus): ảnh nhân vật + video mẫu + prompt có `@image1`, `@video1`. Tab "Theo video" riêng đã bỏ.
 - Có bản chạy trên VPS bằng Docker sau Nginx (muse.giaptex.com), cài riêng qua `compose.override.yaml`. Cách cấu hình proxy, tên miền và mã thiết lập nằm ở `docs/DOCKER.md`.
 - Nhận tiền tự động qua SePay (`backend/app/bank.py`): Studio tự hỏi giao dịch, đúng mã và đúng số thì cộng ví, còn lại báo chủ. Chủ đã bật ngày 01/01/2027, chuyển thử thật đạt. File của khách không được nhắc tên SePay.
-- Video của khách tự xoá sau 1 tới 90 ngày nếu chủ bật (`keep_days`, mặc định giữ mãi). Video của chủ không bị xoá. Ảnh mẫu khách tải lên chưa tự xoá.
+- Video của khách tự xoá nếu chủ bật: theo phút (`keep_minutes`, 2 phút tới 12 giờ) hoặc theo ngày (`keep_days`, 1 tới 90), mặc định giữ mãi. Video làm ở trang Quy trình dùng `flow_keep_minutes` và chỉ đếm khi khách không còn video đang chạy. Cách tính ở `keep_until` trong `backend/app/service.py`. Video của chủ không bị xoá. Ảnh mẫu khách tải lên chưa tự xoá.
+- Link nhóm Zalo của khách (`group_url`) do chủ dán ở trang Giá và nhận tiền, để trống là ẩn.
 - Gói mẫu `backend/assets/goi_mau/` (video mẫu, mẫu quy trình cho khách và ảnh của nó) tự cài khi container mở, xem `backend/app/sample_pack.py`.
 - Khách có email: bắt buộc ở trang đăng ký, mỗi email một tài khoản, chưa xác minh vì Studio không gửi thư. Chủ tìm khách theo email ở trang Khách hàng. Đăng nhập vẫn bằng tên đăng nhập.
 - Khách cũng có trang "Quy trình", chỉ dùng Muse 2.0 Plus, trả bằng token. Bảng dùng chung nằm ở `frontend/quytrinh.js`; khách tải file này nên không viết tên nhà cung cấp hay giá gốc vào đó.
 - Giọng nói trong Quy trình: khối "Giọng nói" và ô "Giữ giọng của Cảnh X" gửi kèm file âm thanh làm giọng mẫu. Chưa kiểm chứng model thật giữ giọng tốt tới đâu.
 - Chủ có trang "Quy trình" (bản thử): bảng kéo thả nối khối để làm nhiều cảnh cùng một nhân vật rồi ghép. Bấm từng cảnh, hoặc nút "Chạy" để chọn nhiều cảnh và xác nhận tổng tiền một lần. Bảng đang làm tự lưu (kèm mã video) và mẫu (không kèm video) đều nằm ở `storage/flows`, trình duyệt giữ thêm một bản.
+- Chủ có trang "Dựng video" (`frontend/dungphim.js`, `dungphim-may.js`, `backend/app/edits.py`, `backend/media_worker/edit_video.py`). Dự án và bản xuất nằm trong `storage/edits`. Cách tính mốc thời gian ở trình duyệt và ở bộ xuất phải khớp nhau. Chữ được trình duyệt vẽ sẵn thành ảnh nên máy chủ không cần phông. Chưa có: nhận dạng giọng nói, keyframe, xoá nền, nhiều hàng video.
 - "Video mẫu" có 4 mẫu kèm video thật của chủ; 2 mẫu dính thương hiệu và mẫu Hoạt hình đang ẩn; 6 loại còn chờ video.

@@ -167,10 +167,14 @@ DEFAULT_SETTINGS = {
     "parallel_videos": 1,
     "strike_limit": 3,  # số mô tả bị cấm trong 24 giờ trước khi tạm dừng tài khoản
     "keep_days": 0,  # 0: giữ video của khách mãi
+    "keep_minutes": 0,  # lớn hơn 0 thì tính theo phút, thay cho keep_days
+    "flow_keep_minutes": 60,  # video làm ở trang Quy trình: đếm từ cảnh cuối cùng, không ngắn hơn hạn chung
+    "keep_grace": 0,  # số giây tối thiểu còn lại cho video đã có trước lúc đổi hạn (keep_since)
     "keep_since": 0,  # lúc bật hoặc rút ngắn hạn giữ: video có sẵn được tính hạn từ lúc này, để khách kịp tải
     "pack_done": [],  # những món trong gói mẫu đã cài ở máy này (sample_pack.py)
     "backup_dir": "",
     "contact": "",
+    "group_url": "",  # link nhóm Zalo cho khách
     "auto_topup": False,  # chủ bật sau khi dán khoá; đọc tiền về qua SePay (bank.py)
     "bank_cursor": 0,  # giao dịch cuối cùng đã xem
     "bank_bin": "", "topup_minutes": 5, "bank_name": "", "bank_account": "", "bank_holder": "", "has_qr": False,

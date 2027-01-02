@@ -79,8 +79,13 @@ class Paths:
         """Mẫu quy trình của chủ, mỗi mẫu một file JSON."""
         return self.storage / "flows"
 
+    @property
+    def edits(self) -> Path:
+        """Dự án của trang Dựng video và các bản đã xuất."""
+        return self.storage / "edits"
+
     def ensure(self) -> None:
-        for folder in (self.storage, self.videos, self.uploads, self.trash, self.thumbs, self.samples, self.flows):
+        for folder in (self.storage, self.videos, self.uploads, self.trash, self.thumbs, self.samples, self.flows, self.edits):
             folder.mkdir(parents=True, exist_ok=True)
 
 

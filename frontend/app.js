@@ -4,6 +4,7 @@ import * as costs from "./costs.js";
 import * as create from "./create.js";
 import * as dashboard from "./dashboard.js";
 import * as flow from "./flow.js";
+import * as edit from "./dungphim.js";
 import * as library from "./library.js";
 import * as prompts from "./prompts.js";
 import * as queue from "./queue.js";
@@ -15,11 +16,11 @@ import * as video from "./video.js";
 
 // Mỗi trang có open(main, arg) để dựng, và tuỳ chọn update(changed), leave().
 const PAGES = {
-  dashboard: ["Tổng quan", dashboard], stats: ["Thống kê", stats], create: ["Tạo video", create], flow: ["Quy trình", flow], queue: ["Hàng đợi", queue], library: ["Thư viện", library.gallery],
+  dashboard: ["Tổng quan", dashboard], stats: ["Thống kê", stats], create: ["Tạo video", create], flow: ["Quy trình", flow], queue: ["Hàng đợi", queue], edit: ["Dựng video", edit], library: ["Thư viện", library.gallery],
   history: ["Lịch sử", library.history], prompts: ["Prompt", prompts], costs: ["Chi phí", costs], settings: ["Cài đặt", settings], guide: ["Hướng dẫn", guide],
   inbox: ["Việc cần xử lý", shop.inbox], customers: ["Khách hàng", shop.customers], samples: ["Video mẫu", shop.samples], shop: ["Giá và nhận tiền", shop.shop],
 };
-const GROUPS = [["Làm video", ["dashboard", "create", "queue", "library"]], ["Quy trình", ["flow"]], ["Khách hàng", ["inbox", "customers", "samples", "shop"]], ["Quản lý", ["stats", "history", "prompts", "costs", "settings", "guide"]]];
+const GROUPS = [["Làm video", ["dashboard", "create", "queue", "library", "edit"]], ["Quy trình", ["flow"]], ["Khách hàng", ["inbox", "customers", "samples", "shop"]], ["Quản lý", ["stats", "history", "prompts", "costs", "settings", "guide"]]];
 const PICTURE = { customers: "users", samples: "star" };
 const OLD_LINKS = { studio: "create", provider: "settings" };
 const main = document.getElementById("main");
